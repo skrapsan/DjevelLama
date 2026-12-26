@@ -1,0 +1,67 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama\Controllers;
+
+use DjevelLama\App;
+use DjevelLama\Http\HttpError;
+use DjevelLama\Notes\Viewer;
+
+abstract class Controller
+{
+    public const ROLES = ['gm' => 'Game master', 'cogm' => 'Co-game master', 'player' => 'Player', 'observer' => 'Observer'];
+
+    public function __construct(protected App $app)
+    {
+    }
+
+    /**
+     * The campaign, the user's real role and what they currently see.
+     * Someone who is not a member gets the same answer as for a missing campaign.
+     */
+    protected function campaign(string $slug): array
+    {
+        $user = $this->app->auth->requireUser();
+        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, m.role FROM {campaigns} c
+            JOIN {worlds} w ON w.id = c.world_id JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? WHERE c.slug = ?', [$user['id'], $slug]);
+        if (!$c) {
+            throw App::notFound();
+        }
+        $c['is_gm'] = in_array($c['role'], ['gm', 'cogm'], true);
+        $c['members'] = $this->app->db->all('SELECT u.id, u.username, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
+        $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
+        $c['view_as'] = null;
+        $c['viewer'] = Viewer::forRole($this->app->db, (int) $c['id'], $c['role'], (int) $user['id']);
+        $as = $c['is_gm'] ? ($_SESSION['view_as'][$c['id']] ?? null) : null;
+        if ($as !== null) {
+            $names = [0 => 'the whole party'] + array_column($c['players'], 'username', 'id');
+            if (isset($names[$as])) {
+                $c['view_as'] = $names[$as];
+                $c['view_as_id'] = $as;
+                $c['viewer'] = new Viewer($this->app->db, (int) $c['id'], false, $as);
+            }
+        }
+        $c['can_edit'] = $c['is_gm'] && $c['view_as'] === null;
+        return $c;
+    }
+
+    /** For everything that writes or shows unfiltered notes. */
+    protected function campaignAsGm(string $slug): array
+    {
+        $c = $this->campaign($slug);
+        if (!$c['is_gm']) {
+            throw App::notFound();
+        }
+        return $c;
+    }
+
+    /** Members, invites and settings belong to the game master alone. */
+    protected function campaignAsOwner(string $slug): array
+    {
+        $c = $this->campaign($slug);
+        if ($c['role'] !== 'gm') {
+            throw new HttpError(403, 'Only the game master can change this.');
+        }
+        return $c;
+    }
+}

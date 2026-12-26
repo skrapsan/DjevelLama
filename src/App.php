@@ -1,0 +1,187 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama;
+
+use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, InstallController, NoteController};
+use DjevelLama\Http\{HttpError, Redirect};
+use DjevelLama\Notes\{Markdown, NoteStore};
+
+final class App
+{
+    /** URL prefix when installed in a subfolder, without a trailing slash. */
+    public static string $base = '';
+
+    public Db $db;
+    public Auth $auth;
+    public NoteStore $notes;
+    public Markdown $markdown;
+    public string $dataDir;
+
+    private const ROUTES = [
+        ['GET', '/', CampaignController::class, 'dashboard'],
+        ['GET', '/login', AccountController::class, 'loginForm'],
+        ['POST', '/login', AccountController::class, 'login'],
+        ['POST', '/logout', AccountController::class, 'logout'],
+        ['GET', '/account', AccountController::class, 'account'],
+        ['POST', '/account', AccountController::class, 'changePassword'],
+        ['GET', '/invite/([a-f0-9]{48})', AccountController::class, 'inviteForm'],
+        ['POST', '/invite/([a-f0-9]{48})', AccountController::class, 'acceptInvite'],
+        ['GET', '/admin', AdminController::class, 'index'],
+        ['POST', '/admin/users', AdminController::class, 'createUser'],
+        ['POST', '/admin/users/(\d+)', AdminController::class, 'updateUser'],
+        ['GET', '/campaigns/new', CampaignController::class, 'createForm'],
+        ['POST', '/campaigns/new', CampaignController::class, 'create'],
+        ['GET', '/c/([a-z0-9-]+)', CampaignController::class, 'home'],
+        ['GET', '/c/([a-z0-9-]+)/settings', CampaignController::class, 'settings'],
+        ['POST', '/c/([a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
+        ['POST', '/c/([a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
+        ['POST', '/c/([a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
+        ['POST', '/c/([a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
+        ['POST', '/c/([a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
+        ['GET', '/c/([a-z0-9-]+)/search', NoteController::class, 'search'],
+        ['GET', '/c/([a-z0-9-]+)/names', NoteController::class, 'names'],
+        ['POST', '/c/([a-z0-9-]+)/preview', NoteController::class, 'preview'],
+        ['GET', '/c/([a-z0-9-]+)/type/([a-z]+)', NoteController::class, 'index'],
+        ['GET', '/c/([a-z0-9-]+)/new', NoteController::class, 'createForm'],
+        ['POST', '/c/([a-z0-9-]+)/new', NoteController::class, 'create'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})', NoteController::class, 'show'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'editForm'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'update'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/delete', NoteController::class, 'delete'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
+    ];
+
+    public function __construct(private string $root)
+    {
+        $this->dataDir = $root . '/data';
+    }
+
+    public function run(): void
+    {
+        $path = $this->requestPath();
+        $method = $_SERVER['REQUEST_METHOD'] === 'HEAD' ? 'GET' : $_SERVER['REQUEST_METHOD'];
+        $this->sendHeaders();
+        try {
+            $configFile = $this->root . '/config/config.php';
+            $installed = is_file($configFile);
+            if ($installed) {
+                $config = require $configFile;
+                $this->dataDir = $config['data_dir'] ?? $this->dataDir;
+            }
+            $this->startSession();
+            if ($method === 'POST' && !hash_equals($_SESSION['csrf'], self::post('_csrf'))) {
+                throw new HttpError(400, 'This form has expired. Go back, reload the page and try again.');
+            }
+            if (!$installed) {
+                if ($path !== '/install') {
+                    throw new Redirect('/install');
+                }
+                (new InstallController($this, $this->root))->{$method === 'POST' ? 'install' : 'form'}();
+                return;
+            }
+            $this->db = new Db($config['db']);
+            (new Migrator($this->db, $this->dataDir))->migrateIfNeeded();
+            $this->auth = new Auth($this->db);
+            $this->markdown = new Markdown();
+            $this->notes = new NoteStore($this->db, $this->markdown, $this->dataDir);
+            $this->dispatch($method, $path);
+        } catch (Redirect $r) {
+            header('Location: ' . self::$base . $r->path, true, 303);
+        } catch (HttpError $err) {
+            http_response_code($err->status);
+            $this->render('error', ['title' => $err->status === 404 ? 'Page not found' : 'That did not work', 'message' => $err->getMessage()]);
+        } catch (\Throwable $err) {
+            error_log((string) $err);
+            http_response_code(500);
+            $this->render('error', ['title' => 'Something broke on the server', 'message' => 'The details are in data/logs/error.log.']);
+        }
+    }
+
+    private function dispatch(string $method, string $path): void
+    {
+        foreach (self::ROUTES as [$m, $pattern, $class, $action]) {
+            if ($m === $method && preg_match('#^' . $pattern . '$#D', $path, $args)) {
+                (new $class($this))->$action(...array_slice($args, 1));
+                return;
+            }
+        }
+        throw self::notFound();
+    }
+
+    private function requestPath(): string
+    {
+        $path = rawurldecode((string) parse_url('http://x' . $_SERVER['REQUEST_URI'], PHP_URL_PATH));
+        // SCRIPT_NAME is /sub/public/index.php when the root .htaccess forwards into public/.
+        $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+        if ($base !== '' && $path !== $base && !str_starts_with($path, "$base/")) {
+            $base = preg_replace('#/public$#', '', $base);
+        }
+        self::$base = $base;
+        return '/' . trim(substr($path, strlen($base)), '/');
+    }
+
+    private function startSession(): void
+    {
+        $dir = $this->dataDir . '/sessions';
+        if (is_dir($dir) || @mkdir($dir, 0700, true)) {
+            session_save_path($dir);
+        }
+        session_name('djevellama');
+        session_start([
+            'cookie_httponly' => true, 'cookie_samesite' => 'Lax', 'cookie_secure' => self::isHttps(),
+            'cookie_path' => self::$base . '/', 'use_strict_mode' => true,
+            'gc_maxlifetime' => 60 * 60 * 12, 'gc_probability' => 1, 'gc_divisor' => 100,
+        ]);
+        $_SESSION['csrf'] ??= bin2hex(random_bytes(24));
+    }
+
+    public static function isHttps(): bool
+    {
+        return ($_SERVER['HTTPS'] ?? 'off') !== 'off' && ($_SERVER['HTTPS'] ?? '') !== '';
+    }
+
+    private function sendHeaders(): void
+    {
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: same-origin');
+        header('Cache-Control: private, no-store');
+    }
+
+    // ---- Helpers for controllers ----------------------------------------
+
+    public function render(string $template, array $vars = [], string $layout = 'layout'): void
+    {
+        $vars += ['title' => 'DjevelLama', 'user' => isset($this->auth) ? $this->auth->user() : null, 'ctx' => null];
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        extract($vars);
+        ob_start();
+        require $this->root . "/templates/$template.php";
+        $content = ob_get_clean();
+        require $this->root . "/templates/$layout.php";
+    }
+
+    public static function post(string $key): string
+    {
+        return is_string($_POST[$key] ?? null) ? $_POST[$key] : '';
+    }
+
+    public static function query(string $key): string
+    {
+        return is_string($_GET[$key] ?? null) ? $_GET[$key] : '';
+    }
+
+    public static function flash(string $message): void
+    {
+        $_SESSION['flash'] = $message;
+    }
+
+    public static function notFound(): HttpError
+    {
+        return new HttpError(404, 'It may have been moved or deleted, or you may not have access to it.');
+    }
+}

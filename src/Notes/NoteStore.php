@@ -1,0 +1,418 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama\Notes;
+
+use DjevelLama\Db;
+
+/**
+ * Notes live as Markdown files in data/worlds. The database only holds an index of
+ * them (names, links, searchable text), which reindex() can rebuild at any time.
+ */
+final class NoteStore
+{
+    private const KEEP_REVISIONS = 50;
+
+    public function __construct(private Db $db, private Markdown $markdown, private string $dataDir)
+    {
+    }
+
+    // ---- Reading -------------------------------------------------------
+
+    /** @param array $c campaign row including world_id */
+    public function find(array $c, string $uid): ?array
+    {
+        return $this->db->one('SELECT * FROM {notes} WHERE uid = ? AND world_id = ? AND (campaign_id IS NULL OR campaign_id = ?)', [$uid, $c['world_id'], $c['id']]);
+    }
+
+    public function visible(array $c, Viewer $v, ?string $type = null, string $order = 'title', int $limit = 0): array
+    {
+        $sql = 'SELECT * FROM {notes} WHERE world_id = ? AND (campaign_id IS NULL OR campaign_id = ?)';
+        $p = [$c['world_id'], $c['id']];
+        if ($type !== null) {
+            $sql .= ' AND type = ?';
+            $p[] = $type;
+        }
+        $sql .= $order === 'recent' ? ' ORDER BY updated_at DESC, id DESC' : ' ORDER BY title';
+        $rows = array_values(array_filter($this->db->all($sql, $p), fn ($n) => $v->canSee($n['uid'])));
+        return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
+    }
+
+    /** @return array{Document,string} the document and a hash of the file */
+    public function read(array $c, array $note): array
+    {
+        $file = $this->worldDir($c) . '/' . $note['path'];
+        if (!is_file($file)) {
+            throw new NoteException("The file for “{$note['title']}” is missing. A game master can rebuild the index from the campaign settings.");
+        }
+        $raw = (string) file_get_contents($file);
+        return [Document::parse($raw), sha1($raw)];
+    }
+
+    /** Maps a note name to a note row, preferring this campaign over the world and titles over aliases. */
+    public function names(array $c): array
+    {
+        $rows = $this->db->all('SELECT x.name_key, n.uid, n.title FROM {note_names} x JOIN {notes} n ON n.id = x.note_id
+            WHERE n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?)
+            ORDER BY x.is_alias DESC, n.campaign_id IS NOT NULL, n.id DESC', [$c['world_id'], $c['id']]);
+        return array_column($rows, null, 'name_key');
+    }
+
+    /** @return list<array> notes linking here, without links the viewer could not have read */
+    public function backlinks(array $c, array $note, Viewer $v): array
+    {
+        $names = $this->names($c);
+        $keys = array_keys(array_filter($names, fn ($n) => $n['uid'] === $note['uid']));
+        if (!$keys) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($keys), '?'));
+        $rows = $this->db->all("SELECT n.*, l.secret_path FROM {note_links} l JOIN {notes} n ON n.id = l.note_id
+            WHERE l.target_key IN ($in) AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title",
+            [...array_map('strval', $keys), $c['world_id'], $c['id']]);
+        $out = [];
+        foreach ($rows as $r) {
+            if ($r['uid'] !== $note['uid'] && $v->canSee($r['uid'], $r['secret_path'])) {
+                $out[$r['uid']] = $r;
+            }
+        }
+        return array_values($out);
+    }
+
+    /** @return list<array> note rows with an excerpt. Text the viewer cannot see never matches. */
+    public function search(array $c, Viewer $v, string $query): array
+    {
+        $words = array_slice(preg_split('/\s+/u', trim($query), -1, PREG_SPLIT_NO_EMPTY), 0, 8);
+        if (!$words) {
+            return [];
+        }
+        $sql = 'SELECT n.*, x.body, x.secret_path FROM {note_chunks} x JOIN {notes} n ON n.id = x.note_id
+            WHERE n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?)';
+        $p = [$c['world_id'], $c['id']];
+        foreach ($words as $w) {
+            $sql .= ' AND x.body LIKE ?';
+            $p[] = '%' . addcslashes($w, '\\%_') . '%';
+        }
+        $out = [];
+        foreach ($this->db->all($sql . ' ORDER BY n.title, x.id', $p) as $r) {
+            if (!$v->canSee($r['uid'], $r['secret_path']) || isset($out[$r['uid']])) {
+                continue;
+            }
+            $at = mb_stripos($r['body'], $words[0]) ?: 0;
+            $start = max(0, $at - 60);
+            $r['excerpt'] = ($start > 0 ? '…' : '') . trim(mb_substr($r['body'], $start, 200)) . '…';
+            $r['in_title'] = mb_stripos($r['title'], $words[0]) !== false;
+            $out[$r['uid']] = $r;
+        }
+        $out = array_values($out);
+        usort($out, fn ($a, $b) => $b['in_title'] <=> $a['in_title']);
+        return array_slice($out, 0, 100);
+    }
+
+    /** Every secret key in a note, for checking reveal requests. */
+    public function secretKeys(array $note): array
+    {
+        $keys = [];
+        foreach ($this->db->all('SELECT secret_path FROM {note_chunks} WHERE note_id = ?', [$note['id']]) as $r) {
+            foreach (explode('/', $r['secret_path']) as $k) {
+                $keys[$k] = true;
+            }
+        }
+        unset($keys[''], $keys[Secrets::UNKEYED]);
+        return array_map('strval', array_keys($keys));
+    }
+
+    // ---- Writing -------------------------------------------------------
+
+    /**
+     * @param ?array $note null to create
+     * @param array{type:string,title:string,scope:string,aliases:list<string>,tags:list<string>,properties:array,body:string} $in
+     */
+    public function save(array $c, ?array $note, array $in, string $baseHash = ''): string
+    {
+        $title = trim(preg_replace('/\s+/u', ' ', $in['title']) ?? '');
+        if ($title === '' || mb_strlen($title) > 150) {
+            throw new NoteException('Give the note a title of 1 to 150 characters.');
+        }
+        if (preg_match('/[\[\]|#^\/\\\\]/', $title)) {
+            throw new NoteException('Titles cannot contain any of these characters, because links use them: [ ] | # ^ / \\');
+        }
+        if (!Types::valid($in['type'])) {
+            throw new NoteException('Choose a type for the note.');
+        }
+        return $this->locked($c, function () use ($c, $note, $in, $title, $baseHash): string {
+            $doc = new Document([], '');
+            if ($note !== null) {
+                [$doc, $hash] = $this->read($c, $note);
+                if (!hash_equals($hash, $baseHash)) {
+                    throw new NoteException('Someone else changed this note while you were editing. Your text is still below. Copy it, open the note again and merge the two versions.');
+                }
+            }
+            // A world note may not become private to one campaign: others may already use it.
+            $campaignId = $in['scope'] === 'campaign' && ($note === null || $note['campaign_id'] !== null) ? (int) $c['id'] : null;
+            $clash = $this->db->one('SELECT n.uid FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
+                WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ? AND n.uid <> ?',
+                [WikiLinks::key($title), $c['world_id'], $campaignId, $note['uid'] ?? '']);
+            if ($clash) {
+                throw new NoteException("There is already a note called “{$title}”. Links need titles to be unique, so choose another.");
+            }
+            $aliases = $in['aliases'];
+            if ($note !== null && WikiLinks::key($note['title']) !== WikiLinks::key($title)) {
+                $aliases[] = $note['title']; // keeps existing links to the old title working
+            }
+            $aliases = array_values(array_filter(array_unique($aliases), fn ($a) => WikiLinks::key($a) !== WikiLinks::key($title)));
+            $uid = $note['uid'] ?? $this->newUid();
+            $doc->meta = array_merge($doc->meta, [
+                'id' => $uid, 'title' => $title, 'type' => $in['type'],
+                'aliases' => $aliases, 'tags' => $in['tags'], 'properties' => $in['properties'],
+            ]);
+            $doc->meta = array_filter($doc->meta, fn ($v) => $v !== []);
+            $doc->body = Secrets::ensureKeys($in['body']);
+
+            $dir = $this->worldDir($c);
+            $path = ($campaignId ? "campaigns/{$c['slug']}/" : '') . Types::folder($in['type']) . '/' . self::fileName($title) . '.md';
+            $old = $note['path'] ?? null;
+            $sameFile = $old !== null && ($old === $path || (is_file("$dir/$path") && fileinode("$dir/$path") === fileinode("$dir/$old")));
+            if (!$sameFile && file_exists("$dir/$path")) {
+                throw new NoteException('A file with that name already exists in the data folder. Choose another title, or rebuild the index from the campaign settings.');
+            }
+            if ($old !== null) {
+                $this->keepRevision($dir, $uid, "$dir/$old");
+            }
+            self::write("$dir/$path", $doc->toString());
+            if ($old !== null && $old !== $path && is_file("$dir/$old") && !$sameFile) {
+                unlink("$dir/$old");
+            }
+            $this->index((int) $c['world_id'], $campaignId, $path, $doc);
+            return $uid;
+        });
+    }
+
+    public function delete(array $c, array $note): void
+    {
+        $this->locked($c, function () use ($c, $note): void {
+            $dir = $this->worldDir($c);
+            if (is_file("$dir/{$note['path']}")) {
+                self::ensureDir("$dir/.trash");
+                rename("$dir/{$note['path']}", "$dir/.trash/" . gmdate('Ymd-His') . ' ' . basename($note['path']));
+            }
+            $this->db->transaction(function () use ($note): void {
+                $this->db->run('DELETE FROM {notes} WHERE id = ?', [$note['id']]);
+                $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$note['uid']]);
+            });
+        });
+    }
+
+    /** @return list<array{id:string,time:\DateTimeImmutable}> newest first */
+    public function revisions(array $c, array $note): array
+    {
+        $out = [];
+        foreach (glob($this->worldDir($c) . "/.history/{$note['uid']}/*.md") ?: [] as $f) {
+            $id = basename($f, '.md');
+            $time = \DateTimeImmutable::createFromFormat('Ymd-His', substr($id, 0, 15), new \DateTimeZone('UTC'));
+            if ($time) {
+                $out[] = ['id' => $id, 'time' => $time];
+            }
+        }
+        return array_reverse($out);
+    }
+
+    public function revision(array $c, array $note, string $id): ?Document
+    {
+        $f = $this->worldDir($c) . "/.history/{$note['uid']}/$id.md";
+        return preg_match('/^\d{8}-\d{6}-[0-9a-f]{12}$/', $id) && is_file($f) ? Document::parse((string) file_get_contents($f)) : null;
+    }
+
+    // ---- Index ---------------------------------------------------------
+
+    /** Reads every file in the world again. @return array{count:int,warnings:list<string>} */
+    public function reindex(array $c): array
+    {
+        return $this->locked($c, function () use ($c): array {
+            $dir = $this->worldDir($c);
+            $worldId = (int) $c['world_id'];
+            $campaigns = array_column($this->db->all('SELECT id, slug FROM {campaigns} WHERE world_id = ?', [$worldId]), 'id', 'slug');
+            $known = array_column($this->db->all('SELECT uid, path FROM {notes} WHERE world_id = ?', [$worldId]), 'path', 'uid');
+            $docs = [];
+            $warnings = [];
+            foreach ($this->files($dir) as $path) {
+                try {
+                    $docs[$path] = Document::parse((string) file_get_contents("$dir/$path"));
+                } catch (NoteException $e) {
+                    $warnings[] = "$path was skipped. " . $e->getMessage();
+                }
+            }
+            // When a file was copied, the one already known keeps the id.
+            uksort($docs, fn ($a, $b) => in_array($b, $known, true) <=> in_array($a, $known, true) ?: strcmp($a, $b));
+            $seen = [];
+            $titles = [];
+            foreach ($docs as $path => $doc) {
+                $parts = explode('/', $path);
+                $campaignId = null;
+                if ($parts[0] === 'campaigns') {
+                    $campaignId = $campaigns[$parts[1] ?? ''] ?? null;
+                    if ($campaignId === null) {
+                        $warnings[] = "$path was skipped. No campaign uses that folder.";
+                        continue;
+                    }
+                    $parts = array_slice($parts, 2);
+                }
+                $before = [$doc->meta, $doc->body];
+                $uid = $doc->meta['id'] ?? '';
+                if (!is_string($uid) || !preg_match('/^[a-z0-9]{12}$/', $uid) || isset($seen[$uid])
+                    || (!isset($known[$uid]) && $this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid]))) {
+                    $uid = $this->newUid();
+                }
+                $doc->meta['id'] = $uid;
+                $name = basename($path, '.md');
+                $title = $doc->meta['title'] ?? '';
+                if (!is_string($title) || self::fileName($title) !== $name) {
+                    $title = mb_substr($name, 0, 150); // the file was renamed outside DjevelLama
+                }
+                $doc->meta['title'] = $title;
+                $type = $doc->meta['type'] ?? '';
+                $doc->meta['type'] = is_string($type) && Types::valid($type) ? $type : Types::fromFolder($parts[0] ?? '');
+                $doc->body = Secrets::ensureKeys($doc->body);
+                if ($before !== [$doc->meta, $doc->body]) {
+                    self::write("$dir/$path", $doc->toString());
+                }
+                $titleKey = $campaignId . '|' . WikiLinks::key($title);
+                if (isset($titles[$titleKey])) {
+                    $warnings[] = "$path has the same title as {$titles[$titleKey]}. Links will only reach one of them.";
+                }
+                $titles[$titleKey] = $path;
+                $seen[$uid] = true;
+                $this->index($worldId, $campaignId === null ? null : (int) $campaignId, $path, $doc);
+            }
+            foreach (array_diff_key($known, $seen) as $uid => $_) {
+                $this->db->run('DELETE FROM {notes} WHERE uid = ? AND world_id = ?', [$uid, $worldId]);
+            }
+            return ['count' => count($seen), 'warnings' => $warnings];
+        });
+    }
+
+    private function index(int $worldId, ?int $campaignId, string $path, Document $doc): void
+    {
+        $uid = $doc->meta['id'];
+        $title = $doc->meta['title'];
+        $chunks = ['' => implode("\n", array_filter([
+            $title,
+            implode(' ', array_map(fn ($t) => "#$t", $doc->list('tags'))),
+            implode("\n", array_map(fn ($k, $v) => "$k: $v", array_keys($doc->properties()), $doc->properties())),
+        ]))];
+        $links = [];
+        $addLinks = function (string $text, string $path) use (&$links): void {
+            foreach ($this->markdown->linkedNames($text) as $name) {
+                $links["$path|$name"] = [$name, $path];
+            }
+        };
+        foreach ($doc->properties() as $value) {
+            $addLinks($value, '');
+        }
+        Secrets::walk(Secrets::parse($doc->body), function (array $node, string $path) use (&$chunks, $addLinks): void {
+            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ($node['text'] ?? $node['title']));
+            if (isset($node['text'])) {
+                $addLinks($node['text'], $path);
+            }
+        });
+        $this->db->transaction(function () use ($uid, $title, $worldId, $campaignId, $path, $doc, $chunks, $links): void {
+            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, type, title, path, updated_at) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
+                [$uid, $worldId, $campaignId, $doc->meta['type'], $title, $path]);
+            $id = (int) $this->db->value('SELECT id FROM {notes} WHERE uid = ?', [$uid]);
+            foreach (['note_names', 'note_links', 'note_chunks'] as $t) {
+                $this->db->run("DELETE FROM {{$t}} WHERE note_id = ?", [$id]);
+            }
+            $names = [WikiLinks::key($title) => 0];
+            foreach ([basename($path, '.md'), ...$doc->list('aliases')] as $alias) {
+                $names += [WikiLinks::key($alias) => 1];
+            }
+            foreach ($names as $key => $isAlias) {
+                $this->db->run('INSERT INTO {note_names} VALUES (?,?,?)', [$id, (string) $key, $isAlias]);
+            }
+            foreach ($links as [$name, $secretPath]) {
+                $this->db->run('INSERT INTO {note_links} (note_id, target_key, secret_path) VALUES (?,?,?)', [$id, $name, $secretPath]);
+            }
+            foreach ($chunks as $secretPath => $text) {
+                $this->db->run('INSERT INTO {note_chunks} (note_id, secret_path, body) VALUES (?,?,?)', [$id, (string) $secretPath, $text]);
+            }
+        });
+    }
+
+    // ---- Files ---------------------------------------------------------
+
+    private function worldDir(array $c): string
+    {
+        return $this->dataDir . '/worlds/' . $c['world_slug'];
+    }
+
+    private function locked(array $c, callable $fn): mixed
+    {
+        self::ensureDir($this->worldDir($c));
+        $lock = fopen($this->worldDir($c) . '/.lock', 'c');
+        flock($lock, LOCK_EX);
+        try {
+            return $fn();
+        } finally {
+            flock($lock, LOCK_UN);
+        }
+    }
+
+    /** @return list<string> paths relative to the world folder; dot folders are skipped */
+    private function files(string $dir, string $sub = ''): array
+    {
+        $out = [];
+        foreach (scandir("$dir/$sub") ?: [] as $name) {
+            if ($name[0] === '.' || is_link("$dir/$sub$name")) {
+                continue;
+            }
+            if (is_dir("$dir/$sub$name")) {
+                array_push($out, ...$this->files($dir, "$sub$name/"));
+            } elseif (str_ends_with($name, '.md')) {
+                $out[] = "$sub$name";
+            }
+        }
+        return $out;
+    }
+
+    private function keepRevision(string $dir, string $uid, string $file): void
+    {
+        if (!is_file($file)) {
+            return;
+        }
+        $h = "$dir/.history/$uid";
+        self::ensureDir($h);
+        copy($file, "$h/" . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.md');
+        foreach (array_slice(array_reverse(glob("$h/*.md") ?: []), self::KEEP_REVISIONS) as $old) {
+            unlink($old);
+        }
+    }
+
+    private function newUid(): string
+    {
+        return bin2hex(random_bytes(6));
+    }
+
+    private static function fileName(string $title): string
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f:*?"<>|\/\\\\#^\[\]]+/u', ' ', $title)) ?? '', ' .');
+        return mb_strcut($name === '' ? 'Untitled' : $name, 0, 200);
+    }
+
+    private static function ensureDir(string $dir): void
+    {
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new NoteException('The server could not create a folder in data/. Check its write permissions.');
+        }
+    }
+
+    private static function write(string $file, string $content): void
+    {
+        self::ensureDir(dirname($file));
+        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $content) !== strlen($content) || !@rename($tmp, $file)) {
+            @unlink($tmp);
+            throw new NoteException('The note could not be written to disk. Check free space and write permissions for data/.');
+        }
+    }
+}
