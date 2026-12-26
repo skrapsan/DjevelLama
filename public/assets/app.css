@@ -74,6 +74,17 @@ h1 .icon { width: .85em; height: .85em; vertical-align: -.08em; color: var(--qui
 .tree summary::-webkit-details-marker { display: none; }
 .tree summary::before { content: ""; border: .3rem solid transparent; border-left: .42rem solid; margin-left: .3rem; }
 .tree details[open] > summary::before { transform: rotate(90deg); transform-origin: .2rem 50%; }
+.movable li > a { padding-right: 1.6rem; }
+.handle { position: absolute; top: 0; right: 0; width: 1.7rem; height: 2rem; padding: 0; background: none; opacity: 0; cursor: grab; touch-action: none; }
+.handle::before { content: ""; display: block; width: .55rem; height: .9rem; margin: auto; background: radial-gradient(circle, currentColor 1.2px, transparent 1.6px) 0 0 / .27rem .3rem; }
+.handle:hover { background: #ffffff1f; }
+li > a:hover + .handle, .handle:hover, .handle:focus-visible { opacity: 1; }
+.dragging { opacity: .45; }
+.is-dragging, .is-dragging * { cursor: grabbing; user-select: none; }
+.rail .drop-in { background: #ffffff33; border-radius: 3px; }
+.rail .drop-before { box-shadow: 0 -2px var(--marigold); }
+.rail .drop-after { box-shadow: 0 2px var(--marigold); }
+@media (hover: none) { .handle { opacity: .75; width: 2.6rem; } .movable li > a { padding-right: 2.6rem; } }
 .rail .add { margin: .7rem 0 1rem; text-decoration: underline; }
 .path { grid-column: 1 / -1; }
 .path ol { display: flex; flex-wrap: wrap; list-style: none; margin: 0 0 .7rem; padding: 0; }
@@ -197,7 +208,7 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
   #contents:focus-visible + label { outline: 3px solid var(--marigold); outline-offset: 2px; }
   #contents:not(:checked) ~ .contents { display: none; }
   .rail li a { padding-block: .45rem; }
-  .tree summary { height: 2.5rem; }
+  .tree summary, .handle { height: 2.5rem; }
   .viewas { margin-top: .4rem; grid-template-columns: auto 1fr auto; align-items: center; }
   main, .has-rail main { padding: 1.4rem 1rem 4rem; }
   h1 { font-size: 1.9rem; }

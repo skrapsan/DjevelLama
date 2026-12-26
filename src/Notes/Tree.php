@@ -41,7 +41,9 @@ final class Tree
             $this->children[$this->parents[$uid]][] = $n;
         }
         foreach ($this->children as &$list) {
-            usort($list, fn ($a, $b) => strnatcmp(mb_strtolower($a['title']), mb_strtolower($b['title'])));
+            // Notes placed by hand come first, then the rest by title.
+            usort($list, fn ($a, $b) => ($a['sort_order'] ?? PHP_INT_MAX) <=> ($b['sort_order'] ?? PHP_INT_MAX)
+                ?: strnatcmp(mb_strtolower($a['title']), mb_strtolower($b['title'])));
         }
     }
 

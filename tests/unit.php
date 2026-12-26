@@ -54,6 +54,8 @@ $row = fn ($uid, $parent) => ['uid' => $uid, 'parent_uid' => $parent, 'title' =>
 $tree = new DjevelLama\Notes\Tree([$row('10', null), $row('9', null), $row('a', '9'), $row('b', 'a'), $row('c', 'gone'), $row('x', 'y'), $row('y', 'x')]);
 $titles = fn (array $l) => implode(' ', array_column($l, 'uid'));
 $check('tree: natural order, unknown parent at the top', str_starts_with($titles($tree->children()), '9 10 c'));
+$o = fn ($uid, $order) => $row($uid, null) + ['sort_order' => $order];
+$check('tree: placed notes first, then by title', $titles((new DjevelLama\Notes\Tree([$o('a', null), $o('b', 9), $o('c', 5)]))->children()) === 'c b a');
 $check('tree: path from the top', array_map('strval', array_keys($tree->ancestors('b'))) === ['9', 'a']);
 $check('tree: a loop still shows every note once', count($tree->flat()) === 7);
 $check('tree: a branch can be left out', count($tree->flat('9')) === 4);

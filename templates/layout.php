@@ -51,12 +51,12 @@
     $branch = function (string $parent) use (&$branch, $navTree, $open, $here, $c): void { ?>
   <ul>
   <?php foreach ($navTree->children($parent) as $n): ?>
-    <li><a href="<?= url("/c/{$c['slug']}/note/{$n['uid']}") ?>"<?= $n['uid'] === $here ? ' aria-current="page"' : '' ?>><?= icon($n['type'], true) ?> <?= e($n['title']) ?></a>
+    <li data-uid="<?= e($n['uid']) ?>"><a href="<?= url("/c/{$c['slug']}/note/{$n['uid']}") ?>"<?= $n['uid'] === $here ? ' aria-current="page"' : '' ?>><?= icon($n['type'], true) ?> <?= e($n['title']) ?></a>
     <?php if ($navTree->children($n['uid'])): ?><details data-uid="<?= e($n['uid']) ?>"<?= isset($open[$n['uid']]) ? ' open' : '' ?>><summary aria-label="Notes under <?= e($n['title']) ?>"></summary><?php $branch($n['uid']) ?></details><?php endif ?></li>
   <?php endforeach ?>
   </ul>
   <?php }; ?>
-  <div class="tree" data-campaign="<?= e($c['slug']) ?>">
+  <div class="tree" data-campaign="<?= e($c['slug']) ?>"<?php if ($c['can_edit']): ?> data-move="<?= url("/c/{$c['slug']}/note/") ?>"<?php endif ?>>
   <?php if ($navTree->notes): $branch(''); else: ?><p>No notes yet.</p><?php endif ?>
   </div>
   <?php endif ?>

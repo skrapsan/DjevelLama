@@ -51,6 +51,7 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'update'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/delete', NoteController::class, 'delete'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/move', NoteController::class, 'move'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
     ];
@@ -195,6 +196,13 @@ final class App
     public static function query(string $key): string
     {
         return is_string($_GET[$key] ?? null) ? $_GET[$key] : '';
+    }
+
+    /** Sends the user back to the campaign page they came from. */
+    public static function back(): Redirect
+    {
+        $back = self::post('back');
+        return new Redirect(preg_match('#^/c/[\w/?=&%.+-]+$#D', $back) ? $back : '/');
     }
 
     public static function flash(string $message): void

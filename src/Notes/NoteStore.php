@@ -172,6 +172,9 @@ final class NoteStore
                 'id' => $uid, 'title' => $title, 'type' => $in['type'],
                 'aliases' => $aliases, 'tags' => $in['tags'], 'properties' => $in['properties'],
             ]);
+            if ($parent !== ($note['parent_uid'] ?? null)) {
+                unset($doc->meta['order']); // its place was among the old siblings
+            }
             $doc->meta['parent'] = $parent ?? [];
             $doc->meta = array_filter($doc->meta, fn ($v) => $v !== []);
             $doc->body = Secrets::ensureKeys($in['body']);
@@ -214,17 +217,58 @@ final class NoteStore
         return $uid;
     }
 
+    /**
+     * Moves a note within the tree.
+     *
+     * @param string $where 'in' sorts it by title under the parent, 'before' puts it before $next, 'end' puts it last
+     */
+    public function move(array $c, array $note, string $parentUid, string $where, string $next = ''): void
+    {
+        $this->locked($c, function () use ($c, $note, $parentUid, $where, $next): void {
+            $parent = $this->checkParent($c, $parentUid, $note, $note['campaign_id'] === null ? null : (int) $note['campaign_id']);
+            if ($where === 'in') {
+                $this->place($c, $note, $parent, null);
+                return;
+            }
+            $siblings = array_values(array_filter($this->tree($c, new Viewer($this->db, (int) $c['id'], true, 0))->children($parentUid), fn ($n) => $n['uid'] !== $note['uid']));
+            $at = $where === 'end' ? count($siblings) : array_search($next, array_column($siblings, 'uid'), true);
+            if ($at === false) {
+                throw new NoteException('The tree has changed since you opened this page. Try again.');
+            }
+            // Use the gap between the neighbours if there is one, so only this file changes.
+            $before = $at > 0 ? $siblings[$at - 1]['sort_order'] : 0;
+            $after = $at < count($siblings) ? $siblings[$at]['sort_order'] : ($before === null ? null : $before + 2000);
+            if ($before !== null && $after !== null && $after - $before > 1 && $after < 2_000_000_000) {
+                $this->place($c, $note, $parent, intdiv($before + $after, 2));
+                return;
+            }
+            array_splice($siblings, $at, 0, [$note]);
+            foreach ($siblings as $i => $n) {
+                $this->place($c, $n, $n['uid'] === $note['uid'] ? $parent : $n['parent_uid'], ($i + 1) * 1000);
+            }
+        });
+    }
+
+    /** Writes a note's place in the tree to its file and the index. The caller holds the lock. */
+    private function place(array $c, array $note, ?string $parent, ?int $order): void
+    {
+        [$doc] = $this->read($c, $note);
+        $old = $doc->meta;
+        unset($doc->meta['parent'], $doc->meta['order']);
+        $doc->meta += array_filter(['parent' => $parent, 'order' => $order], fn ($v) => $v !== null);
+        if ($doc->meta != $old) {
+            self::write($this->worldDir($c) . '/' . $note['path'], $doc->toString());
+        }
+        $this->db->run('UPDATE {notes} SET parent_uid = ?, sort_order = ? WHERE id = ?', [$parent, $order, $note['id']]);
+    }
+
     /** Child notes move up to the deleted note's own parent. */
     public function delete(array $c, array $note): void
     {
         $this->locked($c, function () use ($c, $note): void {
             $dir = $this->worldDir($c);
             foreach ($this->db->all('SELECT * FROM {notes} WHERE world_id = ? AND parent_uid = ?', [$c['world_id'], $note['uid']]) as $child) {
-                [$doc] = $this->read($c, $child);
-                $doc->meta['parent'] = $note['parent_uid'];
-                $doc->meta = array_filter($doc->meta, fn ($v) => $v !== null);
-                self::write("$dir/{$child['path']}", $doc->toString());
-                $this->db->run('UPDATE {notes} SET parent_uid = ? WHERE id = ?', [$note['parent_uid'], $child['id']]);
+                $this->place($c, $child, $note['parent_uid'], null);
             }
             if (is_file("$dir/{$note['path']}")) {
                 self::ensureDir("$dir/.trash");
@@ -331,6 +375,7 @@ final class NoteStore
         $title = $doc->meta['title'];
         $parent = $doc->meta['parent'] ?? null;
         $parent = is_string($parent) && preg_match('/^[a-z0-9]{12}$/D', $parent) ? $parent : null;
+        $order = is_int($doc->meta['order'] ?? null) && abs($doc->meta['order']) < 2_000_000_000 ? $doc->meta['order'] : null;
         $chunks = ['' => implode("\n", array_filter([
             $title,
             implode(' ', array_map(fn ($t) => "#$t", $doc->list('tags'))),
@@ -351,10 +396,10 @@ final class NoteStore
                 $addLinks($node['text'], $path);
             }
         });
-        $this->db->transaction(function () use ($uid, $title, $parent, $worldId, $campaignId, $path, $doc, $chunks, $links): void {
-            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, parent_uid, type, title, path, updated_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP())
-                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
-                [$uid, $worldId, $campaignId, $parent, $doc->meta['type'], $title, $path]);
+        $this->db->transaction(function () use ($uid, $title, $parent, $order, $worldId, $campaignId, $path, $doc, $chunks, $links): void {
+            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, parent_uid, sort_order, type, title, path, updated_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), sort_order = VALUES(sort_order), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
+                [$uid, $worldId, $campaignId, $parent, $order, $doc->meta['type'], $title, $path]);
             $id = (int) $this->db->value('SELECT id FROM {notes} WHERE uid = ?', [$uid]);
             foreach (['note_names', 'note_links', 'note_chunks'] as $t) {
                 $this->db->run("DELETE FROM {{$t}} WHERE note_id = ?", [$id]);

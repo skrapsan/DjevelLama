@@ -102,6 +102,22 @@ final class NoteController extends Controller
         throw new Redirect("/c/$slug/type/{$note['type']}");
     }
 
+    public function move(string $slug, string $uid): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $note = $this->note($c, $uid);
+        $where = App::post('where');
+        if (!in_array($where, ['in', 'before', 'end'], true)) {
+            throw new HttpError(422, 'Choose where to move the note.');
+        }
+        try {
+            $this->app->notes->move($c, $note, App::post('parent'), $where, App::post('next'));
+        } catch (NoteException $e) {
+            App::flash($e->getMessage());
+        }
+        throw App::back();
+    }
+
     public function reveal(string $slug, string $uid): void
     {
         $c = $this->campaignAsGm($slug);

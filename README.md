@@ -31,7 +31,9 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 
 ## Arranging notes
 
-Choose a **Parent note** in the editor, or use **Add a child note** on the note itself. The parent is stored as `parent` in the file's properties, using the other note's `id`. The sidebar switch between **Tree** and **By type** is remembered for each user.
+Choose a **Parent note** in the editor, or use **Add a child note** on the note itself. You can also drag notes in the sidebar tree: drop on a note to put it inside, or on the line between two notes to choose the order. On a touch screen, drag by the dots at the right. With a keyboard, use the arrow keys on the dots. Notes you have not placed are sorted by title, after those you have.
+
+The file's properties store the place as `parent`, the other note's `id`, and `order`. The sidebar switch between **Tree** and **By type** is remembered for each user.
 
 A revealed note under a hidden one appears at the top level for players, so the hidden parent stays secret. Reveals do not carry over from parent to child.
 

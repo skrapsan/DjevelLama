@@ -64,8 +64,7 @@ final class AccountController extends Controller
     {
         $u = $this->app->auth->requireUser();
         $this->app->db->run('UPDATE {users} SET nav_mode = ? WHERE id = ?', [App::post('mode') === 'type' ? 'type' : 'tree', $u['id']]);
-        $back = App::post('back');
-        throw new Redirect(preg_match('#^/c/[\w/?=&%.+-]+$#D', $back) ? $back : '/');
+        throw App::back();
     }
 
     public function inviteForm(string $token, string $error = ''): void
