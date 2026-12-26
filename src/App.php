@@ -64,6 +64,12 @@ final class App
         $path = $this->requestPath();
         $method = $_SERVER['REQUEST_METHOD'] === 'HEAD' ? 'GET' : $_SERVER['REQUEST_METHOD'];
         $this->sendHeaders();
+        if (preg_match('/\.\w{2,5}$/', $path)) {
+            // A missing file, such as an icon the browser guessed at. It must not get a session:
+            // the new cookie could replace the one that belongs to an open form.
+            http_response_code(404);
+            return;
+        }
         try {
             $configFile = $this->root . '/config/config.php';
             $installed = is_file($configFile);
@@ -72,7 +78,7 @@ final class App
                 $this->dataDir = $config['data_dir'] ?? $this->dataDir;
             }
             $this->startSession();
-            if ($method === 'POST' && !hash_equals($_SESSION['csrf'], self::post('_csrf'))) {
+            if ($method === 'POST' && !hash_equals($_SESSION['csrf'], self::post('_csrf')) && !self::isSameOrigin()) {
                 throw new HttpError(400, 'This form has expired. Go back, reload the page and try again.');
             }
             if (!$installed) {
@@ -129,7 +135,9 @@ final class App
         if (is_dir($dir) || @mkdir($dir, 0700, true)) {
             session_save_path($dir);
         }
-        session_name('djevellama');
+        // Separate names, because a browser that holds the HTTPS cookie refuses to store
+        // one with the same name over HTTP, and every form would then seem expired.
+        session_name(self::isHttps() ? '__Secure-djevellama' : 'djevellama');
         session_start([
             'cookie_httponly' => true, 'cookie_samesite' => 'Lax', 'cookie_secure' => self::isHttps(),
             'cookie_path' => self::$base . '/', 'use_strict_mode' => true,
@@ -141,6 +149,19 @@ final class App
     public static function isHttps(): bool
     {
         return ($_SERVER['HTTPS'] ?? 'off') !== 'off' && ($_SERVER['HTTPS'] ?? '') !== '';
+    }
+
+    /**
+     * True when the browser vouches that the form was sent from this site. Web pages cannot
+     * fake these headers. It lets a form work after its session is gone, which is common on
+     * phones, where old tabs are brought back long after they were loaded.
+     */
+    private static function isSameOrigin(): bool
+    {
+        if (isset($_SERVER['HTTP_SEC_FETCH_SITE'])) {
+            return $_SERVER['HTTP_SEC_FETCH_SITE'] === 'same-origin';
+        }
+        return ($_SERVER['HTTP_ORIGIN'] ?? '') === (self::isHttps() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '');
     }
 
     private function sendHeaders(): void

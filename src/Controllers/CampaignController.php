@@ -11,6 +11,9 @@ final class CampaignController extends Controller
 {
     public function dashboard(): void
     {
+        if (App::query('login') === 'done' && !$this->app->auth->user()) {
+            throw new Redirect('/login?cookies=off');
+        }
         $u = $this->app->auth->requireUser();
         $campaigns = $this->app->db->all('SELECT c.*, w.name AS world_name, m.role FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id
             JOIN {members} m ON m.campaign_id = c.id WHERE m.user_id = ? ORDER BY c.name', [$u['id']]);

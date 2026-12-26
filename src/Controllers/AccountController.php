@@ -14,13 +14,16 @@ final class AccountController extends Controller
         if ($this->app->auth->user()) {
             throw new Redirect('/');
         }
+        if (App::query('cookies') === 'off') {
+            $error = 'Your browser did not keep you logged in. Allow cookies for this site and try again.';
+        }
         $this->app->render('login', ['title' => 'Log in', 'error' => $error]);
     }
 
     public function login(): void
     {
         if ($this->app->auth->attempt(trim(App::post('username')), App::post('password'))) {
-            throw new Redirect('/');
+            throw new Redirect('/?login=done');
         }
         http_response_code(422);
         $this->app->render('login', ['title' => 'Log in', 'error' => 'That username and password do not match an account.']);

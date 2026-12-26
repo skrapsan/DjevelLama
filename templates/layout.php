@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title><?= e($title) ?> | DjevelLama</title>
+<link rel="icon" href="<?= url('/assets/icon.svg') ?>" type="image/svg+xml">
 <link rel="stylesheet" href="<?= url('/assets/app.css') ?>">
 <script src="<?= url('/assets/app.js') ?>" defer></script>
 </head>

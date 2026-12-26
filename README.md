@@ -18,7 +18,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 
 You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one MariaDB database. Composer, Node.js and SSH are not needed.
 
-1. In the hosting control panel, set the PHP version to 8.5 or newer, create an empty database with a user, and turn on HTTPS.
+1. In the hosting control panel, set the PHP version to 8.5 or newer, create an empty database with a user, and turn on HTTPS, with redirection from HTTP to HTTPS if your host offers it.
 2. Download this repository as a ZIP file and unpack it.
 3. Upload everything, including the hidden `.htaccess` files, to your web root (often `public_html`) or a subfolder. If your host lets you choose the document root, point it at the `public` folder.
 4. Open the site in a browser and fill in the installer. Do this right after uploading, because the first visitor to reach the installer sets the administrator password.

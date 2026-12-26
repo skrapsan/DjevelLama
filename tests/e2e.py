@@ -20,11 +20,11 @@ class Browser:
     def __init__(self):
         self.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.status, self.text, self.path = 0, '', ''
-    def go(self, path, data=None):
+    def go(self, path, data=None, headers={}):
         url = path if path.startswith('http') else BASE + path
         body = urllib.parse.urlencode(data, doseq=True).encode() if data is not None else None
         try:
-            r = self.o.open(url, body)
+            r = self.o.open(urllib.request.Request(url, body, headers))
         except urllib.error.HTTPError as e:
             r = e
         self.status, self.text = r.status, r.read().decode()
@@ -146,6 +146,19 @@ check('deleted note is gone', gm.go(olga).status == 404 and alice.go(olga).statu
 for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php'):
     b = Browser().go(p)
     check(f'not downloadable: {p}', b.status in (400, 403, 404) or (b.path == '/login' and 'CULTTEXT' not in b.text))
+HOST = re.match(r'https?://[^/]+', BASE)[0]
+creds = dict(username='Alice', password=PW, _csrf='stale')
+b = Browser(); b.go('/login', creds, {'Origin': HOST})
+check('login works from a page whose session is gone', b.status == 200 and 'Your campaigns' in b.text)
+for name, h in {'other site': {'Origin': 'https://evil.example'}, 'other site, modern browser': {'Origin': HOST, 'Sec-Fetch-Site': 'cross-site'},
+                'sibling subdomain': {'Sec-Fetch-Site': 'same-site'}, 'opaque origin': {'Origin': 'null'}, 'no headers': {}}.items():
+    check(f'stale form refused: {name}', Browser().go('/login', creds, h).status == 400)
+check('login without cookies is explained', 'Allow cookies' in Browser().go('/?login=done').text)
+try:
+    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(BASE + '/favicon.ico')
+except urllib.error.HTTPError as err:
+    check('a missing file does not start a session', err.status == 404 and 'Set-Cookie' not in err.headers)
+
 x = Browser()
 for _ in range(11):
     x.post('/login', username='Alice', password='wrong')
