@@ -1,0 +1,278 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama\Controllers;
+
+use DjevelLama\App;
+use DjevelLama\Http\{HttpError, Redirect};
+use DjevelLama\Notes\{Document, NoteException, Secrets, Types, Viewer, WikiLinks};
+
+final class NoteController extends Controller
+{
+    public function index(string $slug, string $type): void
+    {
+        $c = $this->campaign($slug);
+        if (!Types::valid($type)) {
+            throw App::notFound();
+        }
+        $this->app->render('notes', ['title' => Types::plural($type), 'ctx' => $c, 'type' => $type,
+            'notes' => $this->app->notes->visible($c, $c['viewer'], $type), 'status' => $this->status($c)]);
+    }
+
+    public function search(string $slug): void
+    {
+        $c = $this->campaign($slug);
+        $q = mb_substr(App::query('q'), 0, 200);
+        $this->app->render('search', ['title' => 'Search', 'ctx' => $c, 'q' => $q, 'results' => $this->app->notes->search($c, $c['viewer'], $q)]);
+    }
+
+    public function show(string $slug, string $uid): void
+    {
+        $c = $this->campaign($slug);
+        $note = $this->note($c, $uid);
+        if (!$c['viewer']->canSee($uid)) {
+            if (!$c['is_gm']) {
+                throw App::notFound();
+            }
+            $this->app->render('note_hidden', ['title' => 'Hidden from them', 'ctx' => $c, 'note' => $note]);
+            return;
+        }
+        try {
+            [$doc] = $this->app->notes->read($c, $note);
+        } catch (NoteException $e) {
+            throw new HttpError(500, $c['is_gm'] ? $e->getMessage() : 'This note cannot be read right now. Tell your game master.');
+        }
+        $resolver = $this->resolver($c, $c['viewer']);
+        $props = [];
+        foreach ($doc->properties() as $k => $v) {
+            $props[$k] = preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($v, $resolver));
+        }
+        $reveals = [];
+        if ($c['can_edit']) {
+            foreach ($this->app->db->all('SELECT secret_key, user_id FROM {reveals} WHERE campaign_id = ? AND note_uid = ?', [$c['id'], $uid]) as $r) {
+                $reveals[$r['secret_key']][] = (int) $r['user_id'];
+            }
+        }
+        $this->app->render('note', ['title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
+            'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $reveals),
+            'backlinks' => $this->app->notes->backlinks($c, $note, $c['viewer'])]);
+    }
+
+    public function createForm(string $slug): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $type = Types::valid(App::query('type')) ? App::query('type') : 'knowledge';
+        $this->form($c, null, ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'scope' => Types::defaultScope($type),
+            'aliases' => '', 'tags' => '', 'properties' => '', 'body' => Types::template($type), 'hash' => '']);
+    }
+
+    public function create(string $slug): void
+    {
+        $this->store($this->campaignAsGm($slug), null);
+    }
+
+    public function editForm(string $slug, string $uid): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $note = $this->note($c, $uid);
+        [$doc, $hash] = $this->app->notes->read($c, $note);
+        $notice = '';
+        if (App::query('revision') !== '') {
+            $doc = $this->app->notes->revision($c, $note, App::query('revision')) ?? throw App::notFound();
+            $notice = 'This is the earlier version. Save it to make it current.';
+        }
+        $this->form($c, $note, self::toForm($doc, $note) + ['hash' => $hash], '', $notice);
+    }
+
+    public function update(string $slug, string $uid): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $this->store($c, $this->note($c, $uid));
+    }
+
+    public function delete(string $slug, string $uid): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $note = $this->note($c, $uid);
+        $this->app->notes->delete($c, $note);
+        App::flash("Deleted “{$note['title']}”. The file is kept in the world's .trash folder.");
+        throw new Redirect("/c/$slug/type/{$note['type']}");
+    }
+
+    public function reveal(string $slug, string $uid): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $note = $this->note($c, $uid);
+        $key = App::post('secret');
+        if ($key !== '' && !in_array($key, $this->app->notes->secretKeys($note), true)) {
+            throw App::notFound();
+        }
+        $allowed = [0, ...array_map(fn ($p) => (int) $p['id'], $c['players'])];
+        $to = array_values(array_intersect($allowed, array_map('intval', array_filter((array) ($_POST['to'] ?? []), 'is_string'))));
+        $db = $this->app->db;
+        $db->transaction(function () use ($db, $c, $uid, $key, $to): void {
+            $db->run('DELETE FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ?', [$c['id'], $uid, $key]);
+            foreach ($to as $userId) {
+                $db->run('INSERT INTO {reveals} VALUES (?,?,?,?,UTC_TIMESTAMP())', [$c['id'], $uid, $key, $userId]);
+            }
+        });
+        $msg = $to ? 'Revealed to ' . self::audience($to, $c['players']) . '.' : 'Hidden from everyone but the game masters.';
+        if ($key !== '' && $to && !$db->value("SELECT 1 FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ''", [$c['id'], $uid])) {
+            $msg .= ' The note itself is still hidden, so reveal that too.';
+        }
+        App::flash($msg);
+        throw new Redirect("/c/$slug/note/$uid");
+    }
+
+    public function history(string $slug, string $uid): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $note = $this->note($c, $uid);
+        $this->app->render('history', ['title' => 'Earlier versions', 'ctx' => $c, 'note' => $note, 'revisions' => $this->app->notes->revisions($c, $note)]);
+    }
+
+    public function revision(string $slug, string $uid, string $rev): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $note = $this->note($c, $uid);
+        $doc = $this->app->notes->revision($c, $note, $rev) ?? throw App::notFound();
+        $this->app->render('revision', ['title' => $note['title'], 'ctx' => $c, 'note' => $note, 'rev' => $rev, 'source' => $doc->body]);
+    }
+
+    public function names(string $slug): void
+    {
+        $c = $this->campaignAsGm($slug);
+        header('Content-Type: application/json');
+        echo json_encode(array_values(array_unique(array_column($this->app->notes->names($c), 'title'))), JSON_THROW_ON_ERROR);
+    }
+
+    public function preview(string $slug): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $gm = new Viewer($this->app->db, (int) $c['id'], true, 0);
+        header('Content-Type: text/html; charset=utf-8');
+        echo $this->renderNodes(Secrets::parse(App::post('body')), $c, $gm, '', $this->resolver($c, $gm), null);
+    }
+
+    // --------------------------------------------------------------------
+
+    private function note(array $c, string $uid): array
+    {
+        return $this->app->notes->find($c, $uid) ?? throw App::notFound();
+    }
+
+    private function store(array $c, ?array $note): void
+    {
+        $in = [];
+        foreach (['type', 'title', 'scope', 'aliases', 'tags', 'properties', 'body', 'hash'] as $k) {
+            $in[$k] = App::post($k);
+        }
+        try {
+            $props = [];
+            foreach (preg_split('/\R/', $in['properties'], -1, PREG_SPLIT_NO_EMPTY) as $line) {
+                if (trim($line) === '') {
+                    continue;
+                }
+                if (!str_contains($line, ':')) {
+                    throw new NoteException("Write each property as “Name: value”. This line has no colon: {$line}");
+                }
+                [$k, $v] = array_map('trim', explode(':', $line, 2));
+                $props[$k] = $v;
+            }
+            $split = fn (string $s): array => (new Document(['x' => $s], ''))->list('x');
+            $uid = $this->app->notes->save($c, $note, ['aliases' => $split($in['aliases']), 'tags' => $split($in['tags']), 'properties' => $props] + $in, $in['hash']);
+        } catch (NoteException $e) {
+            http_response_code(422);
+            $this->form($c, $note, $in, $e->getMessage());
+            return;
+        }
+        App::flash('Saved.');
+        throw new Redirect("/c/{$c['slug']}/note/$uid");
+    }
+
+    private function form(array $c, ?array $note, array $in, string $error = '', string $notice = ''): void
+    {
+        $this->app->render('note_form', ['title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice]);
+    }
+
+    private static function toForm(Document $doc, array $note): array
+    {
+        $props = '';
+        foreach ($doc->properties() as $k => $v) {
+            $props .= "$k: " . preg_replace('/\s*\R\s*/', ' ', $v) . "\n";
+        }
+        return ['type' => $note['type'], 'title' => $note['title'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
+            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $props, 'body' => $doc->body];
+    }
+
+    /** Players see links to hidden or missing notes as plain text, so the two look the same. */
+    private function resolver(array $c, Viewer $v): callable
+    {
+        $names = $this->app->notes->names($c);
+        return function (string $name) use ($c, $v, $names): ?array {
+            $base = App::$base . "/c/{$c['slug']}";
+            $hit = $names[WikiLinks::key($name)] ?? null;
+            if ($hit !== null && $v->canSee($hit['uid'])) {
+                return ["$base/note/{$hit['uid']}", 'wikilink'];
+            }
+            return $v->seesAll ? ["$base/new?title=" . rawurlencode($name), 'wikilink missing'] : null;
+        };
+    }
+
+    /** @param ?array $reveals null leaves out the reveal controls */
+    private function renderNodes(array $nodes, array $c, Viewer $v, string $uid, callable $resolver, ?array $reveals): string
+    {
+        $html = '';
+        foreach ($nodes as $node) {
+            if (isset($node['text'])) {
+                $html .= $this->app->markdown->html($node['text'], $resolver);
+                continue;
+            }
+            if (!$v->canSee($uid, $node['path'])) {
+                continue;
+            }
+            $to = $reveals[$node['key']] ?? [];
+            $state = $v->seesAll && !$to ? 'hidden' : 'revealed';
+            $html .= '<section class="secret is-' . $state . '"><header><h4>' . e($node['title'] ?: 'Secret') . '</h4>';
+            if ($v->seesAll && $reveals !== null) {
+                $html .= $node['key'] === Secrets::UNKEYED ? '<span>Rebuild the index to be able to reveal this</span>'
+                    : self::revealControl($c, $uid, $node['key'], $to);
+            }
+            $html .= '</header>' . $this->renderNodes($node['children'], $c, $v, $uid, $resolver, $reveals) . '</section>';
+        }
+        return $html;
+    }
+
+    public static function revealControl(array $c, string $uid, string $key, array $to): string
+    {
+        $label = $to ? 'Revealed to ' . self::audience($to, $c['players']) : 'Hidden';
+        $h = '<details class="reveal"><summary>' . e($label) . '</summary><form method="post" action="' . url("/c/{$c['slug']}/note/$uid/reveal") . '">' . csrf()
+            . '<input type="hidden" name="secret" value="' . e($key) . '"><fieldset><legend>Who can see this?</legend>';
+        foreach ([['id' => 0, 'username' => 'The whole party'], ...$c['players']] as $p) {
+            $h .= '<label><input type="checkbox" name="to[]" value="' . (int) $p['id'] . '"' . (in_array((int) $p['id'], $to, true) ? ' checked' : '') . '> ' . e($p['username']) . '</label>';
+        }
+        return $h . '</fieldset><button>Update</button></form></details>';
+    }
+
+    private static function audience(array $to, array $players): string
+    {
+        if (in_array(0, $to, true)) {
+            return 'the whole party';
+        }
+        $names = array_column($players, 'username', 'id');
+        return implode(', ', array_map(fn ($id) => $names[$id] ?? 'a former player', $to));
+    }
+
+    /** @return array<string,string> note uid => who can see it, for the game master's lists */
+    private function status(array $c): array
+    {
+        if (!$c['can_edit']) {
+            return [];
+        }
+        $by = [];
+        foreach ($this->app->db->all("SELECT note_uid, user_id FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]) as $r) {
+            $by[$r['note_uid']][] = (int) $r['user_id'];
+        }
+        return array_map(fn ($to) => self::audience($to, $c['players']), $by);
+    }
+}

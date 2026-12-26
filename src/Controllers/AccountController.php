@@ -1,0 +1,92 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama\Controllers;
+
+use DjevelLama\App;
+use DjevelLama\Http\{HttpError, Redirect};
+use DjevelLama\Notes\NoteException;
+
+final class AccountController extends Controller
+{
+    public function loginForm(string $error = ''): void
+    {
+        if ($this->app->auth->user()) {
+            throw new Redirect('/');
+        }
+        $this->app->render('login', ['title' => 'Log in', 'error' => $error]);
+    }
+
+    public function login(): void
+    {
+        if ($this->app->auth->attempt(trim(App::post('username')), App::post('password'))) {
+            throw new Redirect('/');
+        }
+        http_response_code(422);
+        $this->app->render('login', ['title' => 'Log in', 'error' => 'That username and password do not match an account.']);
+    }
+
+    public function logout(): void
+    {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        throw new Redirect('/login');
+    }
+
+    public function account(string $error = ''): void
+    {
+        $this->app->auth->requireUser();
+        $this->app->render('account', ['title' => 'Your account', 'error' => $error]);
+    }
+
+    public function changePassword(): void
+    {
+        $u = $this->app->auth->requireUser();
+        if (!password_verify(App::post('current'), $u['password_hash'])) {
+            $this->account('Your current password was not right.');
+            return;
+        }
+        try {
+            $this->app->auth->setPassword((int) $u['id'], App::post('password'));
+        } catch (NoteException $e) {
+            $this->account($e->getMessage());
+            return;
+        }
+        App::flash('Password changed. Other devices have been logged out.');
+        throw new Redirect('/account');
+    }
+
+    public function inviteForm(string $token, string $error = ''): void
+    {
+        $this->app->render('invite', ['title' => 'Join a campaign', 'invite' => $this->invite($token), 'token' => $token, 'error' => $error]);
+    }
+
+    public function acceptInvite(string $token): void
+    {
+        $invite = $this->invite($token);
+        $db = $this->app->db;
+        try {
+            $db->transaction(function () use ($invite, $db): void {
+                $user = $this->app->auth->user();
+                if (!$user) {
+                    $user = $this->app->auth->createUser(App::post('username'), App::post('password'));
+                }
+                // An invite never changes the role of someone who is already a member.
+                $db->run('INSERT IGNORE INTO {members} (campaign_id, user_id, role) VALUES (?,?,?)', [$invite['campaign_id'], $user['id'], $invite['role']]);
+                if (!$this->app->auth->user()) {
+                    $this->app->auth->login($user);
+                }
+            });
+        } catch (NoteException $e) {
+            $this->inviteForm($token, $e->getMessage());
+            return;
+        }
+        throw new Redirect('/c/' . $invite['slug']);
+    }
+
+    private function invite(string $token): array
+    {
+        return $this->app->db->one('SELECT i.*, c.name, c.slug FROM {invites} i JOIN {campaigns} c ON c.id = i.campaign_id WHERE i.token_hash = ? AND i.expires_at > UTC_TIMESTAMP()', [hash('sha256', $token)])
+            ?? throw new HttpError(404, 'This invite link has expired or been withdrawn. Ask your game master for a new one.');
+    }
+}

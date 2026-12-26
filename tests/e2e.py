@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""End-to-end test against a FRESH, not yet installed site.
+
+    python3 tests/e2e.py http://localhost:8080 [db-host]
+
+Uses only the Python standard library. Most checks try to make hidden text leak.
+"""
+import http.cookiejar, re, sys, urllib.error, urllib.parse, urllib.request
+
+BASE = sys.argv[1].rstrip('/')
+DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
+failures = 0
+
+def check(name, ok):
+    global failures
+    failures += not ok
+    print('  ok  ' if ok else '  FAIL', name)
+
+class Browser:
+    def __init__(self):
+        self.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.status, self.text, self.path = 0, '', ''
+    def go(self, path, data=None):
+        url = path if path.startswith('http') else BASE + path
+        body = urllib.parse.urlencode(data, doseq=True).encode() if data is not None else None
+        try:
+            r = self.o.open(url, body)
+        except urllib.error.HTTPError as e:
+            r = e
+        self.status, self.text = r.status, r.read().decode()
+        self.path = r.url[len(BASE):]
+        return self
+    def post(self, path, page=None, **data):
+        self.go(page or path)
+        data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1]
+        return self.go(path, data)
+    def field(self, name):
+        return re.search(rf'name="{name}" value="([^"]*)"', self.text)[1]
+
+PW = 'correct horse battery'
+gm = Browser()
+gm.go('/')
+check('fresh site goes to the installer', gm.path == '/install')
+gm.post('/install', db_host=DB, db_name='djevellama', db_user='djevellama', db_password='djevellama', db_prefix='dl_', username='Gunnar', password=PW)
+check('installs and logs in', gm.path == '/' and 'Your campaigns' in gm.text)
+check('installer is closed afterwards', Browser().go('/install').status == 404)
+
+gm.post('/campaigns/new', name='Æsir Rising', summary='Hello', world_name='Midgård', world_id='0')
+check('campaign created', gm.path == '/c/aesir-rising')
+C = '/c/aesir-rising'
+
+def note(title, body, type='location', scope='world', **kw):
+    gm.post(C + '/new', title=title, body=body, type=type, scope=scope, **{'tags': '', 'aliases': '', 'properties': '', 'hash': '', **kw})
+    return gm.path
+inn = note('The Ålesund Inn', 'A warm [[Common Room]].\n\nOwned by [[Olga]], who fears the [[Cult of Hel]].\n\n:::secret Cellar\nCELLARTEXT leads to [[Cult of Hel]].\n\n:::secret Deeper\nDEEPTEXT\n:::\n:::\n\nThe end.', tags='tavern', properties='Region: [[Olga]]', aliases='SECRETALIAS')
+cult = note('Cult of Hel', 'CULTTEXT meets at [[the ålesund inn|an inn]].', 'faction')
+olga = note('Olga', 'Innkeeper.\n\n:::secret Truth\nPOLGATRUTH [[Cult of Hel]]\n:::', 'opponent')
+check('notes saved', all(re.search(r'/note/[a-z0-9]{12}$', p) for p in (inn, cult, olga)))
+check('duplicate title refused', gm.post(C + '/new', title='olga', body='', type='item', scope='world', tags='', aliases='', properties='', hash='').status == 422)
+gm.go(cult)
+check('backlinks shown to the GM', 'The Ålesund Inn</a></li>' in gm.text and 'Olga</a></li>' in gm.text)
+check('case-insensitive link with a label', '>an inn</a>' in gm.text)
+check('missing link offers to create', 'wikilink missing' in gm.go(inn).text)
+
+def join(role, name):
+    gm.post(C + '/invites', C + '/settings', role=role)
+    link = re.search(r'value="(http[^"]+/invite/\w+)"', gm.text)[1]
+    b = Browser()
+    b.post(link[len(BASE):], username=name, password=PW)
+    check(f'{role} joins by invite', b.path == C)
+    return b
+alice, bob, olav = join('player', 'Alice'), join('player', 'Bob'), join('observer', 'Olav')
+ids = {n: re.search(rf'<option value="(\d+)">{n}<', gm.go(C).text)[1] for n in ('Alice', 'Bob')}
+
+check('hidden note is 404 for a player', alice.go(inn).status == 404)
+check('same page as a note that does not exist', alice.go(inn).text == alice.go(C + '/note/000000000000').text)
+check('hidden notes are not listed', 'Inn' not in alice.go(C + '/type/location').text and 'Inn' not in alice.go(C).text)
+for p in ('/new', '/settings', '/names', inn[len(C):] + '/edit', inn[len(C):] + '/history'):
+    check(f'player cannot open {p[-8:]}', alice.go(C + p).status == 404)
+def try_post(b, path, **d):
+    b.go('/account'); d['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', b.text)[1]
+    return b.go(path, d).status
+check('player cannot reveal', try_post(alice, inn + '/reveal', secret='', **{'to[]': '0'}) == 404)
+check('player cannot edit', try_post(alice, inn + '/edit', title='x', type='location', body='x') == 404)
+check('player cannot delete', try_post(alice, inn + '/delete') == 404)
+check('player cannot preview', try_post(alice, C + '/preview', body='[[x]]') == 404)
+check('player cannot invite', try_post(alice, C + '/invites', role='cogm') == 403)
+check('player cannot administer', alice.go('/admin').status == 404)
+check('POST without a CSRF token is refused', gm.go(inn + '/delete', {}).status == 400)
+
+def reveal(path, secret, *to):
+    gm.post(path + '/reveal', path, secret=secret, **{'to[]': list(to)})
+keys = re.findall(r'name="secret" value="(\w+)"', gm.go(inn).text)
+check('two secrets have keys', len(keys) == 2)
+reveal(inn, '', '0')
+t = alice.go(inn).text
+check('revealed note is readable', alice.status == 200 and 'A warm' in t and 'The end' in t)
+check('secrets stay hidden', not re.search('CELLARTEXT|Cellar|DEEPTEXT|SECRETALIAS', t))
+check('links to hidden notes are plain text', 'Cult of Hel' in t and 'Cult of Hel</a>' not in t and 'missing' not in t)
+check('search does not find secrets', 'No notes' in alice.go(C + '/search?q=CELLARTEXT').text and 'No notes' in alice.go(C + '/search?q=POLGATRUTH').text)
+check('search finds revealed text', 'The Ålesund Inn' in alice.go(C + '/search?q=warm').text)
+check('GM search finds secrets', 'The Ålesund Inn' in gm.go(C + '/search?q=CELLARTEXT').text)
+
+reveal(cult, '', '0'); reveal(olga, '', '0')
+t = alice.go(cult).text
+check('backlink from public text is shown', 'The Ålesund Inn</a></li>' in t)
+check('backlink that only exists in a secret is not', 'Olga</a></li>' not in t)
+reveal(inn, keys[0], ids['Alice'])
+check('secret revealed to Alice', 'CELLARTEXT' in alice.go(inn).text and 'DEEPTEXT' not in alice.text)
+check('not to Bob', 'CELLARTEXT' not in bob.go(inn).text and 'No notes' in bob.go(C + '/search?q=CELLARTEXT').text)
+check('not to the observer', olav.go(inn).status == 200 and 'CELLARTEXT' not in olav.text)
+reveal(inn, keys[1], ids['Alice'], ids['Bob'])
+check('nested secret needs its parent too', 'DEEPTEXT' in alice.go(inn).text and 'DEEPTEXT' not in bob.go(inn).text)
+
+gm.post(C + '/view-as', C, **{'as': ids['Bob'], 'back': inn})
+check('view as Bob', gm.path == inn and 'what Bob can see' in gm.text and 'CELLARTEXT' not in gm.text and '/edit' not in gm.text)
+gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+
+gm.go(inn + '/edit'); h, csrf = gm.field('hash'), gm.field('_csrf')
+body = re.search(r'<textarea id="body"[^>]*>\n(.*?)</textarea>', gm.text, re.S)[1]
+form = dict(_csrf=csrf, hash=h, title='Harbour Inn', type='location', scope='world', tags='', aliases='', properties='', body=body + '\nEDITED')
+gm.go(inn + '/edit', form)
+check('rename keeps the address and reveals', gm.path == inn and 'CELLARTEXT' in alice.go(inn).text and 'EDITED' in alice.text)
+check('links to the old title still work', f'{inn}">an inn</a>' in gm.go(cult).text)
+gm.go(inn + '/edit', form)
+check('conflicting edit is refused', gm.status == 422 and 'Someone else changed' in gm.text)
+rev = re.search(r'history/([\w-]+)"', gm.go(inn + '/history').text)[1]
+check('earlier version is kept', 'EDITED' not in gm.go(f'{inn}/history/{rev}').text and 'CELLARTEXT' in gm.text)
+
+gm.post(C + '/reindex', C + '/settings')
+check('index rebuilds', 'Read 3 notes' in gm.text and 'DEEPTEXT' in alice.go(inn).text and 'CELLARTEXT' not in bob.go(inn).text)
+
+s = note('Session 1', 'SESSIONTEXT', 'session', 'campaign')
+gm.go('/campaigns/new'); w = re.search(r'<option value="([1-9]\d*)"', gm.text)[1]
+gm.post('/campaigns/new', name='Second', summary='', world_name='', world_id=w)
+check('world notes are shared', gm.go('/c/second' + cult[len(C):]).status == 200)
+check('campaign notes are not', gm.go('/c/second' + s[len(C):]).status == 404)
+check('reveals are per campaign', 'Hidden</summary>' in gm.go('/c/second' + cult[len(C):]).text)
+check('non-members cannot see that a campaign exists', alice.go('/c/second').status == 404)
+
+gm.post(C + f"/members/{ids['Bob']}", C + '/settings', role='remove')
+check('removed player loses access', bob.go(C).status == 404)
+gm.post(olga + '/delete', olga + '/edit')
+check('deleted note is gone', gm.go(olga).status == 404 and alice.go(olga).status == 404)
+
+for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php'):
+    b = Browser().go(p)
+    check(f'not downloadable: {p}', b.status in (400, 403, 404) or (b.path == '/login' and 'CULTTEXT' not in b.text))
+x = Browser()
+for _ in range(11):
+    x.post('/login', username='Alice', password='wrong')
+check('repeated login failures are blocked', x.status == 429)
+
+print(f'{failures} failed' if failures else 'All passed')
+sys.exit(bool(failures))

@@ -1,2 +1,67 @@
 # DjevelLama
-A CoPilot RPG campaign and worldbuilding tool.
+
+A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
+
+**Status: milestone 1 of 7.** The wiki, accounts, roles and reveals work. Maps, calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+
+## What works today
+
+- Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
+- Entry types for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, and sessions
+- Whole notes or single passages can be hidden, then revealed to the party or to chosen players
+- Shared worlds: several campaigns can use one world, each with its own reveals and sessions
+- Four roles per campaign: game master, co-game master, player and observer
+- "See the campaign as" any player, to check what they can read
+- Invite links, account administration and a web installer
+
+## Installing on a web host
+
+You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one MariaDB database. Composer, Node.js and SSH are not needed.
+
+1. In the hosting control panel, set the PHP version to 8.5 or newer, create an empty database with a user, and turn on HTTPS.
+2. Download this repository as a ZIP file and unpack it.
+3. Upload everything, including the hidden `.htaccess` files, to your web root (often `public_html`) or a subfolder. If your host lets you choose the document root, point it at the `public` folder.
+4. Open the site in a browser and fill in the installer. Do this right after uploading, because the first visitor to reach the installer sets the administrator password.
+5. Check that `https://your-site/data/.gitignore` does **not** show or download a file.
+
+**Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
+
+**Backup:** you need both `data/worlds` (your notes) and a database export (accounts, roles and what has been revealed).
+
+## Hiding things
+
+Notes start hidden. Inside a note, hide a passage like this:
+
+```markdown
+The innkeeper greets you warmly.
+
+:::secret The innkeeper's past
+She used to serve the [[Cult of Hel]].
+:::
+```
+
+When you save, each secret gets a short code such as `{#k3f9ab}`. Leave it in place: it is how reveals follow the passage when you edit it.
+
+Players never receive hidden text. It is also left out of their search results and backlinks, and a link to a hidden note looks like plain text. Titles, tags and properties are visible to anyone who can see the note.
+
+## Development
+
+```bash
+docker compose up --build
+```
+
+Then open <http://localhost:8080>, with `db` as the database host and `djevellama` as database name, user and password. The `data` and `config` folders must be writable by the web server. Tests:
+
+```bash
+php tests/unit.php
+```
+
+```bash
+python3 tests/e2e.py http://localhost:8080 db
+```
+
+The second one needs a fresh site that has not been installed yet. How it all fits together is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Licence
+
+DjevelLama is free software under the [GNU AGPL, version 3 or later](LICENSE). If you host a changed version for others, you must offer them its source. The licence does not cover the notes you write. Libraries in `vendor/` and the Alegreya fonts (SIL Open Font License) keep their own licences.

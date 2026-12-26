@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama;
+
+use PDO;
+use PDOStatement;
+
+/** Thin PDO wrapper. Table names are written as {table} so an install can use a prefix. */
+final class Db
+{
+    private PDO $pdo;
+
+    public function __construct(array $c)
+    {
+        $dsn = "mysql:host={$c['host']};port=" . (int) ($c['port'] ?? 3306) . ";dbname={$c['name']};charset=utf8mb4";
+        $this->pdo = new PDO($dsn, $c['user'], $c['password'], [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+        $this->pdo->exec("SET time_zone = '+00:00', sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION'");
+        $this->prefix = $c['prefix'] ?? '';
+    }
+
+    private string $prefix;
+
+    public function run(string $sql, array $params = []): PDOStatement
+    {
+        $st = $this->pdo->prepare($this->sql($sql));
+        $st->execute($params);
+        return $st;
+    }
+
+    public function exec(string $sql): void
+    {
+        $this->pdo->exec($this->sql($sql));
+    }
+
+    public function all(string $sql, array $params = []): array
+    {
+        return $this->run($sql, $params)->fetchAll();
+    }
+
+    public function one(string $sql, array $params = []): ?array
+    {
+        return $this->run($sql, $params)->fetch() ?: null;
+    }
+
+    public function value(string $sql, array $params = []): mixed
+    {
+        $v = $this->run($sql, $params)->fetchColumn();
+        return $v === false ? null : $v;
+    }
+
+    public function insert(string $sql, array $params = []): int
+    {
+        $this->run($sql, $params);
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    public function transaction(callable $fn): mixed
+    {
+        if ($this->pdo->inTransaction()) {
+            return $fn();
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $r = $fn();
+            $this->pdo->commit();
+            return $r;
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    private function sql(string $sql): string
+    {
+        return preg_replace('/\{(\w+)\}/', '`' . $this->prefix . '$1`', $sql);
+    }
+}

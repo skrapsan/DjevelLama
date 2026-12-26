@@ -1,0 +1,11 @@
+# Used when the whole project is uploaded to the web root. Every request is sent
+# into public/, so notes, configuration and code can never be downloaded.
+# Better still: point the domain's document root at public/ if your host allows it.
+Options -Indexes
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+Require all denied
+</IfModule>

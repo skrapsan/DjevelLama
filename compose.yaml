@@ -1,0 +1,16 @@
+# Local development and testing only. Production needs nothing but PHP, Apache and MariaDB.
+services:
+  web:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM php:${PHP_VERSION:-8.5}-apache
+        RUN docker-php-ext-install pdo_mysql
+        RUN php -m | grep -q mbstring || (docker-php-ext-configure mbstring --disable-mbregex && docker-php-ext-install mbstring)
+        RUN a2enmod rewrite && sed -i 's/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
+    ports: ["8080:80"]
+    volumes: [".:/var/www/html"]
+    depends_on: [db]
+  db:
+    image: mariadb:10.11
+    environment: { MARIADB_DATABASE: djevellama, MARIADB_USER: djevellama, MARIADB_PASSWORD: djevellama, MARIADB_ROOT_PASSWORD: root }

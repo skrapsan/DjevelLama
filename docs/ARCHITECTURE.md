@@ -1,0 +1,35 @@
+# Architecture
+
+## Files are the truth, the database is an index
+
+```
+data/worlds/<world>/Locations/Harbour Inn.md            shared by every campaign in the world
+data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaign
+data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
+data/worlds/<world>/.trash/…                            deleted notes
+```
+
+Each note is Markdown with YAML properties at the top. File names match titles, so a world folder also opens as an Obsidian vault. After changing files outside DjevelLama, use **Rebuild index**.
+
+The tables `notes`, `note_names`, `note_links` and `note_chunks` can be rebuilt from the files. Accounts, memberships, invites and reveals exist only in the database.
+
+The early specification ZIP in this repository describes XML as the source of truth. That was replaced by Markdown.
+
+## Who sees what
+
+`src/Notes/Viewer.php` makes every visibility decision, from the rows in `reveals`: campaign, note, secret (empty for the note itself) and user (0 for the whole party).
+
+- A secret is visible only if its note, and every secret around it, is visible too.
+- `src/Notes/Secrets.php` hides more when markup is unclear. An unclosed secret runs to the end of the note.
+- Links and searchable text are stored per secret, so backlinks and search obey the same rules.
+- A hidden note and a missing note give players the same page.
+- Observers see what the whole party knows. Administrators manage accounts but cannot read campaigns they are not in.
+- Every game master and co-game master in a world can read and edit that world's shared notes. Someone who runs one campaign and plays in another in the same world can therefore read them. Put anything private to one campaign in that campaign.
+
+Any new feature that shows note content must filter through `Viewer` and get a leak test in `tests/e2e.py`.
+
+## Code
+
+Plain PHP without a framework. `public/index.php` starts `src/App.php`, which holds the route table. Controllers are in `src/Controllers`, HTML in `templates`. Always print values with `e()`. JavaScript is optional everywhere.
+
+`vendor/` is committed on purpose, so the project can be uploaded without Composer. It holds only league/commonmark, symfony/yaml and what they need. Database changes go in a new numbered file in `migrations/`; never edit one that has been released.

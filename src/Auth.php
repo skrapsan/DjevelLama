@@ -1,0 +1,105 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama;
+
+use DjevelLama\Http\{HttpError, Redirect};
+use DjevelLama\Notes\NoteException;
+
+final class Auth
+{
+    private const MAX_FAILURES = 10;
+    private ?array $user = null;
+
+    public function __construct(private Db $db)
+    {
+        if (isset($_SESSION['user_id'])) {
+            $u = $db->one('SELECT * FROM {users} WHERE id = ? AND is_active = 1', [$_SESSION['user_id']]);
+            if ($u && (int) $u['auth_version'] === $_SESSION['auth_version']) {
+                $this->user = $u;
+            }
+        }
+    }
+
+    public function user(): ?array
+    {
+        return $this->user;
+    }
+
+    public function requireUser(): array
+    {
+        return $this->user ?? throw new Redirect('/login');
+    }
+
+    public function requireAdmin(): array
+    {
+        $u = $this->requireUser();
+        return $u['is_admin'] ? $u : throw App::notFound();
+    }
+
+    public function attempt(string $username, string $password): bool
+    {
+        $buckets = [hash('sha256', 'ip|' . $_SERVER['REMOTE_ADDR']), hash('sha256', 'user|' . mb_strtolower($username) . '|' . $_SERVER['REMOTE_ADDR'])];
+        $this->db->run('DELETE FROM {login_failures} WHERE failed_at < UTC_TIMESTAMP() - INTERVAL 15 MINUTE');
+        foreach ($buckets as $i => $b) {
+            if ($this->db->value('SELECT COUNT(*) FROM {login_failures} WHERE bucket = ?', [$b]) >= self::MAX_FAILURES * ($i === 0 ? 4 : 1)) {
+                throw new HttpError(429, 'Too many failed attempts. Wait 15 minutes and try again.');
+            }
+        }
+        $u = $this->db->one('SELECT * FROM {users} WHERE username = ? AND is_active = 1', [$username]);
+        // Always verify something, so timing does not show which usernames exist.
+        $ok = password_verify($password, $u['password_hash'] ?? self::dummyHash());
+        if (!$u || !$ok) {
+            foreach ($buckets as $b) {
+                $this->db->run('INSERT INTO {login_failures} (bucket, failed_at) VALUES (?, UTC_TIMESTAMP())', [$b]);
+            }
+            return false;
+        }
+        $this->login($u);
+        return true;
+    }
+
+    public function login(array $u): void
+    {
+        session_regenerate_id(true);
+        $_SESSION = ['csrf' => bin2hex(random_bytes(24)), 'user_id' => (int) $u['id'], 'auth_version' => (int) $u['auth_version']];
+        $this->user = $u;
+    }
+
+    public function createUser(string $username, string $password, bool $admin = false): array
+    {
+        $username = trim($username);
+        if (!preg_match('/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,38}[\p{L}\p{N}]$/u', $username)) {
+            throw new NoteException('Usernames need 3 to 40 letters or digits. Spaces, dots, dashes and underscores are fine in the middle.');
+        }
+        self::checkPassword($password);
+        if ($this->db->value('SELECT 1 FROM {users} WHERE username = ?', [$username])) {
+            throw new NoteException('That username is taken. Choose another.');
+        }
+        $id = $this->db->insert('INSERT INTO {users} (username, password_hash, is_admin, created_at) VALUES (?,?,?,UTC_TIMESTAMP())',
+            [$username, password_hash($password, PASSWORD_DEFAULT), (int) $admin]);
+        return $this->db->one('SELECT * FROM {users} WHERE id = ?', [$id]);
+    }
+
+    /** Also signs the user out everywhere else. */
+    public function setPassword(int $userId, string $password): void
+    {
+        self::checkPassword($password);
+        $this->db->run('UPDATE {users} SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $userId]);
+        if ($userId === (int) ($this->user['id'] ?? 0)) {
+            $this->login($this->db->one('SELECT * FROM {users} WHERE id = ?', [$userId]));
+        }
+    }
+
+    private static function checkPassword(#[\SensitiveParameter] string $password): void
+    {
+        if (mb_strlen($password) < 10 || strlen($password) > 72) {
+            throw new NoteException('Passwords need at least 10 characters and at most 72.');
+        }
+    }
+
+    private static function dummyHash(): string
+    {
+        return '$2y$12$' . str_repeat('a', 21) . 'e' . str_repeat('b', 31);
+    }
+}
