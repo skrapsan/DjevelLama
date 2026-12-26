@@ -1,2 +1,2 @@
 # DjevelLama
-A CoPilot RPG campaign and worldbuilding tool.
+A CLaude made RPG campaign and worldbuilding tool.
