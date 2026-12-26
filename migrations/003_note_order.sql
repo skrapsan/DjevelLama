@@ -1,0 +1,1 @@
+ALTER TABLE {notes} ADD COLUMN IF NOT EXISTS sort_order INT NULL AFTER parent_uid;

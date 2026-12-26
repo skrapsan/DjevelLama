@@ -1,5 +1,147 @@
 // Everything here is an extra. All pages work without JavaScript.
 (() => {
+  // Move notes in the tree by dragging with a mouse or a finger, or with arrow keys on the handle.
+  function movable(tree, keepOpen) {
+    const li = el => el?.closest('.tree li');
+    const row = item => item.querySelector(':scope > a');
+    const parentOf = item => li(item.parentElement);
+    const nextOf = item => item.nextElementSibling;
+    const firstChild = item => item.querySelector(':scope > details > ul > li');
+
+    // where: 'in' = under target, 'before' / 'after' = beside it, 'end' = last at the top level
+    const submit = (item, target, where) => {
+      let parent = null, next = null, how = where;
+      if (where === 'in') parent = target;
+      if (where === 'before') { parent = parentOf(target); next = target; }
+      if (where === 'after') {
+        parent = parentOf(target);
+        next = nextOf(target);
+        how = next ? 'before' : 'end';
+      }
+      if (next === item) return;
+      if (parent) keepOpen(parent.dataset.uid);
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = `${tree.dataset.move}${item.dataset.uid}/move`;
+      const back = document.querySelector('.switch [name=back]').value;
+      const data = { _csrf: document.querySelector('[name=_csrf]').value, parent: parent?.dataset.uid ?? '', next: next?.dataset.uid ?? '', where: how, back };
+      for (const [name, value] of Object.entries(data)) {
+        const input = document.createElement('input');
+        Object.assign(input, { type: 'hidden', name, value });
+        form.append(input);
+      }
+      document.body.append(form);
+      try {
+        const contents = document.getElementById('contents').checked;
+        sessionStorage.setItem('moved', JSON.stringify({ y: scrollY, contents, uid: item.dataset.uid, focus: document.activeElement?.className === 'handle' }));
+      } catch { /* storage is off */ }
+      form.submit();
+    };
+
+    tree.classList.add('movable');
+    tree.querySelectorAll('li').forEach(item => {
+      const handle = document.createElement('button');
+      handle.type = 'button';
+      handle.className = 'handle';
+      handle.setAttribute('aria-label', `Move ${row(item).textContent.trim()}. Drag it, or use the arrow keys.`);
+      row(item).after(handle);
+      handle.addEventListener('keydown', e => {
+        const prev = item.previousElementSibling, next = nextOf(item), parent = parentOf(item);
+        if (e.key === 'ArrowUp' && prev) submit(item, prev, 'before');
+        else if (e.key === 'ArrowDown' && next) submit(item, next, 'after');
+        else if (e.key === 'ArrowLeft' && parent) submit(item, parent, 'after');
+        else if (e.key === 'ArrowRight' && prev) submit(item, prev, 'in');
+        else if (!e.key.startsWith('Arrow')) return;
+        e.preventDefault();
+      });
+    });
+
+    // After a move the page reloads. Put everything back where it was.
+    try {
+      const moved = JSON.parse(sessionStorage.getItem('moved'));
+      sessionStorage.removeItem('moved');
+      if (moved) {
+        document.getElementById('contents').checked = moved.contents;
+        scrollTo(0, moved.y);
+        if (moved.focus) tree.querySelector(`li[data-uid="${moved.uid}"] > .handle`)?.focus({ preventScroll: true });
+      }
+    } catch { /* storage is off */ }
+
+    let drag = null;
+    const clear = () => tree.querySelectorAll('.drop-in, .drop-before, .drop-after').forEach(el => el.classList.remove('drop-in', 'drop-before', 'drop-after'));
+    const aim = () => {
+      clear();
+      drag.target = null;
+      const box = tree.getBoundingClientRect();
+      if (drag.y > box.bottom && drag.x < box.right) {
+        const last = tree.querySelector(':scope > ul > li:last-child');
+        if (last !== drag.item) { drag.target = last; drag.where = 'after'; }
+      } else {
+        const over = li(document.elementFromPoint(drag.x, drag.y));
+        if (over && tree.contains(over) && !drag.item.contains(over)) {
+          const r = row(over).getBoundingClientRect();
+          const part = (drag.y - r.top) / r.height;
+          drag.target = over;
+          drag.where = part < 0.28 ? 'before' : part > 0.72 ? 'after' : 'in';
+          const branch = over.querySelector(':scope > details');
+          if (drag.where === 'after' && branch?.open) {
+            drag.target = firstChild(over);
+            drag.where = 'before';
+            if (drag.target === drag.item) drag.target = null;
+          }
+          if (drag.where !== 'in' || drag.hover !== over) {
+            clearTimeout(drag.timer);
+            drag.hover = drag.where === 'in' ? over : null;
+            if (drag.hover && branch && !branch.open) drag.timer = setTimeout(() => { branch.open = true; }, 700);
+          }
+        }
+      }
+      if (drag.target) row(drag.target).classList.add(`drop-${drag.where}`);
+    };
+    const stop = drop => {
+      const d = drag;
+      drag = null;
+      if (!d?.active) return;
+      clearInterval(d.scroll);
+      clearTimeout(d.timer);
+      clear();
+      d.item.classList.remove('dragging');
+      document.body.classList.remove('is-dragging');
+      // Letting go of the mouse over a link must not also open it.
+      const swallow = e => { e.preventDefault(); e.stopPropagation(); };
+      addEventListener('click', swallow, true);
+      setTimeout(() => removeEventListener('click', swallow, true), 0);
+      if (drop && d.target) submit(d.item, d.target, d.where);
+    };
+    tree.addEventListener('dragstart', e => e.preventDefault());
+    tree.addEventListener('pointerdown', e => {
+      const from = e.target.closest('.handle, li > a');
+      // A finger on the title scrolls the page as usual; only the handle drags.
+      if (!from || e.button !== 0 || (e.pointerType !== 'mouse' && !from.matches('.handle'))) return;
+      drag = { item: li(from), from, id: e.pointerId, x0: e.clientX, y0: e.clientY, active: false };
+    });
+    addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      if (!drag.active) {
+        if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 6) return;
+        drag.active = true;
+        drag.from.setPointerCapture(drag.id);
+        drag.item.classList.add('dragging');
+        document.body.classList.add('is-dragging');
+        drag.scroll = setInterval(() => {
+          const step = drag.y < 50 ? -12 : drag.y > innerHeight - 50 ? 12 : 0;
+          if (step) { scrollBy(0, step); aim(); }
+        }, 16);
+      }
+      aim();
+    });
+    addEventListener('pointerup', e => { if (e.pointerId === drag?.id) stop(true); });
+    addEventListener('pointercancel', e => { if (e.pointerId === drag?.id) stop(false); });
+    addEventListener('keydown', e => { if (e.key === 'Escape') stop(false); });
+  }
+
   document.querySelectorAll('[data-select]').forEach(el => el.addEventListener('focus', () => el.select()));
 
   // Only one reveal menu open at a time; Escape closes it.
@@ -10,6 +152,28 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') menus.forEach(d => { d.open = false; });
   });
+
+  // Remember which branches of the note tree are open. The path to the current note always is.
+  const tree = document.querySelector('.tree');
+  if (tree) {
+    const key = `tree:${tree.dataset.campaign}`;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch { /* storage is off */ }
+    tree.querySelectorAll('details').forEach(d => {
+      if (saved[d.dataset.uid]) d.open = true;
+      d.querySelector('summary').addEventListener('click', () => {
+        if (d.open) delete saved[d.dataset.uid]; else saved[d.dataset.uid] = 1;
+        save();
+      });
+    });
+    const save = () => {
+      try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* storage is off */ }
+    };
+    // Not beside an open editor: moving a note changes files, and the page has to reload.
+    if (tree.dataset.move && !document.querySelector('form.editor')) {
+      movable(tree, uid => { saved[uid] = 1; save(); });
+    }
+  }
 
   const form = document.querySelector('form.editor');
   if (!form) return;
@@ -24,6 +188,19 @@
     area.setRangeText(text, start, end, 'end');
     area.dispatchEvent(new Event('input', { bubbles: true }));
   };
+
+  // On a new note, changing the type also changes the starting text, unless you have written something.
+  if (form.dataset.starters) {
+    const starters = JSON.parse(form.dataset.starters);
+    const { type, scope } = form.elements;
+    let scopeChosen = form.elements.parent.value !== '';
+    scope.addEventListener('change', () => { scopeChosen = true; });
+    type.addEventListener('change', () => {
+      const text = area.value.trim();
+      if (text === '' || Object.values(starters).some(s => s.template.trim() === text)) area.value = starters[type.value].template;
+      if (!scopeChosen) scope.value = starters[type.value].scope;
+    });
+  }
 
   const wrap = form.querySelector('[data-wrap]');
   wrap.hidden = false;

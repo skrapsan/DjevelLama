@@ -49,7 +49,7 @@ code, pre { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 .top .find input[name] { background: #ffffff1f; color: #fff; border-color: #ffffff66; padding: .3rem .7rem; }
 .find input::placeholder { color: #dcd8ea; opacity: 1; }
 main { padding: 2.2rem 1.5rem 5rem; max-width: 78rem; margin: 0 auto; }
-.has-rail { display: grid; grid-template: auto 1fr / 15.5rem minmax(0, 1fr); min-height: 100vh; }
+.has-rail { display: grid; grid-template: auto 1fr / 18rem minmax(0, 1fr); min-height: 100vh; }
 .has-rail .top { grid-column: 1 / -1; }
 .has-rail main { width: 100%; margin: 0; padding-inline: 2.5rem; }
 .rail { background: var(--rail); color: #d5d0e6; padding: 1.2rem 1.5rem; }
@@ -59,6 +59,36 @@ main { padding: 2.2rem 1.5rem 5rem; max-width: 78rem; margin: 0 auto; }
 .rail p { margin: 0 0 1rem; }
 .rail ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .rail [aria-current] { color: var(--marigold); font-weight: 700; }
+.icon { width: 1.1em; height: 1.1em; vertical-align: -.18em; flex: none; }
+h1 .icon { width: .85em; height: .85em; vertical-align: -.08em; color: var(--quiet); }
+#contents { position: absolute; opacity: 0; pointer-events: none; }
+[for=contents], .has-rail #contents { display: none; }
+.switch { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: .9rem; border: 1px solid #ffffff66; border-radius: 4px; }
+.switch button { background: none; border: 0; border-radius: 3px; padding: .25rem; font-weight: 400; }
+.switch [aria-pressed=true] { background: #fff; color: #2b2247; font-weight: 700; }
+.rail .tree ul { margin: 0; }
+.rail .tree ul ul { padding-left: 1rem; }
+.tree li { position: relative; }
+.tree li > a { padding-left: 1.5rem; text-indent: -1.4rem; margin-left: 1.4rem; overflow-wrap: anywhere; }
+.tree summary { position: absolute; top: 0; left: 0; width: 1.5rem; height: 2rem; list-style: none; cursor: pointer; display: grid; place-items: center; }
+.tree summary::-webkit-details-marker { display: none; }
+.tree summary::before { content: ""; border: .3rem solid transparent; border-left: .42rem solid; margin-left: .3rem; }
+.tree details[open] > summary::before { transform: rotate(90deg); transform-origin: .2rem 50%; }
+.movable li > a { padding-right: 1.6rem; }
+.handle { position: absolute; top: 0; right: 0; width: 1.7rem; height: 2rem; padding: 0; background: none; opacity: 0; cursor: grab; touch-action: none; }
+.handle::before { content: ""; display: block; width: .55rem; height: .9rem; margin: auto; background: radial-gradient(circle, currentColor 1.2px, transparent 1.6px) 0 0 / .27rem .3rem; }
+.handle:hover { background: #ffffff1f; }
+li > a:hover + .handle, .handle:hover, .handle:focus-visible { opacity: 1; }
+.dragging { opacity: .45; }
+.is-dragging, .is-dragging * { cursor: grabbing; user-select: none; }
+.rail .drop-in { background: #ffffff33; border-radius: 3px; }
+.rail .drop-before { box-shadow: 0 -2px var(--marigold); }
+.rail .drop-after { box-shadow: 0 2px var(--marigold); }
+@media (hover: none) { .handle { opacity: .75; width: 2.6rem; } .movable li > a { padding-right: 2.6rem; } }
+.rail .add { margin: .7rem 0 1rem; text-decoration: underline; }
+.path { grid-column: 1 / -1; }
+.path ol { display: flex; flex-wrap: wrap; list-style: none; margin: 0 0 .7rem; padding: 0; }
+.path li + li::before { content: "/"; margin: 0 .5rem; color: var(--quiet); }
 .viewas { margin-top: 1.5rem; display: grid; gap: .4rem; }
 .viewas select { background: #ffffff1f; color: #fff; border-color: #ffffff66; }
 .viewas option { color: #1d2338; background: #fff; }
@@ -171,8 +201,14 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
   .has-rail { display: block; }
   .rail { padding: .8rem 1rem; }
   .rail p { display: none; }
-  .rail ul { display: flex; overflow-x: auto; gap: 1.1rem; margin: .3rem 0; }
-  .rail li { white-space: nowrap; }
+  .has-rail #contents { display: block; }
+  [for=contents] { display: block; margin: .5rem 0; padding: .4rem .8rem; border: 1px solid #ffffff66; border-radius: 4px; cursor: pointer; font-weight: 700; }
+  [for=contents]::after { content: "Show"; float: right; font-weight: 400; }
+  #contents:checked + label::after { content: "Hide"; }
+  #contents:focus-visible + label { outline: 3px solid var(--marigold); outline-offset: 2px; }
+  #contents:not(:checked) ~ .contents { display: none; }
+  .rail li a { padding-block: .45rem; }
+  .tree summary, .handle { height: 2.5rem; }
   .viewas { margin-top: .4rem; grid-template-columns: auto 1fr auto; align-items: center; }
   main, .has-rail main { padding: 1.4rem 1rem 4rem; }
   h1 { font-size: 1.9rem; }

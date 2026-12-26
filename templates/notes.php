@@ -6,7 +6,7 @@
 <?php else: ?>
 <ul class="notes">
 <?php foreach ($notes as $n): $to = $status[$n['uid']] ?? null; ?>
-  <li><a href="<?= url("/c/{$ctx['slug']}/note/{$n['uid']}") ?>"><?= e($n['title']) ?></a>
+  <li><a href="<?= url("/c/{$ctx['slug']}/note/{$n['uid']}") ?>"><?= icon($n['type']) ?> <?= e($n['title']) ?></a>
   <?php if ($ctx['can_edit']): ?><span class="mark <?= $to ? 'is-revealed' : 'is-hidden' ?>"><?= $to ? 'Revealed to ' . e($to) : 'Hidden' ?></span><?php endif ?></li>
 <?php endforeach ?>
 </ul>

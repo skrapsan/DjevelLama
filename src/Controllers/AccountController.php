@@ -14,13 +14,16 @@ final class AccountController extends Controller
         if ($this->app->auth->user()) {
             throw new Redirect('/');
         }
+        if (App::query('cookies') === 'off') {
+            $error = 'Your browser did not keep you logged in. Allow cookies for this site and try again.';
+        }
         $this->app->render('login', ['title' => 'Log in', 'error' => $error]);
     }
 
     public function login(): void
     {
         if ($this->app->auth->attempt(trim(App::post('username')), App::post('password'))) {
-            throw new Redirect('/');
+            throw new Redirect('/?login=done');
         }
         http_response_code(422);
         $this->app->render('login', ['title' => 'Log in', 'error' => 'That username and password do not match an account.']);
@@ -54,6 +57,14 @@ final class AccountController extends Controller
         }
         App::flash('Password changed. Other devices have been logged out.');
         throw new Redirect('/account');
+    }
+
+    /** Switches the sidebar between the note tree and the list of types. */
+    public function navigation(): void
+    {
+        $u = $this->app->auth->requireUser();
+        $this->app->db->run('UPDATE {users} SET nav_mode = ? WHERE id = ?', [App::post('mode') === 'type' ? 'type' : 'tree', $u['id']]);
+        throw App::back();
     }
 
     public function inviteForm(string $token, string $error = ''): void

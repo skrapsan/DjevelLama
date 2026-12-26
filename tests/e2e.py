@@ -20,11 +20,11 @@ class Browser:
     def __init__(self):
         self.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.status, self.text, self.path = 0, '', ''
-    def go(self, path, data=None):
+    def go(self, path, data=None, headers={}):
         url = path if path.startswith('http') else BASE + path
         body = urllib.parse.urlencode(data, doseq=True).encode() if data is not None else None
         try:
-            r = self.o.open(url, body)
+            r = self.o.open(urllib.request.Request(url, body, headers))
         except urllib.error.HTTPError as e:
             r = e
         self.status, self.text = r.status, r.read().decode()
@@ -130,6 +130,53 @@ check('earlier version is kept', 'EDITED' not in gm.go(f'{inn}/history/{rev}').t
 gm.post(C + '/reindex', C + '/settings')
 check('index rebuilds', 'Read 3 notes' in gm.text and 'DEEPTEXT' in alice.go(inn).text and 'CELLARTEXT' not in bob.go(inn).text)
 
+rail = lambda b: re.search(r'<nav class="rail".*?</nav>', b.text, re.S)[0]
+u = lambda p: p[-12:]
+top = note('Topnote', 'x'); mid = note('Midnote', 'MIDTEXT', parent=u(top)); low = note('Lownote', 'x', parent=u(mid), type='item')
+gm.go(low)
+check('tree shows the path to a note', re.search(r'class="path".*Topnote.*Midnote', gm.text, re.S) and 'icons.svg#item' in rail(gm))
+check('parent lists its children', 'Midnote</a></li>' in gm.go(top).text.split('<aside>')[1])
+reveal(top, '', '0'); reveal(low, '', '0')
+alice.go(low)
+check('hidden parent does not show', 'Lownote' in rail(alice) and 'Midnote' not in alice.text and 'class="path"' not in alice.text)
+check('nor on the grandparent', 'Lownote' not in alice.go(top).text.split('<aside>')[1] and 'Midnote' not in alice.text)
+check('tree respects view as', 'Midnote' not in gm.post(C + '/view-as', C, **{'as': '0', 'back': top}).text)
+gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+def edit(path, **kw):
+    gm.go(path + '/edit')
+    d = dict(title=re.search(r'name="title" value="([^"]*)"', gm.text)[1], type='location', scope='world', tags='', aliases='', properties='', body='x', parent='', hash=gm.field('hash'), _csrf=gm.field('_csrf'))
+    return gm.go(path + '/edit', {**d, **kw}).status
+check('cannot go under its own child', edit(top, parent=u(low)) == 422)
+priv = note('Private place', 'x', scope='campaign')
+check('world note cannot go under a campaign note', edit(top, parent=u(priv)) == 422)
+kids = [note(t, 'x', parent=u(top)) for t in ('Kid A', 'Kid B', 'Kid C')]
+order = lambda: re.findall(r'(Kid \w|Midnote)</a></li>', gm.go(top).text.split('<aside>')[1])
+def move(path, **d):
+    return gm.post(path + '/move', path, **{'parent': u(top), 'where': 'before', 'next': '', 'back': top, **d})
+check('children start in order of title', order() == ['Kid A', 'Kid B', 'Kid C', 'Midnote'])
+move(kids[2], next=u(kids[0]))
+check('move before a sibling', order() == ['Kid C', 'Kid A', 'Kid B', 'Midnote'])
+move(kids[0], where='end')
+check('move to the end', order() == ['Kid C', 'Kid B', 'Midnote', 'Kid A'])
+for _ in range(14):
+    move(kids[1], next=u(kids[2])); move(kids[2], next=u(kids[1]))
+check('many moves into the same gap', order() == ['Kid C', 'Kid B', 'Midnote', 'Kid A'])
+move(kids[1], parent=u(kids[0]), where='in')
+check('move under another note', order() == ['Kid C', 'Midnote', 'Kid A'] and 'Kid B' in gm.go(kids[0]).text.split('<aside>')[1])
+check('dragging into its own branch is refused', 'cannot be placed under itself' in move(kids[0], parent=u(kids[1]), where='in').text)
+check('player cannot move notes', try_post(alice, top + '/move', parent='', where='in') == 404 and 'data-move' not in alice.go(C).text)
+gm.post(C + '/reindex', C + '/settings')
+check('order survives a rebuild', order() == ['Kid C', 'Midnote', 'Kid A'])
+check('tree survives a rebuild', 'class="path"' in gm.go(low).text)
+gm.post('/navigation', low, mode='type', back=low)
+check('switch to by type', gm.path == low and '/type/faction' in rail(gm) and 'Topnote' not in rail(gm))
+gm.post('/navigation', low, mode='tree', back='//evil.example')
+check('switch back, and only to this site', gm.path == '/' and 'Topnote' in rail(gm.go(C)))
+gm.post(mid + '/delete', mid + '/edit')
+check('children move up when the parent is deleted', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
+gm.post(C + '/reindex', C + '/settings')
+check('also in the files', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
+
 s = note('Session 1', 'SESSIONTEXT', 'session', 'campaign')
 gm.go('/campaigns/new'); w = re.search(r'<option value="([1-9]\d*)"', gm.text)[1]
 gm.post('/campaigns/new', name='Second', summary='', world_name='', world_id=w)
@@ -146,6 +193,19 @@ check('deleted note is gone', gm.go(olga).status == 404 and alice.go(olga).statu
 for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php'):
     b = Browser().go(p)
     check(f'not downloadable: {p}', b.status in (400, 403, 404) or (b.path == '/login' and 'CULTTEXT' not in b.text))
+HOST = re.match(r'https?://[^/]+', BASE)[0]
+creds = dict(username='Alice', password=PW, _csrf='stale')
+b = Browser(); b.go('/login', creds, {'Origin': HOST})
+check('login works from a page whose session is gone', b.status == 200 and 'Your campaigns' in b.text)
+for name, h in {'other site': {'Origin': 'https://evil.example'}, 'other site, modern browser': {'Origin': HOST, 'Sec-Fetch-Site': 'cross-site'},
+                'sibling subdomain': {'Sec-Fetch-Site': 'same-site'}, 'opaque origin': {'Origin': 'null'}, 'no headers': {}}.items():
+    check(f'stale form refused: {name}', Browser().go('/login', creds, h).status == 400)
+check('login without cookies is explained', 'Allow cookies' in Browser().go('/?login=done').text)
+try:
+    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(BASE + '/favicon.ico')
+except urllib.error.HTTPError as err:
+    check('a missing file does not start a session', err.status == 404 and 'Set-Cookie' not in err.headers)
+
 x = Browser()
 for _ in range(11):
     x.post('/login', username='Alice', password='wrong')

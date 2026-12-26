@@ -106,6 +106,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Notes\\NoteException' => __DIR__ . '/../..' . '/src/Notes/NoteException.php',
         'DjevelLama\\Notes\\NoteStore' => __DIR__ . '/../..' . '/src/Notes/NoteStore.php',
         'DjevelLama\\Notes\\Secrets' => __DIR__ . '/../..' . '/src/Notes/Secrets.php',
+        'DjevelLama\\Notes\\Tree' => __DIR__ . '/../..' . '/src/Notes/Tree.php',
         'DjevelLama\\Notes\\Types' => __DIR__ . '/../..' . '/src/Notes/Types.php',
         'DjevelLama\\Notes\\Viewer' => __DIR__ . '/../..' . '/src/Notes/Viewer.php',
         'DjevelLama\\Notes\\WikiLinks' => __DIR__ . '/../..' . '/src/Notes/WikiLinks.php',
