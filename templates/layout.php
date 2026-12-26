@@ -31,11 +31,37 @@
 <nav class="rail" aria-label="Campaign">
   <a class="campaign" href="<?= url("/c/{$c['slug']}") ?>"><?= e($c['name']) ?></a>
   <p><?= e($c['world_name']) ?></p>
+  <input type="checkbox" id="contents"><label for="contents">Contents</label>
+  <div class="contents">
+  <form class="switch" method="post" action="<?= url('/navigation') ?>" aria-label="Arrange notes"><?= csrf() ?>
+    <input type="hidden" name="back" value="<?= e(substr($_SERVER['REQUEST_URI'], strlen(self::$base))) ?>">
+    <button name="mode" value="tree" aria-pressed="<?= $user['nav_mode'] === 'tree' ? 'true' : 'false' ?>">Tree</button>
+    <button name="mode" value="type" aria-pressed="<?= $user['nav_mode'] === 'type' ? 'true' : 'false' ?>">By type</button>
+  </form>
+  <?php if ($user['nav_mode'] === 'type'): ?>
   <ul>
   <?php foreach (Types::ALL as $key => $t): ?>
-    <li><a href="<?= url("/c/{$c['slug']}/type/$key") ?>"<?= ($type ?? $note['type'] ?? '') === $key ? ' aria-current="true"' : '' ?>><?= e($t[0]) ?></a></li>
+    <li><a href="<?= url("/c/{$c['slug']}/type/$key") ?>"<?= ($type ?? $note['type'] ?? '') === $key ? ' aria-current="true"' : '' ?>><?= icon($key) ?> <?= e($t[0]) ?></a></li>
   <?php endforeach ?>
   </ul>
+  <?php else:
+    $navTree = $tree ?? $this->notes->tree($c, $c['viewer']);
+    $here = $note['uid'] ?? '';
+    $open = $navTree->ancestors($here) + [$here => true];
+    $branch = function (string $parent) use (&$branch, $navTree, $open, $here, $c): void { ?>
+  <ul>
+  <?php foreach ($navTree->children($parent) as $n): ?>
+    <li><a href="<?= url("/c/{$c['slug']}/note/{$n['uid']}") ?>"<?= $n['uid'] === $here ? ' aria-current="page"' : '' ?>><?= icon($n['type'], true) ?> <?= e($n['title']) ?></a>
+    <?php if ($navTree->children($n['uid'])): ?><details data-uid="<?= e($n['uid']) ?>"<?= isset($open[$n['uid']]) ? ' open' : '' ?>><summary aria-label="Notes under <?= e($n['title']) ?>"></summary><?php $branch($n['uid']) ?></details><?php endif ?></li>
+  <?php endforeach ?>
+  </ul>
+  <?php }; ?>
+  <div class="tree" data-campaign="<?= e($c['slug']) ?>">
+  <?php if ($navTree->notes): $branch(''); else: ?><p>No notes yet.</p><?php endif ?>
+  </div>
+  <?php endif ?>
+  <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/c/{$c['slug']}/new") ?>">New note</a><?php endif ?>
+  </div>
   <?php if ($c['is_gm']): ?>
   <a href="<?= url("/c/{$c['slug']}/settings") ?>">Members and settings</a>
   <form class="viewas" method="post" action="<?= url("/c/{$c['slug']}/view-as") ?>"><?= csrf() ?>

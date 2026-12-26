@@ -7,7 +7,8 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 ## What works today
 
 - Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
-- Entry types for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, and sessions
+- A tree of notes, where any note can have child notes, with a switch to browse by type instead
+- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, and sessions
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
@@ -27,6 +28,12 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 **Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
 
 **Backup:** you need both `data/worlds` (your notes) and a database export (accounts, roles and what has been revealed).
+
+## Arranging notes
+
+Choose a **Parent note** in the editor, or use **Add a child note** on the note itself. The parent is stored as `parent` in the file's properties, using the other note's `id`. The sidebar switch between **Tree** and **By type** is remembered for each user.
+
+A revealed note under a hidden one appears at the top level for players, so the hidden parent stays secret. Reveals do not carry over from parent to child.
 
 ## Hiding things
 

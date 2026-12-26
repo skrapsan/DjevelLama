@@ -23,6 +23,7 @@ The early specification ZIP in this repository describes XML as the source of tr
 - `src/Notes/Secrets.php` hides more when markup is unclear. An unclosed secret runs to the end of the note.
 - Links and searchable text are stored per secret, so backlinks and search obey the same rules.
 - A hidden note and a missing note give players the same page.
+- `src/Notes/Tree.php` places a note at the top level when its parent is hidden, rather than under a visible grandparent.
 - Observers see what the whole party knows. Administrators manage accounts but cannot read campaigns they are not in.
 - Every game master and co-game master in a world can read and edit that world's shared notes. Someone who runs one campaign and plays in another in the same world can therefore read them. Put anything private to one campaign in that campaign.
 

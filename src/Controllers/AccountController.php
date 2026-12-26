@@ -59,6 +59,15 @@ final class AccountController extends Controller
         throw new Redirect('/account');
     }
 
+    /** Switches the sidebar between the note tree and the list of types. */
+    public function navigation(): void
+    {
+        $u = $this->app->auth->requireUser();
+        $this->app->db->run('UPDATE {users} SET nav_mode = ? WHERE id = ?', [App::post('mode') === 'type' ? 'type' : 'tree', $u['id']]);
+        $back = App::post('back');
+        throw new Redirect(preg_match('#^/c/[\w/?=&%.+-]+$#D', $back) ? $back : '/');
+    }
+
     public function inviteForm(string $token, string $error = ''): void
     {
         $this->app->render('invite', ['title' => 'Join a campaign', 'invite' => $this->invite($token), 'token' => $token, 'error' => $error]);

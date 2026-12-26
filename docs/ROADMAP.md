@@ -10,4 +10,4 @@ Each milestone ends with something you can use at the table.
 6. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.
 7. **In and out.** Import from Obsidian and Kanka, export a world as ZIP, scheduled backups, two-factor login.
 
-Smaller things: renaming worlds, archiving campaigns, restoring from the trash in the browser, a graph of links.
+Smaller things: dragging notes to a new place in the tree, choosing the order of notes, renaming worlds, archiving campaigns, restoring from the trash in the browser, a graph of links.

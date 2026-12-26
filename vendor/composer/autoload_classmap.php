@@ -31,6 +31,7 @@ return array(
     'DjevelLama\\Notes\\NoteException' => $baseDir . '/src/Notes/NoteException.php',
     'DjevelLama\\Notes\\NoteStore' => $baseDir . '/src/Notes/NoteStore.php',
     'DjevelLama\\Notes\\Secrets' => $baseDir . '/src/Notes/Secrets.php',
+    'DjevelLama\\Notes\\Tree' => $baseDir . '/src/Notes/Tree.php',
     'DjevelLama\\Notes\\Types' => $baseDir . '/src/Notes/Types.php',
     'DjevelLama\\Notes\\Viewer' => $baseDir . '/src/Notes/Viewer.php',
     'DjevelLama\\Notes\\WikiLinks' => $baseDir . '/src/Notes/WikiLinks.php',

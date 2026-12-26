@@ -3,7 +3,7 @@
 <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif ?>
 <?php if ($notice): ?><p class="flash"><?= e($notice) ?></p><?php endif ?>
 <form method="post" class="stack editor" action="<?= url($note ? "/c/{$ctx['slug']}/note/{$note['uid']}/edit" : "/c/{$ctx['slug']}/new") ?>"
-  data-names="<?= url("/c/{$ctx['slug']}/names") ?>" data-preview="<?= url("/c/{$ctx['slug']}/preview") ?>"><?= csrf() ?>
+  data-names="<?= url("/c/{$ctx['slug']}/names") ?>" data-preview="<?= url("/c/{$ctx['slug']}/preview") ?>"<?php if (!$note): ?> data-starters="<?= e(json_encode(Types::starters())) ?>"<?php endif ?>><?= csrf() ?>
   <input type="hidden" name="hash" value="<?= e($in['hash']) ?>">
   <div class="row">
     <label class="grow">Title <input name="title" value="<?= e($in['title']) ?>" maxlength="150" required<?= $note ? '' : ' autofocus' ?>></label>
@@ -12,6 +12,8 @@
     <label>Belongs to <select name="scope"><option value="world">The world, for all its campaigns</option><option value="campaign"<?= $in['scope'] === 'campaign' ? ' selected' : '' ?>>This campaign only</option></select></label>
     <?php endif ?>
   </div>
+  <label>Parent note <select name="parent"><option value="">None, keep it at the top level</option>
+    <?php foreach ($parents as [$depth, $p]): ?><option value="<?= e($p['uid']) ?>"<?= $p['uid'] === $in['parent'] ? ' selected' : '' ?>><?= str_repeat('&nbsp;&nbsp;&nbsp;', $depth) . e($p['title']) ?></option><?php endforeach ?></select></label>
   <div class="field">
     <div class="bar"><label for="body">Text</label>
       <button type="button" class="second" data-wrap="secret" hidden>Make secret</button>
@@ -30,6 +32,6 @@
 <?php if ($note): ?>
 <details class="danger"><summary>Delete this note</summary>
 <form method="post" action="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/delete") ?>"><?= csrf() ?>
-<p>This removes the note<?= $note['campaign_id'] === null ? ' from every campaign in ' . e($ctx['world_name']) : '' ?>. The file is kept in the world's .trash folder on the server.</p>
+<p>This removes the note<?= $note['campaign_id'] === null ? ' from every campaign in ' . e($ctx['world_name']) : '' ?> and moves any child notes up one level. The file is kept in the world's .trash folder on the server.</p>
 <button>Delete note</button></form></details>
 <?php endif ?>

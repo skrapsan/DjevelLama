@@ -53,7 +53,8 @@ final class NoteController extends Controller
                 $reveals[$r['secret_key']][] = (int) $r['user_id'];
             }
         }
-        $this->app->render('note', ['title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
+        $tree = $this->app->notes->tree($c, $c['viewer']);
+        $this->app->render('note', ['tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
             'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $reveals),
             'backlinks' => $this->app->notes->backlinks($c, $note, $c['viewer'])]);
     }
@@ -62,7 +63,9 @@ final class NoteController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         $type = Types::valid(App::query('type')) ? App::query('type') : 'knowledge';
-        $this->form($c, null, ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'scope' => Types::defaultScope($type),
+        $parent = $this->app->notes->find($c, App::query('parent'));
+        $this->form($c, null, ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'parent' => $parent['uid'] ?? '',
+            'scope' => ($parent['campaign_id'] ?? null) !== null ? 'campaign' : Types::defaultScope($type),
             'aliases' => '', 'tags' => '', 'properties' => '', 'body' => Types::template($type), 'hash' => '']);
     }
 
@@ -164,7 +167,7 @@ final class NoteController extends Controller
     private function store(array $c, ?array $note): void
     {
         $in = [];
-        foreach (['type', 'title', 'scope', 'aliases', 'tags', 'properties', 'body', 'hash'] as $k) {
+        foreach (['type', 'title', 'scope', 'parent', 'aliases', 'tags', 'properties', 'body', 'hash'] as $k) {
             $in[$k] = App::post($k);
         }
         try {
@@ -192,7 +195,12 @@ final class NoteController extends Controller
 
     private function form(array $c, ?array $note, array $in, string $error = '', string $notice = ''): void
     {
-        $this->app->render('note_form', ['title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice]);
+        $gm = new Viewer($this->app->db, (int) $c['id'], true, 0);
+        $parents = $this->app->notes->tree($c, $gm)->flat($note['uid'] ?? '');
+        if ($note !== null && $note['campaign_id'] === null) {
+            $parents = array_filter($parents, fn ($p) => $p[1]['campaign_id'] === null);
+        }
+        $this->app->render('note_form', ['parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice]);
     }
 
     private static function toForm(Document $doc, array $note): array
@@ -201,7 +209,7 @@ final class NoteController extends Controller
         foreach ($doc->properties() as $k => $v) {
             $props .= "$k: " . preg_replace('/\s*\R\s*/', ' ', $v) . "\n";
         }
-        return ['type' => $note['type'], 'title' => $note['title'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
+        return ['type' => $note['type'], 'title' => $note['title'], 'parent' => (string) $note['parent_uid'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
             'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $props, 'body' => $doc->body];
     }
 

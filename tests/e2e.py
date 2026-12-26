@@ -130,6 +130,36 @@ check('earlier version is kept', 'EDITED' not in gm.go(f'{inn}/history/{rev}').t
 gm.post(C + '/reindex', C + '/settings')
 check('index rebuilds', 'Read 3 notes' in gm.text and 'DEEPTEXT' in alice.go(inn).text and 'CELLARTEXT' not in bob.go(inn).text)
 
+rail = lambda b: re.search(r'<nav class="rail".*?</nav>', b.text, re.S)[0]
+u = lambda p: p[-12:]
+top = note('Topnote', 'x'); mid = note('Midnote', 'MIDTEXT', parent=u(top)); low = note('Lownote', 'x', parent=u(mid), type='item')
+gm.go(low)
+check('tree shows the path to a note', re.search(r'class="path".*Topnote.*Midnote', gm.text, re.S) and 'icons.svg#item' in rail(gm))
+check('parent lists its children', 'Midnote</a></li>' in gm.go(top).text.split('<aside>')[1])
+reveal(top, '', '0'); reveal(low, '', '0')
+alice.go(low)
+check('hidden parent does not show', 'Lownote' in rail(alice) and 'Midnote' not in alice.text and 'class="path"' not in alice.text)
+check('nor on the grandparent', 'Lownote' not in alice.go(top).text.split('<aside>')[1] and 'Midnote' not in alice.text)
+check('tree respects view as', 'Midnote' not in gm.post(C + '/view-as', C, **{'as': '0', 'back': top}).text)
+gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+def edit(path, **kw):
+    gm.go(path + '/edit')
+    d = dict(title=re.search(r'name="title" value="([^"]*)"', gm.text)[1], type='location', scope='world', tags='', aliases='', properties='', body='x', parent='', hash=gm.field('hash'), _csrf=gm.field('_csrf'))
+    return gm.go(path + '/edit', {**d, **kw}).status
+check('cannot go under its own child', edit(top, parent=u(low)) == 422)
+priv = note('Private place', 'x', scope='campaign')
+check('world note cannot go under a campaign note', edit(top, parent=u(priv)) == 422)
+gm.post(C + '/reindex', C + '/settings')
+check('tree survives a rebuild', 'class="path"' in gm.go(low).text)
+gm.post('/navigation', low, mode='type', back=low)
+check('switch to by type', gm.path == low and '/type/faction' in rail(gm) and 'Topnote' not in rail(gm))
+gm.post('/navigation', low, mode='tree', back='//evil.example')
+check('switch back, and only to this site', gm.path == '/' and 'Topnote' in rail(gm.go(C)))
+gm.post(mid + '/delete', mid + '/edit')
+check('children move up when the parent is deleted', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
+gm.post(C + '/reindex', C + '/settings')
+check('also in the files', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
+
 s = note('Session 1', 'SESSIONTEXT', 'session', 'campaign')
 gm.go('/campaigns/new'); w = re.search(r'<option value="([1-9]\d*)"', gm.text)[1]
 gm.post('/campaigns/new', name='Second', summary='', world_name='', world_id=w)

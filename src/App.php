@@ -25,6 +25,7 @@ final class App
         ['POST', '/logout', AccountController::class, 'logout'],
         ['GET', '/account', AccountController::class, 'account'],
         ['POST', '/account', AccountController::class, 'changePassword'],
+        ['POST', '/navigation', AccountController::class, 'navigation'],
         ['GET', '/invite/([a-f0-9]{48})', AccountController::class, 'inviteForm'],
         ['POST', '/invite/([a-f0-9]{48})', AccountController::class, 'acceptInvite'],
         ['GET', '/admin', AdminController::class, 'index'],

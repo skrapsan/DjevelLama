@@ -8,7 +8,7 @@
 <?php else: ?>
 <h2>Recently changed</h2>
 <ul class="notes">
-<?php foreach ($recent as $n): ?><li><a href="<?= url("/c/{$ctx['slug']}/note/{$n['uid']}") ?>"><?= e($n['title']) ?></a> <span><?= e(ucfirst(Types::singular($n['type']))) ?></span></li><?php endforeach ?>
+<?php foreach ($recent as $n): ?><li><a href="<?= url("/c/{$ctx['slug']}/note/{$n['uid']}") ?>"><?= icon($n['type']) ?> <?= e($n['title']) ?></a> <span><?= e(ucfirst(Types::singular($n['type']))) ?></span></li><?php endforeach ?>
 </ul>
 <h2>All notes</h2>
 <ul class="counts">

@@ -11,6 +11,21 @@
     if (e.key === 'Escape') menus.forEach(d => { d.open = false; });
   });
 
+  // Remember which branches of the note tree are open. The path to the current note always is.
+  const tree = document.querySelector('.tree');
+  if (tree) {
+    const key = `tree:${tree.dataset.campaign}`;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch { /* storage is off */ }
+    tree.querySelectorAll('details').forEach(d => {
+      if (saved[d.dataset.uid]) d.open = true;
+      d.querySelector('summary').addEventListener('click', () => {
+        if (d.open) delete saved[d.dataset.uid]; else saved[d.dataset.uid] = 1;
+        try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* storage is off */ }
+      });
+    });
+  }
+
   const form = document.querySelector('form.editor');
   if (!form) return;
   const area = form.querySelector('#body');
@@ -24,6 +39,19 @@
     area.setRangeText(text, start, end, 'end');
     area.dispatchEvent(new Event('input', { bubbles: true }));
   };
+
+  // On a new note, changing the type also changes the starting text, unless you have written something.
+  if (form.dataset.starters) {
+    const starters = JSON.parse(form.dataset.starters);
+    const { type, scope } = form.elements;
+    let scopeChosen = form.elements.parent.value !== '';
+    scope.addEventListener('change', () => { scopeChosen = true; });
+    type.addEventListener('change', () => {
+      const text = area.value.trim();
+      if (text === '' || Object.values(starters).some(s => s.template.trim() === text)) area.value = starters[type.value].template;
+      if (!scopeChosen) scope.value = starters[type.value].scope;
+    });
+  }
 
   const wrap = form.querySelector('[data-wrap]');
   wrap.hidden = false;

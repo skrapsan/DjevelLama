@@ -38,6 +38,11 @@ final class NoteStore
         return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
     }
 
+    public function tree(array $c, Viewer $v): Tree
+    {
+        return new Tree($this->visible($c, $v));
+    }
+
     /** @return array{Document,string} the document and a hash of the file */
     public function read(array $c, array $note): array
     {
@@ -126,7 +131,7 @@ final class NoteStore
 
     /**
      * @param ?array $note null to create
-     * @param array{type:string,title:string,scope:string,aliases:list<string>,tags:list<string>,properties:array,body:string} $in
+     * @param array{type:string,title:string,scope:string,parent:string,aliases:list<string>,tags:list<string>,properties:array,body:string} $in
      */
     public function save(array $c, ?array $note, array $in, string $baseHash = ''): string
     {
@@ -156,6 +161,7 @@ final class NoteStore
             if ($clash) {
                 throw new NoteException("There is already a note called “{$title}”. Links need titles to be unique, so choose another.");
             }
+            $parent = $this->checkParent($c, $in['parent'], $note, $campaignId);
             $aliases = $in['aliases'];
             if ($note !== null && WikiLinks::key($note['title']) !== WikiLinks::key($title)) {
                 $aliases[] = $note['title']; // keeps existing links to the old title working
@@ -166,6 +172,7 @@ final class NoteStore
                 'id' => $uid, 'title' => $title, 'type' => $in['type'],
                 'aliases' => $aliases, 'tags' => $in['tags'], 'properties' => $in['properties'],
             ]);
+            $doc->meta['parent'] = $parent ?? [];
             $doc->meta = array_filter($doc->meta, fn ($v) => $v !== []);
             $doc->body = Secrets::ensureKeys($in['body']);
 
@@ -188,10 +195,37 @@ final class NoteStore
         });
     }
 
+    private function checkParent(array $c, string $uid, ?array $note, ?int $campaignId): ?string
+    {
+        if ($uid === '') {
+            return null;
+        }
+        $parent = $this->find($c, $uid) ?? throw new NoteException('The parent note no longer exists. Choose another.');
+        if ($campaignId === null && $parent['campaign_id'] !== null) {
+            throw new NoteException("“{$parent['title']}” belongs to this campaign only, so a note shared by the whole world cannot be placed under it. Choose another parent, or let the note belong to this campaign.");
+        }
+        $seen = [];
+        for ($at = $parent; $at !== null && !isset($seen[$at['uid']]); $at = $at['parent_uid'] === null ? null : $this->find($c, $at['parent_uid'])) {
+            if ($at['uid'] === ($note['uid'] ?? null)) {
+                throw new NoteException('A note cannot be placed under itself or one of its own child notes.');
+            }
+            $seen[$at['uid']] = true;
+        }
+        return $uid;
+    }
+
+    /** Child notes move up to the deleted note's own parent. */
     public function delete(array $c, array $note): void
     {
         $this->locked($c, function () use ($c, $note): void {
             $dir = $this->worldDir($c);
+            foreach ($this->db->all('SELECT * FROM {notes} WHERE world_id = ? AND parent_uid = ?', [$c['world_id'], $note['uid']]) as $child) {
+                [$doc] = $this->read($c, $child);
+                $doc->meta['parent'] = $note['parent_uid'];
+                $doc->meta = array_filter($doc->meta, fn ($v) => $v !== null);
+                self::write("$dir/{$child['path']}", $doc->toString());
+                $this->db->run('UPDATE {notes} SET parent_uid = ? WHERE id = ?', [$note['parent_uid'], $child['id']]);
+            }
             if (is_file("$dir/{$note['path']}")) {
                 self::ensureDir("$dir/.trash");
                 rename("$dir/{$note['path']}", "$dir/.trash/" . gmdate('Ymd-His') . ' ' . basename($note['path']));
@@ -295,6 +329,8 @@ final class NoteStore
     {
         $uid = $doc->meta['id'];
         $title = $doc->meta['title'];
+        $parent = $doc->meta['parent'] ?? null;
+        $parent = is_string($parent) && preg_match('/^[a-z0-9]{12}$/D', $parent) ? $parent : null;
         $chunks = ['' => implode("\n", array_filter([
             $title,
             implode(' ', array_map(fn ($t) => "#$t", $doc->list('tags'))),
@@ -315,10 +351,10 @@ final class NoteStore
                 $addLinks($node['text'], $path);
             }
         });
-        $this->db->transaction(function () use ($uid, $title, $worldId, $campaignId, $path, $doc, $chunks, $links): void {
-            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, type, title, path, updated_at) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())
-                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
-                [$uid, $worldId, $campaignId, $doc->meta['type'], $title, $path]);
+        $this->db->transaction(function () use ($uid, $title, $parent, $worldId, $campaignId, $path, $doc, $chunks, $links): void {
+            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, parent_uid, type, title, path, updated_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
+                [$uid, $worldId, $campaignId, $parent, $doc->meta['type'], $title, $path]);
             $id = (int) $this->db->value('SELECT id FROM {notes} WHERE uid = ?', [$uid]);
             foreach (['note_names', 'note_links', 'note_chunks'] as $t) {
                 $this->db->run("DELETE FROM {{$t}} WHERE note_id = ?", [$id]);

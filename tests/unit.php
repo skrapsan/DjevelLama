@@ -50,5 +50,13 @@ $again = Document::parse($d->toString());
 $check('unknown properties survive', $again->meta === $d->meta && $again->meta['born'] === '2026-01-02' && $again->body === $d->body);
 $check('no front matter', Document::parse("Just text")->body === 'Just text');
 
+$row = fn ($uid, $parent) => ['uid' => $uid, 'parent_uid' => $parent, 'title' => "Note $uid"];
+$tree = new DjevelLama\Notes\Tree([$row('10', null), $row('9', null), $row('a', '9'), $row('b', 'a'), $row('c', 'gone'), $row('x', 'y'), $row('y', 'x')]);
+$titles = fn (array $l) => implode(' ', array_column($l, 'uid'));
+$check('tree: natural order, unknown parent at the top', str_starts_with($titles($tree->children()), '9 10 c'));
+$check('tree: path from the top', array_map('strval', array_keys($tree->ancestors('b'))) === ['9', 'a']);
+$check('tree: a loop still shows every note once', count($tree->flat()) === 7);
+$check('tree: a branch can be left out', count($tree->flat('9')) === 4);
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);

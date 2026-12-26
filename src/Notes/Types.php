@@ -47,6 +47,12 @@ final class Types
         return self::ALL[$t][4];
     }
 
+    /** @return array<string,array{template:string,scope:string}> for switching type in the editor */
+    public static function starters(): array
+    {
+        return array_map(fn ($t) => ['template' => $t[3], 'scope' => $t[4]], self::ALL);
+    }
+
     public static function fromFolder(string $folder): string
     {
         foreach (self::ALL as $key => $t) {
