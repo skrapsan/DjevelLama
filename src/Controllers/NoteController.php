@@ -56,7 +56,7 @@ final class NoteController extends Controller
         }
         $tree = $this->app->notes->tree($c, $c['viewer']);
         $this->app->render('note', ['tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
-            'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $doc) : null,
+            'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals) : null,
             'choices' => $note['type'] === 'map' && $c['can_edit'] ? $tree->flat() : [],
             'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $pictures, $reveals),
             'backlinks' => $this->app->notes->backlinks($c, $note, $c['viewer'])]);
@@ -235,11 +235,11 @@ final class NoteController extends Controller
     }
 
     /**
-     * The map's picture and the pins this person may see. Players get nothing for pins whose note is hidden or missing.
+     * The map's picture and the pins this person may see. Players get nothing at all for the others.
      *
      * @return ?array{src:string,width:int,height:int,pins:array<string,array>} null without a picture
      */
-    private function map(array $c, Viewer $v, Document $doc): ?array
+    private function map(array $c, Viewer $v, string $uid, Document $doc, array $reveals): ?array
     {
         $name = $doc->meta['image'] ?? null;
         $image = is_string($name) ? $this->app->images->all($c)[WikiLinks::key($name)] ?? null : null;
@@ -248,19 +248,25 @@ final class NoteController extends Controller
         }
         $base = App::$base . "/c/{$c['slug']}";
         $names = $this->app->notes->names($c);
-        $status = $this->status($c);
+        $audiences = $this->audiences($c);
         $pins = [];
         foreach (Pins::read($doc->meta) as $id => $p) {
             $hit = $p['note'] === '' ? null : $names[WikiLinks::key($p['note'])] ?? null;
-            if ($p['note'] !== '' && !$v->seesAll && ($hit === null || !$v->canSee($hit['uid']))) {
+            if (($p['note'] !== '' && !$v->seesAll && ($hit === null || !$v->canSee($hit['uid']))) || ($p['hidden'] && !$v->canSee($uid, $id))) {
                 continue;
             }
+            // Who is let in by the pin itself, and by its note. Null means there is no such barrier.
+            $to = $p['hidden'] ? $reveals[$id] ?? [] : null;
+            $noteTo = $p['note'] === '' ? null : ($hit === null ? [] : $audiences[$hit['uid']] ?? []);
             $pins[$id] = $p + [
                 'title' => $p['label'] !== '' ? $p['label'] : ($hit['title'] ?? $p['note']),
                 'type' => $hit['type'] ?? '',
                 'url' => $hit !== null ? "$base/note/{$hit['uid']}" : ($p['note'] !== '' ? "$base/new?title=" . rawurlencode($p['note']) : ''),
                 'choice' => $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
-                'state' => !$v->seesAll || $p['note'] === '' ? '' : ($hit === null ? 'is-missing' : (isset($status[$hit['uid']]) ? 'is-revealed' : 'is-hidden')),
+'to' => $to,
+                'note_hidden' => $noteTo === [],
+                'state' => !$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
+                    : (self::anyoneInBoth($to ?? [0], $noteTo ?? [0]) ? 'is-revealed' : 'is-hidden')),
             ];
         }
         return ['src' => "$base/image/{$image['uid']}", 'width' => (int) $image['width'], 'height' => (int) $image['height'], 'pins' => $pins];
@@ -337,8 +343,20 @@ final class NoteController extends Controller
         return implode(', ', array_map(fn ($id) => $names[$id] ?? 'a former player', $to));
     }
 
+    /** Whether two lists of user ids overlap, where 0 stands for the whole party. */
+    private static function anyoneInBoth(array $a, array $b): bool
+    {
+        return $a && $b && (in_array(0, $a, true) || in_array(0, $b, true) || array_intersect($a, $b));
+    }
+
     /** @return array<string,string> note uid => who can see it, for the game master's lists */
     private function status(array $c): array
+    {
+        return array_map(fn ($to) => self::audience($to, $c['players']), $this->audiences($c));
+    }
+
+    /** @return array<string,list<int>> note uid => the users it is revealed to, 0 being the whole party. Only for game masters. */
+    private function audiences(array $c): array
     {
         if (!$c['can_edit']) {
             return [];
@@ -347,6 +365,6 @@ final class NoteController extends Controller
         foreach ($this->app->db->all("SELECT note_uid, user_id FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]) as $r) {
             $by[$r['note_uid']][] = (int) $r['user_id'];
         }
-        return array_map(fn ($to) => self::audience($to, $c['players']), $by);
+        return $by;
     }
 }

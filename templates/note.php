@@ -18,7 +18,9 @@
     <?php endif ?>
     <?php if ($map && ($map['pins'] || $ctx['can_edit'])): $pinBase = "/c/{$ctx['slug']}/note/{$note['uid']}/pin"; ?>
     <section class="on-map"><h2>On this map</h2>
-    <?php if ($map['pins']): ?><ul><?php foreach ($map['pins'] as $id => $p): ?><li><?php if ($p['url']): ?><a href="<?= e($p['url']) ?>"><?= $p['type'] ? icon($p['type'], true) . ' ' : '' ?><?= e($p['title']) ?></a><?php else: ?><?= e($p['title']) ?><?php endif ?><?php if ($ctx['can_edit']): ?> <small><?= ['' => 'Everyone who sees the map', 'is-missing' => 'Not written yet', 'is-hidden' => 'Hidden', 'is-revealed' => 'Revealed'][$p['state']] ?>. <a href="<?= url("$pinBase/$id") ?>">Change<span class="unseen"> <?= e($p['title']) ?></span></a></small><?php endif ?></li><?php endforeach ?></ul><?php endif ?>
+    <?php if ($map['pins']): ?><ul><?php foreach ($map['pins'] as $id => $p): ?><li><?php if ($p['url']): ?><a href="<?= e($p['url']) ?>"><?= $p['type'] ? icon($p['type'], true) . ' ' : '' ?><?= e($p['title']) ?></a><?php else: ?><?= e($p['title']) ?><?php endif ?><?php if ($ctx['can_edit']): ?>
+      <div class="pin-info <?= $p['state'] ?>"><?php if ($p['to'] !== null): ?><?= NoteController::revealControl($ctx, $note['uid'], $id, $p['to']) ?><?php endif ?>
+      <small><?= $p['state'] === 'is-missing' ? 'Not written yet.' : ($p['note_hidden'] ? 'Its note is hidden.' : ($p['to'] !== null ? '' : ($p['note'] === '' ? 'Everyone who sees the map.' : 'Revealed with its note.'))) ?> <a href="<?= url("$pinBase/$id") ?>">Change<span class="unseen"> <?= e($p['title']) ?></span></a></small></div><?php endif ?></li><?php endforeach ?></ul><?php endif ?>
     <?php if ($ctx['can_edit']): ?><a href="<?= url($pinBase) ?>">Add a pin</a><?php endif ?></section>
     <?php endif ?>
     <?php $children = $tree->children($note['uid']); if ($children || $ctx['can_edit']): ?>

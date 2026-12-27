@@ -43,10 +43,11 @@ The files are in `images` folders in `data/worlds`. You can also upload pictures
 
 ## Maps
 
-Create a note of the type **Maps** and choose or upload its picture. On the saved map, choose **Edit pins** and click where you want a pin. Drag a pin to move it, or click it to change it. Without JavaScript, use **Add a pin** and **Change** beside the map.
+Create a note of the type **Maps** and choose or upload its picture. On the saved map, choose **Edit pins** and click where you want a pin. Click a pin to change it. You can drag a pin to move it at any time, also without choosing **Edit pins**, and undo the move under the map. Without JavaScript, use **Add a pin** and **Change** beside the map.
 
 - A pin that links to a note follows that note: players see the pin once the note is revealed to them. Until then nothing on the page shows that it is there.
 - A pin with only a label is seen by everyone who can see the map.
+- To hide any pin, choose **Only those I choose** in its form. Tick nobody to keep it hidden, and reveal it later under **On this map**, to the party or to single players. A linked note must be revealed too. In a map shared by several campaigns, the pin is then hidden in all of them, and each campaign reveals it separately.
 - A pin can link to another map.
 
 For game masters, red pins are hidden from players and green ones are revealed. The pins are stored as `pins` in the map's file. Earlier versions of a note bring back its text, not its pins.

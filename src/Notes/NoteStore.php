@@ -419,13 +419,15 @@ final class NoteStore
                 $key = WikiLinks::key($doc->meta['image']);
                 $images["|$key"] = [$key, ''];
             }
-            foreach (Pins::read($doc->meta) as $pin) {
+            foreach (Pins::read($doc->meta) as $id => $pin) {
+                $at = $pin['hidden'] ? $id : '';
+                $chunks[$at] ??= ''; // lets secretKeys() find every hidden pin
                 if ($pin['note'] !== '') {
                     // Its label is not searchable, since it may give away a hidden note.
                     $key = WikiLinks::key($pin['note']);
-                    $links["|$key"] = [$key, ''];
+                    $links["$at|$key"] = [$key, $at];
                 } else {
-                    $chunks[''] .= "\n" . $pin['label'];
+                    $chunks[$at] .= "\n" . $pin['label'];
                 }
             }
         }

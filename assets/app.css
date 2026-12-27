@@ -179,7 +179,7 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .secret.is-hidden > :not(header, .secret) { background: var(--hidden-ground); box-shadow: 0 0 0 4px var(--hidden-ground); }
 .reveal { position: relative; font-family: var(--sans); }
 .reveal summary { cursor: pointer; font-weight: 700; color: var(--revealed); }
-.is-hidden > .reveal > summary, .is-hidden > header > .reveal > summary { color: var(--hidden); }
+:is(.is-hidden, .is-missing) > .reveal > summary, .is-hidden > header > .reveal > summary { color: var(--hidden); }
 .reveal form { position: absolute; right: 0; z-index: 5; width: 15rem; background: var(--raised); border: 1px solid var(--quiet); border-radius: 4px; padding: .8rem 1rem; box-shadow: 0 6px 20px #0004; }
 .reveal fieldset { border: 0; padding: 0; margin: 0 0 .7rem; }
 .reveal legend { font-weight: 700; padding: 0; }
@@ -215,17 +215,27 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .pin.is-crowded text { opacity: 0; }
 .pin:is(:hover, :focus-visible) text { opacity: 1; }
 a.pin:hover path { stroke: var(--marigold); }
-.pin:focus-visible { outline: none; }
+.pin:focus { outline: none; }
 .pin:focus-visible path { stroke: var(--marigold); stroke-width: 4; stroke-dasharray: none; }
+.can-edit .pin { touch-action: none; }
 .is-editing .pin { cursor: move; }
+.map-status button { font-size: 1rem; padding: .1rem .7rem; margin-left: .4rem; }
+:fullscreen .map-status { margin: .5rem; }
 .is-editing .pin text { pointer-events: none; }
 .map-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
 .map-tools button { background: transparent; color: var(--ink); border-color: var(--quiet); padding: .3rem .8rem; }
 .map-tools button:hover { background: var(--line); }
 .map-tools [data-edit] { margin-left: auto; }
 .map-tools button[aria-pressed=true] { background: var(--marigold); color: #1d2338; }
-.map-status { margin: .4rem 0 0; }
-.on-map small { display: inline; }
+.map-status { margin: .4rem 0 0; min-height: 1.9rem; }
+.on-map small, .on-map .reveal { display: inline-block; }
+.on-map .reveal[open] { display: block; }
+.on-map .pin-info { margin-left: 1.5rem; font-size: 1rem; }
+.who { border: 0; margin: 0; padding: 0; }
+.who legend { font-weight: 700; padding: 0; }
+.stack .who label { display: block; font-weight: 400; padding: .1rem 0; }
+.who .to { margin-left: 1.6rem; }
+.who:has([value=open]:checked) .to { opacity: .6; }
 .on-map li + li { margin-top: .2rem; }
 .unseen { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 .pin-dialog { width: min(30rem, calc(100vw - 2rem)); color: inherit; background: var(--raised); border: 1px solid var(--quiet); border-radius: 6px; padding: 1.3rem 1.5rem; }

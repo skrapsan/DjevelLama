@@ -91,12 +91,25 @@
 
   // ---- Pins ----
   const say = text => { if (status) status.textContent = text; };
-  const help = 'Click the map to add a pin. Drag a pin to move it, or click it to change it.';
+  const help = 'Click the map to add a pin, or click a pin to change it.';
   const setEditing = on => {
     editing = on;
     editButton.setAttribute('aria-pressed', on);
     editButton.textContent = on ? 'Done' : 'Edit pins';
     map.classList.toggle('is-editing', on);
+    // While editing, pins are not links. Otherwise a long press would open the browser's link menu.
+    pins.forEach(pin => {
+      if (on) {
+        if (pin.hasAttribute('href')) pin.dataset.href = pin.getAttribute('href');
+        pin.removeAttribute('href');
+        pin.setAttribute('tabindex', '0');
+        pin.setAttribute('role', 'button');
+      } else {
+        if (pin.dataset.href) pin.setAttribute('href', pin.dataset.href);
+        pin.removeAttribute('tabindex');
+        pin.removeAttribute('role');
+      }
+    });
     say(on ? help : '');
     remember();
   };
@@ -112,6 +125,9 @@
     keep.hidden = keep.disabled = pin?.dataset.note !== 'keep';
     keep.textContent = `Not written yet: ${pin?.dataset.name}`;
     note.value = pin ? pin.dataset.note : '';
+    const to = pin?.dataset.to ?? 'open';
+    form.elements.who.value = to === 'open' ? 'open' : 'chosen';
+    form.querySelectorAll('[name="to[]"]').forEach(box => { box.checked = to.split(',').includes(box.value); });
     dialog.querySelector('h2').textContent = pin ? 'Change pin' : 'New pin';
     const remove = dialog.querySelector('[data-remove]');
     remove.hidden = !pin;
@@ -124,7 +140,19 @@
     holder.setAttribute('x', `${Math.min(100, Math.max(0, x))}%`);
     holder.setAttribute('y', `${Math.min(100, Math.max(0, y))}%`);
   };
-  const saveMove = async (pin, from) => {
+  const offerUndo = (pin, from) => {
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'second';
+    undo.textContent = 'Undo';
+    undo.addEventListener('click', () => {
+      const now = placeOf(pin);
+      setPlace(pin, from);
+      saveMove(pin, now, true);
+    });
+    status.replaceChildren(`Moved “${pin.querySelector('text').textContent}”. `, undo);
+  };
+  const saveMove = async (pin, from, undone = false) => {
     const [x, y] = placeOf(pin);
     const form = dialog.querySelector('form');
     const data = new FormData();
@@ -135,7 +163,7 @@
     try {
       const r = await fetch(`${form.dataset.action}/${pin.dataset.id}`, { method: 'POST', body: data });
       if (r.status !== 204) throw new Error(r.status === 422 ? await r.text() : '');
-      say(help);
+      if (undone) say('Moved back.'); else offerUndo(pin, from);
     } catch (err) {
       setPlace(pin, from);
       say(err.message && !(err instanceof TypeError) ? err.message : 'The pin could not be moved. Check your connection and that you are still logged in.');
@@ -143,6 +171,9 @@
     tidyLabels();
   };
   if (editButton) {
+    map.classList.add('can-edit');
+    // Ticking a name means you want to choose.
+    dialog.querySelectorAll('[name="to[]"]').forEach(box => box.addEventListener('change', () => { box.form.elements.who.value = 'chosen'; }));
     editButton.addEventListener('click', () => setEditing(!editing));
     dialog.querySelector('[data-cancel]').addEventListener('click', () => dialog.close());
   }
@@ -151,11 +182,20 @@
   const pointers = new Map();
   let moved = false, held = null, start = null;
   map.addEventListener('dragstart', e => e.preventDefault());
+  map.addEventListener('contextmenu', e => { if (editing || held) e.preventDefault(); });
+  // Some browsers scroll the page under a dragged pin unless this is stopped too.
+  map.addEventListener('touchmove', e => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });
+  map.addEventListener('keydown', e => {
+    const pin = editing && (e.key === 'Enter' || e.key === ' ') ? e.target.closest('.pin') : null;
+    if (!pin) return;
+    e.preventDefault();
+    openDialog(pin, ...placeOf(pin));
+  });
   map.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     if (pointers.size === 0) {
       moved = false;
-      const pin = editing ? e.target.closest('.pin') : null;
+      const pin = dialog ? e.target.closest('.pin') : null; // game masters can always drag pins
       const [x, y] = onPicture(e);
       held = pin && { pin, from: placeOf(pin), grip: placeOf(pin).map((v, i) => v - [x, y][i]) };
       start = [e.clientX, e.clientY];
