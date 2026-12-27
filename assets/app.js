@@ -153,6 +153,39 @@
     if (e.key === 'Escape') menus.forEach(d => { d.open = false; });
   });
 
+  // Send a picture. One that is too large for the server is made smaller first.
+  const shrink = async (file, max) => {
+    if (file.size <= max || file.type === 'image/gif') return file;
+    const bitmap = await createImageBitmap(file);
+    for (let side = 4096; side >= 1024; side *= 0.75) {
+      const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const pen = canvas.getContext('2d');
+      pen.fillStyle = '#fff';
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(done => { canvas.toBlob(done, 'image/jpeg', 0.88); });
+      if (blob && blob.size <= max) return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+    }
+    return file;
+  };
+
+  const uploadForm = document.querySelector('form.upload');
+  uploadForm?.addEventListener('submit', async e => {
+    const input = uploadForm.elements.image;
+    const file = input.files[0];
+    if (!file || file.size <= +uploadForm.dataset.max) return;
+    e.preventDefault();
+    try {
+      const smaller = new DataTransfer();
+      smaller.items.add(await shrink(file, +uploadForm.dataset.max));
+      input.files = smaller.files;
+    } catch { /* the server explains what is wrong */ }
+    uploadForm.submit();
+  });
+
   // New campaign: writing a world name selects "A new world", and the name is only needed then.
   const worldName = document.querySelector('.choices [name=world_name]');
   if (worldName) {
@@ -249,7 +282,48 @@
     toggle.textContent = show ? 'Write' : 'Preview';
   });
 
-  // Suggest note titles after [[
+  // Add pictures with the button, by pasting, or by dropping them on the text.
+  const picker = form.querySelector('[data-add-image]');
+  const status = form.querySelector('.upload-status');
+  picker.hidden = false;
+  const addImages = async files => {
+    for (const file of files) {
+      status.textContent = `Adding ${file.name}…`;
+      try {
+        const data = new FormData();
+        data.set('_csrf', form.elements._csrf.value);
+        data.set('scope', form.elements.scope.value);
+        data.set('json', '1');
+        data.set('image', await shrink(file, +form.dataset.max));
+        const answer = await (await fetch(form.dataset.images, { method: 'POST', body: data })).json();
+        status.textContent = answer.message;
+        if (!answer.name) return;
+        const at = area.selectionStart;
+        const gap = at > 0 && area.value[at - 1] !== '\n' ? '\n\n' : '';
+        insert(`${gap}![[${answer.name}]]\n`, at, area.selectionEnd);
+        names = null;
+      } catch {
+        status.textContent = `${file.name} could not be added. Check your connection and that you are still logged in.`;
+        return;
+      }
+    }
+  };
+  const pictures = list => [...(list?.files ?? [])].filter(f => f.type.startsWith('image/'));
+  picker.querySelector('input').addEventListener('change', e => {
+    addImages([...e.target.files]);
+    e.target.value = '';
+  });
+  area.addEventListener('paste', e => {
+    const files = pictures(e.clipboardData);
+    if (files.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); addImages(files); }
+  });
+  area.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+  area.addEventListener('drop', e => {
+    const files = pictures(e.dataTransfer);
+    if (files.length) { e.preventDefault(); addImages(files); }
+  });
+
+  // Suggest note titles after [[ and pictures after ![[
   let names = null;
   const list = document.createElement('ul');
   list.className = 'suggest';
@@ -262,6 +336,7 @@
     const m = area.value.slice(0, area.selectionStart).match(/\[\[([^\[\]|#\n]*)$/);
     return m ? m[1] : null;
   };
+  const wantsImage = () => /!\[\[[^\[\]|#\n]*$/.test(area.value.slice(0, area.selectionStart));
   const draw = () => {
     list.replaceChildren(...picks.map((name, i) => {
       const li = document.createElement('li');
@@ -283,8 +358,9 @@
   };
   area.addEventListener('input', async () => {
     if (query() === null) { picks = []; draw(); return; }
-    names ??= fetch(form.dataset.names).then(r => (r.ok ? r.json() : [])).catch(() => []);
-    const all = await names;
+    names ??= fetch(form.dataset.names).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+    const known = await names;
+    const all = (wantsImage() ? known.images : known.notes) ?? [];
     const q = query();
     const needle = (q ?? '').trim().toLowerCase();
     picks = q === null ? [] : all.filter(n => n.toLowerCase().includes(needle))

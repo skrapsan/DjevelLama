@@ -9,6 +9,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
 - Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, and sessions
+- Pictures in notes, which players can open only when the text showing them is revealed
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
@@ -30,6 +31,14 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 **Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
 
 **Backup:** you need both `data/worlds` (your notes) and a database export (accounts, roles and what has been revealed).
+
+## Pictures
+
+In the editor, use **Add image**, paste a picture, or drop one on the text. It is shown by a code such as `![[tavern.jpg]]`; `![[tavern.jpg|300]]` sets the width and `![[tavern.jpg|The tavern at night]]` describes it for people who cannot see it.
+
+Players can open a picture only when they can read text that shows it, so a picture inside a secret stays secret until you reveal that passage. The page never shows players the file name. Hidden details in photos, such as where they were taken, are removed on upload.
+
+The files are in `images` folders in `data/worlds`. You can also upload pictures there over FTP and choose **Rebuild index**, but then those hidden details are not removed.
 
 ## Arranging notes
 

@@ -5,13 +5,14 @@
 ```
 data/worlds/<world>/Locations/Harbour Inn.md            shared by every campaign in the world
 data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaign
+data/worlds/<world>/images/…                             pictures; campaigns have their own images folder too
 data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
 data/worlds/<world>/.trash/…                            deleted notes
 ```
 
 Each note is Markdown with YAML properties at the top. File names match titles, so a world folder also opens as an Obsidian vault. After changing files outside DjevelLama, use **Rebuild index**.
 
-The tables `notes`, `note_names`, `note_links` and `note_chunks` can be rebuilt from the files. Accounts, memberships, invites and reveals exist only in the database.
+The tables `notes`, `note_names`, `note_links`, `note_images`, `note_chunks` and `images` can be rebuilt from the files. Accounts, memberships, invites and reveals exist only in the database.
 
 The early specification ZIP in this repository describes XML as the source of truth. That was replaced by Markdown.
 
@@ -22,6 +23,7 @@ The early specification ZIP in this repository describes XML as the source of tr
 - A secret is visible only if its note, and every secret around it, is visible too.
 - `src/Notes/Secrets.php` hides more when markup is unclear. An unclosed secret runs to the end of the note.
 - Links and searchable text are stored per secret, so backlinks and search obey the same rules.
+- `src/Notes/ImageStore.php` opens a picture for a player only if a passage they can see shows it. Addresses use a random id, since file names can be spoilers.
 - A hidden note and a missing note give players the same page.
 - `src/Notes/Tree.php` places a note at the top level when its parent is hidden, rather than under a visible grandparent.
 - Observers see what the whole party knows. Administrators manage accounts but cannot read campaigns they are not in.

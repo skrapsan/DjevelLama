@@ -40,7 +40,7 @@ $check('no links in code', str_contains($html('`[[Inn]]`'), '<code>[[Inn]]</code
 $check('HTML is escaped', !str_contains($html('<script>1</script> <img src=x onerror=1>'), '<script') && !str_contains($html('<img src=x>'), '<img'));
 $check('javascript links are dropped', !str_contains($html('[a](javascript:alert(1))'), 'javascript:'));
 $check('label is escaped', !str_contains($html('[[Inn|<b>x</b>]]'), '<b>'));
-$check('link names', $md->linkedNames('[[Ål]] [[folder/Inn|x]] `[[No]]`') === ['ål', 'inn']);
+$check('link names', $md->references('[[Ål]] [[folder/Inn|x]] `[[No]] ![[no.png]]` ![[Pics/Mørk.PNG|40]]') === [['ål', 'inn'], ['mørk.png']]);
 $check('name key', WikiLinks::key('  The   INN ') === 'the inn');
 
 $raw = "---\ntitle: Kåre\ncustom: { a: [1, 2] }\nborn: 2026-01-02\ntags: [npc, '#dead']\n---\n\nText\n---\nmore\n";
@@ -60,6 +60,17 @@ $check('tree: path from the top', array_map('strval', array_keys($tree->ancestor
 $check('tree: a loop still shows every note once', count($tree->flat()) === 7);
 $check('tree: a branch can be left out', count($tree->flat('9')) === 4);
 
+$pic = fn (string $s): string => $md->html($s, fn ($n) => null, fn ($n) => $n === 'gone.png' ? null : ['/i/1', 400, 200]);
+$check('picture with a width and a description', str_contains($pic('![[a b.png|A "tavern"|100]]'), '<img width="100" height="50" loading="lazy" src="/i/1" alt="A &quot;tavern&quot;" />'));
+$check('missing picture shows nothing', $pic('x![[gone.png]]') === "<p>x</p>\n");
+$check('picture names stay out of search', DjevelLama\Notes\ImageEmbeds::strip('a ![[Traitor Duke.PNG|A man|300]] b') === 'a |A man|300 b');
+
+$seg = fn (int $marker, string $d): string => "\xFF" . chr($marker) . pack('n', strlen($d) + 2) . $d;
+$tiff = "II*\0" . pack('V', 8) . pack('v', 2) . pack('vvVV', 0x0112, 3, 1, 6) . pack('vvVV', 0x8825, 4, 1, 38) . pack('V', 0) . 'GPSDATA';
+$jpeg = "\xFF\xD8" . $seg(0xE0, "JFIF\0rest") . $seg(0xE1, "Exif\0\0" . $tiff) . $seg(0xE1, 'http://ns.adobe.com/xap/ GPSDATA') . $seg(0xED, 'GPSDATA') . $seg(0xFE, 'GPSDATA') . $seg(0xDB, 'table') . "\xFF\xDAscan\xFF\xD9";
+$clean = DjevelLama\Notes\ImageCleaner::clean($jpeg, 'image/jpeg');
+$check('photo: location is removed, picture is kept', !str_contains($clean, 'GPSDATA') && str_contains($clean, 'table') && str_ends_with($clean, "\xFF\xDAscan\xFF\xD9"));
+$check('photo: direction is kept', str_contains($clean, "\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06"));
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
 echo $fail ? "$fail failed\n" : "All passed\n";

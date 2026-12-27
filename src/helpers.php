@@ -10,13 +10,21 @@ function e(mixed $v): string
 function icon(string $type, bool $named = false): string
 {
     $label = $named ? 'role="img" aria-label="' . e(ucfirst(DjevelLama\Notes\Types::singular($type))) . '"' : 'aria-hidden="true"';
-    return '<svg class="icon" ' . $label . '><use href="' . url('/assets/icons.svg') . '#' . e($type) . '"/></svg>';
+    return '<svg class="icon" ' . $label . '><use href="' . asset('icons.svg') . '#' . e($type) . '"/></svg>';
 }
 
 /** Absolute path to a page or asset, wherever the app is installed. */
 function url(string $path): string
 {
     return e(DjevelLama\App::$base . $path);
+}
+
+/** A file in assets/. The address changes with the file, so no cache serves an old copy after an upgrade. */
+function asset(string $file): string
+{
+    static $versions = [];
+    $versions[$file] ??= substr(hash_file('xxh3', dirname(__DIR__) . "/assets/$file"), 0, 8);
+    return url("/assets/$file") . '?v=' . $versions[$file];
 }
 
 function csrf(): string

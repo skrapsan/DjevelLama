@@ -1,0 +1,24 @@
+CREATE TABLE IF NOT EXISTS {images} (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  uid CHAR(12) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE COMMENT 'Used in addresses, since a file name can be a spoiler',
+  world_id INT UNSIGNED NOT NULL,
+  campaign_id INT UNSIGNED NULL,
+  name VARCHAR(160) NOT NULL,
+  name_key VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  path VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  mime VARCHAR(20) CHARACTER SET ascii NOT NULL,
+  width INT UNSIGNED NOT NULL,
+  height INT UNSIGNED NOT NULL,
+  KEY (world_id, name_key),
+  FOREIGN KEY (world_id) REFERENCES {worlds} (id) ON DELETE CASCADE,
+  FOREIGN KEY (campaign_id) REFERENCES {campaigns} (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS {note_images} (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  note_id INT UNSIGNED NOT NULL,
+  name_key VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  secret_path VARCHAR(255) CHARACTER SET ascii NOT NULL DEFAULT '',
+  KEY (name_key),
+  FOREIGN KEY (note_id) REFERENCES {notes} (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

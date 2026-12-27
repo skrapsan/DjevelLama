@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{Document, NoteException, Secrets, Types, Viewer, WikiLinks};
+use DjevelLama\Notes\{Document, ImageStore, NoteException, Secrets, Types, Viewer, WikiLinks};
 
 final class NoteController extends Controller
 {
@@ -43,9 +43,10 @@ final class NoteController extends Controller
             throw new HttpError(500, $c['is_gm'] ? $e->getMessage() : 'This note cannot be read right now. Tell your game master.');
         }
         $resolver = $this->resolver($c, $c['viewer']);
+        $pictures = $this->pictures($c, $c['viewer']);
         $props = [];
         foreach ($doc->properties() as $k => $v) {
-            $props[$k] = preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($v, $resolver));
+            $props[$k] = preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($v, $resolver, $pictures));
         }
         $reveals = [];
         if ($c['can_edit']) {
@@ -55,7 +56,7 @@ final class NoteController extends Controller
         }
         $tree = $this->app->notes->tree($c, $c['viewer']);
         $this->app->render('note', ['tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
-            'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $reveals),
+            'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $pictures, $reveals),
             'backlinks' => $this->app->notes->backlinks($c, $note, $c['viewer'])]);
     }
 
@@ -162,7 +163,8 @@ final class NoteController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         header('Content-Type: application/json');
-        echo json_encode(array_values(array_unique(array_column($this->app->notes->names($c), 'title'))), JSON_THROW_ON_ERROR);
+        echo json_encode(['notes' => array_values(array_unique(array_column($this->app->notes->names($c), 'title'))),
+            'images' => array_column(array_values($this->app->images->all($c)), 'name')], JSON_THROW_ON_ERROR);
     }
 
     public function preview(string $slug): void
@@ -170,7 +172,7 @@ final class NoteController extends Controller
         $c = $this->campaignAsGm($slug);
         $gm = new Viewer($this->app->db, (int) $c['id'], true, 0);
         header('Content-Type: text/html; charset=utf-8');
-        echo $this->renderNodes(Secrets::parse(App::post('body')), $c, $gm, '', $this->resolver($c, $gm), null);
+        echo $this->renderNodes(Secrets::parse(App::post('body')), $c, $gm, '', $this->resolver($c, $gm), $this->pictures($c, $gm), null);
     }
 
     // --------------------------------------------------------------------
@@ -216,7 +218,7 @@ final class NoteController extends Controller
         if ($note !== null && $note['campaign_id'] === null) {
             $parents = array_filter($parents, fn ($p) => $p[1]['campaign_id'] === null);
         }
-        $this->app->render('note_form', ['parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice]);
+        $this->app->render('note_form', ['parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice, 'maxBytes' => ImageStore::maxBytes()]);
     }
 
     private static function toForm(Document $doc, array $note): array
@@ -243,13 +245,26 @@ final class NoteController extends Controller
         };
     }
 
+    /** Text and its pictures are always revealed together, so visible text may show all of its pictures. */
+    private function pictures(array $c, Viewer $v): callable
+    {
+        $images = $this->app->images->all($c);
+        return function (string $name) use ($c, $v, $images): array|string|null {
+            $i = $images[WikiLinks::key($name)] ?? null;
+            if ($i === null) {
+                return $v->seesAll ? "Missing picture: $name" : null;
+            }
+            return [App::$base . "/c/{$c['slug']}/image/{$i['uid']}", (int) $i['width'], (int) $i['height']];
+        };
+    }
+
     /** @param ?array $reveals null leaves out the reveal controls */
-    private function renderNodes(array $nodes, array $c, Viewer $v, string $uid, callable $resolver, ?array $reveals): string
+    private function renderNodes(array $nodes, array $c, Viewer $v, string $uid, callable $resolver, callable $pictures, ?array $reveals): string
     {
         $html = '';
         foreach ($nodes as $node) {
             if (isset($node['text'])) {
-                $html .= $this->app->markdown->html($node['text'], $resolver);
+                $html .= $this->app->markdown->html($node['text'], $resolver, $pictures);
                 continue;
             }
             if (!$v->canSee($uid, $node['path'])) {
@@ -262,7 +277,7 @@ final class NoteController extends Controller
                 $html .= $node['key'] === Secrets::UNKEYED ? '<span>Rebuild the index to be able to reveal this</span>'
                     : self::revealControl($c, $uid, $node['key'], $to);
             }
-            $html .= '</header>' . $this->renderNodes($node['children'], $c, $v, $uid, $resolver, $reveals) . '</section>';
+            $html .= '</header>' . $this->renderNodes($node['children'], $c, $v, $uid, $resolver, $pictures, $reveals) . '</section>';
         }
         return $html;
     }

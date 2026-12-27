@@ -138,7 +138,7 @@ final class CampaignController extends Controller
         $r = $this->app->notes->reindex($c);
         // Do not name another campaign's files to this campaign's game masters.
         $r['warnings'] = array_filter($r['warnings'], fn ($w) => !str_starts_with($w, 'campaigns/') || str_starts_with($w, "campaigns/$slug/"));
-        App::flash("Read {$r['count']} notes from disk." . ($r['warnings'] ? "\n" . implode("\n", $r['warnings']) : ''));
+        App::flash("Read {$r['count']} notes from disk, and all pictures." . ($r['warnings'] ? "\n" . implode("\n", $r['warnings']) : ''));
         throw new Redirect("/c/$slug/settings");
     }
 

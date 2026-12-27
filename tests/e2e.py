@@ -5,7 +5,7 @@
 
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import http.cookiejar, re, sys, urllib.error, urllib.parse, urllib.request
+import http.cookiejar, re, struct, sys, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
@@ -27,13 +27,26 @@ class Browser:
             r = self.o.open(urllib.request.Request(url, body, headers))
         except urllib.error.HTTPError as e:
             r = e
-        self.status, self.text = r.status, r.read().decode()
+        raw = r.read()
+        self.headers, self.raw = r.headers, raw
+        self.status, self.text = r.status, raw.decode('utf-8', 'replace')
         self.path = r.url[len(BASE):]
         return self
     def post(self, path, page=None, **data):
         self.go(page or path)
         data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1]
         return self.go(path, data)
+    def upload(self, path, name, content, **data):
+        self.go(path)
+        data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1] if 'name="_csrf"' in self.text else ''
+        parts = [f'--XX\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in data.items()]
+        parts.append(f'--XX\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\nContent-Type: image/png\r\n\r\n'.encode() + content + b'\r\n--XX--\r\n')
+        try:
+            r = self.o.open(urllib.request.Request(BASE + path, b''.join(parts), {'Content-Type': 'multipart/form-data; boundary=XX', 'Origin': re.match(r'https?://[^/]+', BASE)[0]}))
+        except urllib.error.HTTPError as e:
+            r = e
+        self.status, self.text, self.path = r.status, r.read().decode(), r.url[len(BASE):]
+        return self
     def field(self, name):
         return re.search(rf'name="{name}" value="([^"]*)"', self.text)[1]
 
@@ -134,7 +147,7 @@ rail = lambda b: re.search(r'<nav class="rail".*?</nav>', b.text, re.S)[0]
 u = lambda p: p[-12:]
 top = note('Topnote', 'x'); mid = note('Midnote', 'MIDTEXT', parent=u(top)); low = note('Lownote', 'x', parent=u(mid), type='item')
 gm.go(low)
-check('tree shows the path to a note', re.search(r'class="path".*Topnote.*Midnote', gm.text, re.S) and 'icons.svg#item' in rail(gm))
+check('tree shows the path to a note', re.search(r'class="path".*Topnote.*Midnote', gm.text, re.S) and re.search(r'icons.svg\?v=\w+#item', rail(gm)))
 check('parent lists its children', 'Midnote</a></li>' in gm.go(top).text.split('<aside>')[1])
 reveal(top, '', '0'); reveal(low, '', '0')
 alice.go(low)
@@ -177,6 +190,50 @@ check('children move up when the parent is deleted', re.search(r'class="path".*T
 gm.post(C + '/reindex', C + '/settings')
 check('also in the files', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
 
+def png(color, size=8):
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    row = b'\0' + bytes(color) * size
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0)) + chunk(b'tEXt', b'Comment\0GPSDATA') + chunk(b'IDAT', zlib.compress(row * size)) + chunk(b'IEND', b'')
+I = C + '/images'
+check('upload a picture', 'Added Traitor Dúke.png' in gm.upload(I, 'Traitor Dúke.png', png((200, 0, 0)), scope='world').text)
+check('same name gets a number', 'Added Traitor Dúke 2.png' in gm.upload(I, 'Traitor Dúke.PNG', png((0, 200, 0)), scope='campaign').text)
+check('type is judged by content', 'Added fake.png' in gm.upload(I, 'fake.php', png((0, 0, 200)), scope='world').text)
+check('script is refused', 'Only JPEG' in gm.upload(I, 'x.png', b'<?php echo 1;', scope='world').text)
+check('damaged picture is refused', 'damaged' in gm.upload(I, 'x.png', png((1, 1, 1))[:-30], scope='world').text)
+check('path in the name is ignored', 'Added evil.png' in gm.upload(I, '../../../evil.png', png((9, 9, 9)), scope='world').text)
+pic = note('Gallery', 'Open: ![[traitor dúke.png|A portrait|40]]\n\n:::secret Hidden\n![[Traitor Dúke 2.png]]\n:::\n\n![[nope.png]] `![[fake.png]]`', scope='campaign')
+srcs = re.findall(r'<img[^>]* src="([^"]+)"', gm.text)
+srcs = [s[s.index('/c/'):] for s in srcs]
+check('two pictures shown, one missing', len(srcs) == 2 and 'Missing picture: nope.png' in gm.text and 'width="40" height="40"' in gm.text)
+r = gm.go(srcs[0])
+check('picture is served without hidden details', r.status == 200 and r.headers['Content-Type'] == 'image/png' and r.raw.startswith(b'\x89PNG') and b'GPSDATA' not in r.raw)
+check('caches must ask every time', r.headers['Cache-Control'] == 'private, no-cache' and gm.go(srcs[0], None, {'If-None-Match': r.headers['ETag']}).status == 304)
+check('player cannot open pictures in a hidden note', alice.go(srcs[0]).status == 404 and alice.go(srcs[1]).status == 404)
+check('player cannot open the image list', alice.go(I).status == 404 and alice.upload(I, 'a.png', png((1, 2, 3))).status == 404)
+check('not logged in gets no picture', Browser().go(srcs[0]).path == '/login')
+reveal(pic, '', '0')
+t = alice.go(pic).text
+check('revealed note shows its open picture only', srcs[0] in t and srcs[1] not in t and 'nope' not in t and 'Missing' not in t)
+check('file name is not given away', 'raitor' not in t and 'raitor' not in alice.go(C + '/search?q=portrait').text and 'No notes' in alice.go(C + '/search?q=raitor').text)
+check('player can open the open picture only', alice.go(srcs[0]).status == 200 and alice.go(srcs[1]).status == 404)
+reveal(pic, re.findall(r'name="secret" value="(\w+)"', gm.go(pic).text)[0], ids['Alice'])
+check('secret picture opens for Alice only', alice.go(srcs[1]).status == 200 and bob.go(srcs[1]).status == 404 and olav.go(srcs[1]).status == 404)
+gm.post(C + '/view-as', C, **{'as': ids['Bob'], 'back': ''})
+check('view as Bob covers pictures', gm.go(srcs[1]).status == 404 and gm.go(srcs[0]).status == 200)
+gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+unused = re.search(r'/image/(\w{12})"><img[^>]*></a>\s*<input readonly value="!\[\[fake', gm.go(I).text)[1]
+check('unused picture is closed to players', alice.go(C + '/image/' + unused).status == 404)
+gm.post(C + '/reindex', C + '/settings')
+check('pictures survive a rebuild', alice.go(srcs[1]).status == 200 and bob.go(srcs[1]).status == 404)
+reveal(pic, '')
+check('hiding the note closes its pictures', alice.go(srcs[0]).status == 404)
+gm.go(pic + '/edit')
+gm.go(pic + '/edit', dict(title='Gallery', type='location', scope='world', tags='', aliases='', properties='', parent='', body='![[Traitor Dúke 2.png]]', hash=gm.field('hash'), _csrf=gm.field('_csrf')))
+check('picture follows a note to the world', 'data-select' in gm.go(I).text and gm.go(srcs[1]).status == 200)
+moved = srcs[1][len(C):]
+gm.post(C + '/image/' + srcs[0][-12:] + '/delete', I)
+check('deleted picture is gone', gm.go(srcs[0]).status == 404 and 'Traitor Dúke.png' not in gm.go(I).text)
+
 s = note('Session 1', 'SESSIONTEXT', 'session', 'campaign')
 gm.go('/campaigns/new'); w = re.search(r'name="world_id" value="([1-9]\d*)"> Midgård\s*<small>Used by Æsir Rising<', gm.text)[1]
 check('others do not see my worlds', 'Midgård' not in alice.go('/campaigns/new').text)
@@ -184,6 +241,7 @@ check('nor can they use them', try_post(alice, '/campaigns/new', name='Theft', w
 check('a new world needs a name', gm.post('/campaigns/new', name='Second', world_name='', world_id='0').status == 422 and 'value="Second"' in gm.text)
 gm.post('/campaigns/new', name='Second', summary='', world_name='', world_id=w)
 check('world notes are shared', gm.go('/c/second' + cult[len(C):]).status == 200)
+check('the moved picture works in the other campaign', gm.go('/c/second' + moved).status == 200)
 check('campaign notes are not', gm.go('/c/second' + s[len(C):]).status == 404)
 check('reveals are per campaign', 'Hidden</summary>' in gm.go('/c/second' + cult[len(C):]).text)
 check('non-members cannot see that a campaign exists', alice.go('/c/second').status == 404)

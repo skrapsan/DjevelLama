@@ -13,7 +13,7 @@ final class NoteStore
 {
     private const KEEP_REVISIONS = 50;
 
-    public function __construct(private Db $db, private Markdown $markdown, private string $dataDir)
+    public function __construct(private Db $db, private Markdown $markdown, private WorldFiles $files, private ImageStore $images)
     {
     }
 
@@ -46,7 +46,7 @@ final class NoteStore
     /** @return array{Document,string} the document and a hash of the file */
     public function read(array $c, array $note): array
     {
-        $file = $this->worldDir($c) . '/' . $note['path'];
+        $file = $this->files->dir($c) . '/' . $note['path'];
         if (!is_file($file)) {
             throw new NoteException("The file for “{$note['title']}” is missing. A game master can rebuild the index from the campaign settings.");
         }
@@ -145,7 +145,7 @@ final class NoteStore
         if (!Types::valid($in['type'])) {
             throw new NoteException('Choose a type for the note.');
         }
-        return $this->locked($c, function () use ($c, $note, $in, $title, $baseHash): string {
+        return $this->files->locked($c, function () use ($c, $note, $in, $title, $baseHash): string {
             $doc = new Document([], '');
             if ($note !== null) {
                 [$doc, $hash] = $this->read($c, $note);
@@ -179,8 +179,8 @@ final class NoteStore
             $doc->meta = array_filter($doc->meta, fn ($v) => $v !== []);
             $doc->body = Secrets::ensureKeys($in['body']);
 
-            $dir = $this->worldDir($c);
-            $path = ($campaignId ? "campaigns/{$c['slug']}/" : '') . Types::folder($in['type']) . '/' . self::fileName($title) . '.md';
+            $dir = $this->files->dir($c);
+            $path = ($campaignId ? "campaigns/{$c['slug']}/" : '') . Types::folder($in['type']) . '/' . WorldFiles::name($title) . '.md';
             $old = $note['path'] ?? null;
             $sameFile = $old !== null && ($old === $path || (is_file("$dir/$path") && fileinode("$dir/$path") === fileinode("$dir/$old")));
             if (!$sameFile && file_exists("$dir/$path")) {
@@ -189,11 +189,14 @@ final class NoteStore
             if ($old !== null) {
                 $this->keepRevision($dir, $uid, "$dir/$old");
             }
-            self::write("$dir/$path", $doc->toString());
+            WorldFiles::write("$dir/$path", $doc->toString());
             if ($old !== null && $old !== $path && is_file("$dir/$old") && !$sameFile) {
                 unlink("$dir/$old");
             }
-            $this->index((int) $c['world_id'], $campaignId, $path, $doc);
+            $images = $this->index((int) $c['world_id'], $campaignId, $path, $doc);
+            if ($campaignId === null) {
+                $this->images->shareWithWorld($c, $images);
+            }
             return $uid;
         });
     }
@@ -224,7 +227,7 @@ final class NoteStore
      */
     public function move(array $c, array $note, string $parentUid, string $where, string $next = ''): void
     {
-        $this->locked($c, function () use ($c, $note, $parentUid, $where, $next): void {
+        $this->files->locked($c, function () use ($c, $note, $parentUid, $where, $next): void {
             $parent = $this->checkParent($c, $parentUid, $note, $note['campaign_id'] === null ? null : (int) $note['campaign_id']);
             if ($where === 'in') {
                 $this->place($c, $note, $parent, null);
@@ -257,7 +260,7 @@ final class NoteStore
         unset($doc->meta['parent'], $doc->meta['order']);
         $doc->meta += array_filter(['parent' => $parent, 'order' => $order], fn ($v) => $v !== null);
         if ($doc->meta != $old) {
-            self::write($this->worldDir($c) . '/' . $note['path'], $doc->toString());
+            WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
         }
         $this->db->run('UPDATE {notes} SET parent_uid = ?, sort_order = ? WHERE id = ?', [$parent, $order, $note['id']]);
     }
@@ -265,15 +268,12 @@ final class NoteStore
     /** Child notes move up to the deleted note's own parent. */
     public function delete(array $c, array $note): void
     {
-        $this->locked($c, function () use ($c, $note): void {
-            $dir = $this->worldDir($c);
+        $this->files->locked($c, function () use ($c, $note): void {
+            $dir = $this->files->dir($c);
             foreach ($this->db->all('SELECT * FROM {notes} WHERE world_id = ? AND parent_uid = ?', [$c['world_id'], $note['uid']]) as $child) {
                 $this->place($c, $child, $note['parent_uid'], null);
             }
-            if (is_file("$dir/{$note['path']}")) {
-                self::ensureDir("$dir/.trash");
-                rename("$dir/{$note['path']}", "$dir/.trash/" . gmdate('Ymd-His') . ' ' . basename($note['path']));
-            }
+            WorldFiles::trash($dir, $note['path']);
             $this->db->transaction(function () use ($note): void {
                 $this->db->run('DELETE FROM {notes} WHERE id = ?', [$note['id']]);
                 $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$note['uid']]);
@@ -285,7 +285,7 @@ final class NoteStore
     public function revisions(array $c, array $note): array
     {
         $out = [];
-        foreach (glob($this->worldDir($c) . "/.history/{$note['uid']}/*.md") ?: [] as $f) {
+        foreach (glob($this->files->dir($c) . "/.history/{$note['uid']}/*.md") ?: [] as $f) {
             $id = basename($f, '.md');
             $time = \DateTimeImmutable::createFromFormat('Ymd-His', substr($id, 0, 15), new \DateTimeZone('UTC'));
             if ($time) {
@@ -297,7 +297,7 @@ final class NoteStore
 
     public function revision(array $c, array $note, string $id): ?Document
     {
-        $f = $this->worldDir($c) . "/.history/{$note['uid']}/$id.md";
+        $f = $this->files->dir($c) . "/.history/{$note['uid']}/$id.md";
         return preg_match('/^\d{8}-\d{6}-[0-9a-f]{12}$/', $id) && is_file($f) ? Document::parse((string) file_get_contents($f)) : null;
     }
 
@@ -306,14 +306,14 @@ final class NoteStore
     /** Reads every file in the world again. @return array{count:int,warnings:list<string>} */
     public function reindex(array $c): array
     {
-        return $this->locked($c, function () use ($c): array {
-            $dir = $this->worldDir($c);
+        return $this->files->locked($c, function () use ($c): array {
+            $dir = $this->files->dir($c);
             $worldId = (int) $c['world_id'];
             $campaigns = array_column($this->db->all('SELECT id, slug FROM {campaigns} WHERE world_id = ?', [$worldId]), 'id', 'slug');
             $known = array_column($this->db->all('SELECT uid, path FROM {notes} WHERE world_id = ?', [$worldId]), 'path', 'uid');
             $docs = [];
             $warnings = [];
-            foreach ($this->files($dir) as $path) {
+            foreach ($this->files->find($dir, '/\.md$/') as $path) {
                 try {
                     $docs[$path] = Document::parse((string) file_get_contents("$dir/$path"));
                 } catch (NoteException $e) {
@@ -344,7 +344,7 @@ final class NoteStore
                 $doc->meta['id'] = $uid;
                 $name = basename($path, '.md');
                 $title = $doc->meta['title'] ?? '';
-                if (!is_string($title) || self::fileName($title) !== $name) {
+                if (!is_string($title) || WorldFiles::name($title) !== $name) {
                     $title = mb_substr($name, 0, 150); // the file was renamed outside DjevelLama
                 }
                 $doc->meta['title'] = $title;
@@ -352,7 +352,7 @@ final class NoteStore
                 $doc->meta['type'] = is_string($type) && Types::valid($type) ? $type : Types::fromFolder($parts[0] ?? '');
                 $doc->body = Secrets::ensureKeys($doc->body);
                 if ($before !== [$doc->meta, $doc->body]) {
-                    self::write("$dir/$path", $doc->toString());
+                    WorldFiles::write("$dir/$path", $doc->toString());
                 }
                 $titleKey = $campaignId . '|' . WikiLinks::key($title);
                 if (isset($titles[$titleKey])) {
@@ -365,11 +365,13 @@ final class NoteStore
             foreach (array_diff_key($known, $seen) as $uid => $_) {
                 $this->db->run('DELETE FROM {notes} WHERE uid = ? AND world_id = ?', [$uid, $worldId]);
             }
+            $this->images->scan($c, $campaigns);
             return ['count' => count($seen), 'warnings' => $warnings];
         });
     }
 
-    private function index(int $worldId, ?int $campaignId, string $path, Document $doc): void
+    /** @return list<string> name keys of the pictures it shows */
+    private function index(int $worldId, ?int $campaignId, string $path, Document $doc): array
     {
         $uid = $doc->meta['id'];
         $title = $doc->meta['title'];
@@ -379,29 +381,34 @@ final class NoteStore
         $chunks = ['' => implode("\n", array_filter([
             $title,
             implode(' ', array_map(fn ($t) => "#$t", $doc->list('tags'))),
-            implode("\n", array_map(fn ($k, $v) => "$k: $v", array_keys($doc->properties()), $doc->properties())),
+            implode("\n", array_map(fn ($k, $v) => ImageEmbeds::strip("$k: $v"), array_keys($doc->properties()), $doc->properties())),
         ]))];
         $links = [];
-        $addLinks = function (string $text, string $path) use (&$links): void {
-            foreach ($this->markdown->linkedNames($text) as $name) {
+        $images = [];
+        $addLinks = function (string $text, string $path) use (&$links, &$images): void {
+            [$names, $pictures] = $this->markdown->references($text);
+            foreach ($names as $name) {
                 $links["$path|$name"] = [$name, $path];
+            }
+            foreach ($pictures as $name) {
+                $images["$path|$name"] = [$name, $path];
             }
         };
         foreach ($doc->properties() as $value) {
             $addLinks($value, '');
         }
         Secrets::walk(Secrets::parse($doc->body), function (array $node, string $path) use (&$chunks, $addLinks): void {
-            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ($node['text'] ?? $node['title']));
+            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ImageEmbeds::strip($node['text'] ?? $node['title']));
             if (isset($node['text'])) {
                 $addLinks($node['text'], $path);
             }
         });
-        $this->db->transaction(function () use ($uid, $title, $parent, $order, $worldId, $campaignId, $path, $doc, $chunks, $links): void {
+        $this->db->transaction(function () use ($uid, $title, $parent, $order, $worldId, $campaignId, $path, $doc, $chunks, $links, $images): void {
             $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, parent_uid, sort_order, type, title, path, updated_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP())
                 ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), sort_order = VALUES(sort_order), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
                 [$uid, $worldId, $campaignId, $parent, $order, $doc->meta['type'], $title, $path]);
             $id = (int) $this->db->value('SELECT id FROM {notes} WHERE uid = ?', [$uid]);
-            foreach (['note_names', 'note_links', 'note_chunks'] as $t) {
+            foreach (['note_names', 'note_links', 'note_images', 'note_chunks'] as $t) {
                 $this->db->run("DELETE FROM {{$t}} WHERE note_id = ?", [$id]);
             }
             $names = [WikiLinks::key($title) => 0];
@@ -414,47 +421,17 @@ final class NoteStore
             foreach ($links as [$name, $secretPath]) {
                 $this->db->run('INSERT INTO {note_links} (note_id, target_key, secret_path) VALUES (?,?,?)', [$id, $name, $secretPath]);
             }
+            foreach ($images as [$name, $secretPath]) {
+                $this->db->run('INSERT INTO {note_images} (note_id, name_key, secret_path) VALUES (?,?,?)', [$id, $name, $secretPath]);
+            }
             foreach ($chunks as $secretPath => $text) {
                 $this->db->run('INSERT INTO {note_chunks} (note_id, secret_path, body) VALUES (?,?,?)', [$id, (string) $secretPath, $text]);
             }
         });
+        return array_column($images, 0);
     }
 
     // ---- Files ---------------------------------------------------------
-
-    private function worldDir(array $c): string
-    {
-        return $this->dataDir . '/worlds/' . $c['world_slug'];
-    }
-
-    private function locked(array $c, callable $fn): mixed
-    {
-        self::ensureDir($this->worldDir($c));
-        $lock = fopen($this->worldDir($c) . '/.lock', 'c');
-        flock($lock, LOCK_EX);
-        try {
-            return $fn();
-        } finally {
-            flock($lock, LOCK_UN);
-        }
-    }
-
-    /** @return list<string> paths relative to the world folder; dot folders are skipped */
-    private function files(string $dir, string $sub = ''): array
-    {
-        $out = [];
-        foreach (scandir("$dir/$sub") ?: [] as $name) {
-            if ($name[0] === '.' || is_link("$dir/$sub$name")) {
-                continue;
-            }
-            if (is_dir("$dir/$sub$name")) {
-                array_push($out, ...$this->files($dir, "$sub$name/"));
-            } elseif (str_ends_with($name, '.md')) {
-                $out[] = "$sub$name";
-            }
-        }
-        return $out;
-    }
 
     private function keepRevision(string $dir, string $uid, string $file): void
     {
@@ -462,7 +439,7 @@ final class NoteStore
             return;
         }
         $h = "$dir/.history/$uid";
-        self::ensureDir($h);
+        WorldFiles::ensureDir($h);
         copy($file, "$h/" . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.md');
         foreach (array_slice(array_reverse(glob("$h/*.md") ?: []), self::KEEP_REVISIONS) as $old) {
             unlink($old);
@@ -472,28 +449,5 @@ final class NoteStore
     private function newUid(): string
     {
         return bin2hex(random_bytes(6));
-    }
-
-    private static function fileName(string $title): string
-    {
-        $name = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f:*?"<>|\/\\\\#^\[\]]+/u', ' ', $title)) ?? '', ' .');
-        return mb_strcut($name === '' ? 'Untitled' : $name, 0, 200);
-    }
-
-    private static function ensureDir(string $dir): void
-    {
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new NoteException('The server could not create a folder in data/. Check its write permissions.');
-        }
-    }
-
-    private static function write(string $file, string $content): void
-    {
-        self::ensureDir(dirname($file));
-        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($tmp, $content) !== strlen($content) || !@rename($tmp, $file)) {
-            @unlink($tmp);
-            throw new NoteException('The note could not be written to disk. Check free space and write permissions for data/.');
-        }
     }
 }

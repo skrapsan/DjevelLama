@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, InstallController, NoteController};
+use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, ImageController, InstallController, NoteController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{Markdown, NoteStore};
+use DjevelLama\Notes\{ImageStore, Markdown, NoteStore, WorldFiles};
 
 final class App
 {
@@ -15,6 +15,7 @@ final class App
     public Db $db;
     public Auth $auth;
     public NoteStore $notes;
+    public ImageStore $images;
     public Markdown $markdown;
     public string $dataDir;
 
@@ -41,6 +42,10 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
         ['POST', '/c/([a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
         ['GET', '/c/([a-z0-9-]+)/search', NoteController::class, 'search'],
+        ['GET', '/c/([a-z0-9-]+)/images', ImageController::class, 'index'],
+        ['POST', '/c/([a-z0-9-]+)/images', ImageController::class, 'upload'],
+        ['GET', '/c/([a-z0-9-]+)/image/([a-z0-9]{12})', ImageController::class, 'show'],
+        ['POST', '/c/([a-z0-9-]+)/image/([a-z0-9]{12})/delete', ImageController::class, 'delete'],
         ['GET', '/c/([a-z0-9-]+)/names', NoteController::class, 'names'],
         ['POST', '/c/([a-z0-9-]+)/preview', NoteController::class, 'preview'],
         ['GET', '/c/([a-z0-9-]+)/type/([a-z]+)', NoteController::class, 'index'],
@@ -100,7 +105,9 @@ final class App
             (new Migrator($this->db, $this->dataDir))->migrateIfNeeded();
             $this->auth = new Auth($this->db);
             $this->markdown = new Markdown();
-            $this->notes = new NoteStore($this->db, $this->markdown, $this->dataDir);
+            $files = new WorldFiles($this->dataDir);
+            $this->images = new ImageStore($this->db, $files);
+            $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
             $this->dispatch($method, $path);
         } catch (Redirect $r) {
             header('Location: ' . self::$base . $r->path, true, 303);

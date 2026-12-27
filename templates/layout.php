@@ -6,9 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title><?= e($title) ?> | DjevelLama</title>
-<link rel="icon" href="<?= url('/assets/icon.svg') ?>" type="image/svg+xml">
-<link rel="stylesheet" href="<?= url('/assets/app.css') ?>">
-<script src="<?= url('/assets/app.js') ?>" defer></script>
+<link rel="icon" href="<?= asset('icon.svg') ?>" type="image/svg+xml">
+<link rel="stylesheet" href="<?= asset('app.css') ?>">
+<script src="<?= asset('app.js') ?>" defer></script>
 </head>
 <body<?= $ctx ? ' class="has-rail"' : '' ?>>
 <a class="skip" href="#main">Skip to content</a>
@@ -63,6 +63,7 @@
   <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/c/{$c['slug']}/new") ?>">New note</a><?php endif ?>
   </div>
   <?php if ($c['is_gm']): ?>
+  <a href="<?= url("/c/{$c['slug']}/images") ?>">Images</a>
   <a href="<?= url("/c/{$c['slug']}/settings") ?>">Members and settings</a>
   <form class="viewas" method="post" action="<?= url("/c/{$c['slug']}/view-as") ?>"><?= csrf() ?>
     <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/c/<?= e($c['slug']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
