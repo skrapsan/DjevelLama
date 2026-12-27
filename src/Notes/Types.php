@@ -9,6 +9,7 @@ final class Types
     public const ALL = [
         'knowledge' => ['Knowledge base', 'knowledge entry', 'Knowledge', "", 'world'],
         'location' => ['Locations', 'location', 'Locations', "What anyone would notice on arrival.\n\n## Places of interest\n\n## People\n\n:::secret What is really going on\n\n:::\n", 'world'],
+        'map' => ['Maps', 'map', 'Maps', "", 'world'],
         'faction' => ['Factions', 'faction', 'Factions', "What the public knows.\n\n## Goals\n\n## Members\n\n:::secret Hidden agenda\n\n:::\n", 'world'],
         'opponent' => ['Opponents and NPCs', 'opponent or NPC', 'Opponents', "Appearance and manner.\n\n:::secret Game statistics\n\n| Attribute | Value |\n| --- | --- |\n|  |  |\n\n:::\n\n:::secret Motives and tactics\n\n:::\n", 'world'],
         'encounter' => ['Encounters', 'encounter', 'Encounters', "## Setup\n\n## Opponents\n\n- 3 x [[ ]]\n\n## Development\n\n## Rewards\n", 'world'],

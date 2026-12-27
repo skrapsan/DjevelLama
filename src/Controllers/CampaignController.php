@@ -24,7 +24,8 @@ final class CampaignController extends Controller
     {
         $u = $this->app->auth->requireUser();
         $this->app->render('campaign_new', ['title' => 'New campaign', 'error' => $error,
-            'worlds' => $this->app->db->all('SELECT * FROM {worlds} WHERE owner_id = ? ORDER BY name', [$u['id']])]);
+            'worlds' => $this->app->db->all("SELECT w.id, w.name, GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR ', ') AS campaigns
+                FROM {worlds} w LEFT JOIN {campaigns} c ON c.world_id = w.id WHERE w.owner_id = ? GROUP BY w.id, w.name ORDER BY w.name", [$u['id']])]);
     }
 
     public function create(): void
@@ -34,8 +35,14 @@ final class CampaignController extends Controller
         $name = trim(App::post('name'));
         $worldName = trim(App::post('world_name'));
         $worldId = (int) App::post('world_id');
-        if (!self::validName($name) || ($worldId === 0 && !self::validName($worldName))) {
-            $this->createForm('Give the campaign a name, and either pick a world or name a new one. Names can have up to 120 characters.');
+        $error = match (true) {
+            !self::validName($name) => 'Give the campaign a name of up to 120 characters.',
+            $worldId === 0 && !self::validName($worldName) => 'Give the new world a name of up to 120 characters, or choose one of your existing worlds.',
+            default => '',
+        };
+        if ($error !== '') {
+            http_response_code(422);
+            $this->createForm($error);
             return;
         }
         if ($worldId !== 0 && !$db->value('SELECT 1 FROM {worlds} WHERE id = ? AND owner_id = ?', [$worldId, $u['id']])) {
@@ -131,7 +138,7 @@ final class CampaignController extends Controller
         $r = $this->app->notes->reindex($c);
         // Do not name another campaign's files to this campaign's game masters.
         $r['warnings'] = array_filter($r['warnings'], fn ($w) => !str_starts_with($w, 'campaigns/') || str_starts_with($w, "campaigns/$slug/"));
-        App::flash("Read {$r['count']} notes from disk." . ($r['warnings'] ? "\n" . implode("\n", $r['warnings']) : ''));
+        App::flash("Read {$r['count']} notes from disk, and all pictures." . ($r['warnings'] ? "\n" . implode("\n", $r['warnings']) : ''));
         throw new Redirect("/c/$slug/settings");
     }
 

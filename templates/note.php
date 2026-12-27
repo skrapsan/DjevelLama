@@ -8,10 +8,22 @@
     <p class="quiet"><?= e(ucfirst(Types::singular($note['type']))) ?><?php if ($ctx['can_edit']): ?>, <?= $note['campaign_id'] === null ? 'shared by every campaign in ' . e($ctx['world_name']) : 'only in this campaign' ?><?php endif ?></p></div>
     <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Edit</a><?php endif ?>
   </header>
+  <?php $mapLink = fn (array $m): string => '<a href="' . url("/c/{$ctx['slug']}/note/{$m['uid']}#{$m['pin']}") . '">' . icon('map') . ' ' . e($m['title']) . '</a>'; ?>
+  <?php if ($note['type'] === 'map' && $onMaps): ?><nav class="larger" aria-label="Larger maps"><span>Zoom out to</span><ul><?php foreach ($onMaps as $m): ?><li><?= $mapLink($m) ?></li><?php endforeach ?></ul></nav><?php endif ?>
+  <?php if ($map): ?><div class="map-area"><?php require __DIR__ . '/map.php' ?></div>
+  <?php elseif ($note['type'] === 'map' && $ctx['can_edit']): ?><p class="map-area">This map has no picture yet. <a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Choose one</a>, and then you can put pins on it.</p>
+  <?php endif ?>
   <div class="prose"><?= $body ?></div>
   <aside>
     <?php if ($ctx['can_edit']): $to = $reveals[''] ?? []; ?>
     <section class="visibility <?= $to ? 'is-revealed' : 'is-hidden' ?>"><h2>This note is</h2><?= NoteController::revealControl($ctx, $note['uid'], '', $to) ?></section>
+    <?php endif ?>
+    <?php if ($map && ($map['pins'] || $ctx['can_edit'])): $pinBase = "/c/{$ctx['slug']}/note/{$note['uid']}/pin"; ?>
+    <section class="on-map"><h2>On this map</h2>
+    <?php if ($map['pins']): ?><ul><?php foreach ($map['pins'] as $id => $p): ?><li><?php if ($p['url']): ?><a href="<?= e($p['url']) ?>"><?= $p['type'] ? icon($p['type'], true) . ' ' : '' ?><?= e($p['title']) ?></a><?php else: ?><?= e($p['title']) ?><?php endif ?><?php if ($ctx['can_edit']): ?>
+      <div class="pin-info <?= $p['state'] ?>"><?php if ($p['to'] !== null): ?><?= NoteController::revealControl($ctx, $note['uid'], $id, $p['to']) ?><?php endif ?>
+      <small><?= $p['state'] === 'is-missing' ? 'Not written yet.' : ($p['note_hidden'] ? 'Its note is hidden.' : ($p['to'] !== null ? '' : ($p['note'] === '' ? 'Everyone who sees the map.' : 'Revealed with its note.'))) ?> <a href="<?= url("$pinBase/$id") ?>">Change<span class="unseen"> <?= e($p['title']) ?></span></a></small></div><?php endif ?></li><?php endforeach ?></ul><?php endif ?>
+    <?php if ($ctx['can_edit']): ?><a href="<?= url($pinBase) ?>">Add a pin</a><?php endif ?></section>
     <?php endif ?>
     <?php $children = $tree->children($note['uid']); if ($children || $ctx['can_edit']): ?>
     <section><h2>Child notes</h2>
@@ -23,6 +35,9 @@
     <?php endif ?>
     <?php if ($tags = $doc->list('tags')): ?>
     <section><h2>Tags</h2><p><?php foreach ($tags as $t): ?><a href="<?= url("/c/{$ctx['slug']}/search?q=" . rawurlencode("#$t")) ?>">#<?= e($t) ?></a> <?php endforeach ?></p></section>
+    <?php endif ?>
+    <?php if ($note['type'] !== 'map' && $onMaps): ?>
+    <section><h2>Show on map</h2><ul><?php foreach ($onMaps as $m): ?><li><?= $mapLink($m) ?></li><?php endforeach ?></ul></section>
     <?php endif ?>
     <section><h2>Linked from</h2>
     <?php if ($backlinks): ?><ul><?php foreach ($backlinks as $b): ?><li><a href="<?= url("/c/{$ctx['slug']}/note/{$b['uid']}") ?>"><?= icon($b['type'], true) ?> <?= e($b['title']) ?></a></li><?php endforeach ?></ul>

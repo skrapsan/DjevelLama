@@ -2,13 +2,15 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 1 of 7.** The wiki, accounts, roles and reveals work. Maps, calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 2 of 7.** The wiki, accounts, roles, reveals, pictures and maps work. Calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
 - Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
-- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, and sessions
+- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, and sessions
+- Pictures in notes, which players can open only when the text showing them is revealed
+- Maps you can zoom and move around, with pins that link to notes
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
@@ -21,13 +23,34 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 
 1. In the hosting control panel, set the PHP version to 8.5 or newer, create an empty database with a user, and turn on HTTPS, with redirection from HTTP to HTTPS if your host offers it.
 2. Download this repository as a ZIP file and unpack it.
-3. Upload everything, including the hidden `.htaccess` files, to your web root (often `public_html`) or a subfolder. If your host lets you choose the document root, point it at the `public` folder.
+3. Upload everything to the folder your domain shows, or to a subfolder of it. Some programs hide or skip files whose names start with a dot, such as `.htaccess`. If one is left behind, the site creates it on the first visit to its front page.
 4. Open the site in a browser and fill in the installer. Do this right after uploading, because the first visitor to reach the installer sets the administrator password.
 5. Check that `https://your-site/data/.gitignore` does **not** show or download a file.
+
+**Upgrading from a version with a `public` folder:** upload the new files, open the site's front page once, and then delete `public` from the server. Old `/public` addresses are sent on to the new ones.
 
 **Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
 
 **Backup:** you need both `data/worlds` (your notes) and a database export (accounts, roles and what has been revealed).
+
+## Pictures
+
+In the editor, use **Add image**, paste a picture, or drop one on the text. It is shown by a code such as `![[tavern.jpg]]`; `![[tavern.jpg|300]]` sets the width and `![[tavern.jpg|The tavern at night]]` describes it for people who cannot see it.
+
+Players can open a picture only when they can read text that shows it, so a picture inside a secret stays secret until you reveal that passage. The page never shows players the file name. Hidden details in photos, such as where they were taken, are removed on upload.
+
+The files are in `images` folders in `data/worlds`. You can also upload pictures there over FTP and choose **Rebuild index**, but then those hidden details are not removed.
+
+## Maps
+
+Create a note of the type **Maps** and choose or upload its picture. On the saved map, choose **Edit pins** and click where you want a pin. Click a pin to change it. You can drag a pin to move it at any time, also without choosing **Edit pins**, and undo the move under the map. Without JavaScript, use **Add a pin** and **Change** beside the map.
+
+- A pin that links to a note follows that note: players see the pin once the note is revealed to them. Until then nothing on the page shows that it is there.
+- A pin with only a label is seen by everyone who can see the map.
+- To hide any pin, choose **Only those I choose** in its form. Tick nobody to keep it hidden, and reveal it later under **On this map**, to the party or to single players. A linked note must be revealed too. In a map shared by several campaigns, the pin is then hidden in all of them, and each campaign reveals it separately.
+- A pin can link to another map. The smaller map then has a **Zoom out to** link back to that place on the larger one. Other pinned notes have **Show on map**. Players get these links only when they can see the pin.
+
+For game masters, red pins are hidden from players and green ones are revealed. The pins are stored as `pins` in the map's file. Earlier versions of a note bring back its text, not its pins.
 
 ## Arranging notes
 

@@ -5,7 +5,7 @@
 
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import http.cookiejar, re, sys, urllib.error, urllib.parse, urllib.request
+import http.cookiejar, re, struct, sys, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
@@ -27,13 +27,26 @@ class Browser:
             r = self.o.open(urllib.request.Request(url, body, headers))
         except urllib.error.HTTPError as e:
             r = e
-        self.status, self.text = r.status, r.read().decode()
+        raw = r.read()
+        self.headers, self.raw = r.headers, raw
+        self.status, self.text = r.status, raw.decode('utf-8', 'replace')
         self.path = r.url[len(BASE):]
         return self
     def post(self, path, page=None, **data):
         self.go(page or path)
         data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1]
         return self.go(path, data)
+    def upload(self, path, name, content, **data):
+        self.go(path)
+        data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1] if 'name="_csrf"' in self.text else ''
+        parts = [f'--XX\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in data.items()]
+        parts.append(f'--XX\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\nContent-Type: image/png\r\n\r\n'.encode() + content + b'\r\n--XX--\r\n')
+        try:
+            r = self.o.open(urllib.request.Request(BASE + path, b''.join(parts), {'Content-Type': 'multipart/form-data; boundary=XX', 'Origin': re.match(r'https?://[^/]+', BASE)[0]}))
+        except urllib.error.HTTPError as e:
+            r = e
+        self.status, self.text, self.path = r.status, r.read().decode(), r.url[len(BASE):]
+        return self
     def field(self, name):
         return re.search(rf'name="{name}" value="([^"]*)"', self.text)[1]
 
@@ -134,7 +147,7 @@ rail = lambda b: re.search(r'<nav class="rail".*?</nav>', b.text, re.S)[0]
 u = lambda p: p[-12:]
 top = note('Topnote', 'x'); mid = note('Midnote', 'MIDTEXT', parent=u(top)); low = note('Lownote', 'x', parent=u(mid), type='item')
 gm.go(low)
-check('tree shows the path to a note', re.search(r'class="path".*Topnote.*Midnote', gm.text, re.S) and 'icons.svg#item' in rail(gm))
+check('tree shows the path to a note', re.search(r'class="path".*Topnote.*Midnote', gm.text, re.S) and re.search(r'icons.svg\?v=\w+#item', rail(gm)))
 check('parent lists its children', 'Midnote</a></li>' in gm.go(top).text.split('<aside>')[1])
 reveal(top, '', '0'); reveal(low, '', '0')
 alice.go(low)
@@ -177,10 +190,135 @@ check('children move up when the parent is deleted', re.search(r'class="path".*T
 gm.post(C + '/reindex', C + '/settings')
 check('also in the files', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
 
+def png(color, size=8):
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    row = b'\0' + bytes(color) * size
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0)) + chunk(b'tEXt', b'Comment\0GPSDATA') + chunk(b'IDAT', zlib.compress(row * size)) + chunk(b'IEND', b'')
+I = C + '/images'
+check('upload a picture', 'Added Traitor Dúke.png' in gm.upload(I, 'Traitor Dúke.png', png((200, 0, 0)), scope='world').text)
+check('same name gets a number', 'Added Traitor Dúke 2.png' in gm.upload(I, 'Traitor Dúke.PNG', png((0, 200, 0)), scope='campaign').text)
+check('type is judged by content', 'Added fake.png' in gm.upload(I, 'fake.php', png((0, 0, 200)), scope='world').text)
+check('script is refused', 'Only JPEG' in gm.upload(I, 'x.png', b'<?php echo 1;', scope='world').text)
+check('damaged picture is refused', 'damaged' in gm.upload(I, 'x.png', png((1, 1, 1))[:-30], scope='world').text)
+check('path in the name is ignored', 'Added evil.png' in gm.upload(I, '../../../evil.png', png((9, 9, 9)), scope='world').text)
+pic = note('Gallery', 'Open: ![[traitor dúke.png|A portrait|40]]\n\n:::secret Hidden\n![[Traitor Dúke 2.png]]\n:::\n\n![[nope.png]] `![[fake.png]]`', scope='campaign')
+srcs = re.findall(r'<img[^>]* src="([^"]+)"', gm.text)
+srcs = [s[s.index('/c/'):] for s in srcs]
+check('two pictures shown, one missing', len(srcs) == 2 and 'Missing picture: nope.png' in gm.text and 'width="40" height="40"' in gm.text)
+r = gm.go(srcs[0])
+check('picture is served without hidden details', r.status == 200 and r.headers['Content-Type'] == 'image/png' and r.raw.startswith(b'\x89PNG') and b'GPSDATA' not in r.raw)
+check('caches must ask every time', r.headers['Cache-Control'] == 'private, no-cache' and gm.go(srcs[0], None, {'If-None-Match': r.headers['ETag']}).status == 304)
+check('player cannot open pictures in a hidden note', alice.go(srcs[0]).status == 404 and alice.go(srcs[1]).status == 404)
+check('player cannot open the image list', alice.go(I).status == 404 and alice.upload(I, 'a.png', png((1, 2, 3))).status == 404)
+check('not logged in gets no picture', Browser().go(srcs[0]).path == '/login')
+reveal(pic, '', '0')
+t = alice.go(pic).text
+check('revealed note shows its open picture only', srcs[0] in t and srcs[1] not in t and 'nope' not in t and 'Missing' not in t)
+check('file name is not given away', 'raitor' not in t and 'raitor' not in alice.go(C + '/search?q=portrait').text and 'No notes' in alice.go(C + '/search?q=raitor').text)
+check('player can open the open picture only', alice.go(srcs[0]).status == 200 and alice.go(srcs[1]).status == 404)
+reveal(pic, re.findall(r'name="secret" value="(\w+)"', gm.go(pic).text)[0], ids['Alice'])
+check('secret picture opens for Alice only', alice.go(srcs[1]).status == 200 and bob.go(srcs[1]).status == 404 and olav.go(srcs[1]).status == 404)
+gm.post(C + '/view-as', C, **{'as': ids['Bob'], 'back': ''})
+check('view as Bob covers pictures', gm.go(srcs[1]).status == 404 and gm.go(srcs[0]).status == 200)
+gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+unused = re.search(r'/image/(\w{12})"><img[^>]*></a>\s*<input readonly value="!\[\[fake', gm.go(I).text)[1]
+check('unused picture is closed to players', alice.go(C + '/image/' + unused).status == 404)
+gm.post(C + '/reindex', C + '/settings')
+check('pictures survive a rebuild', alice.go(srcs[1]).status == 200 and bob.go(srcs[1]).status == 404)
+reveal(pic, '')
+check('hiding the note closes its pictures', alice.go(srcs[0]).status == 404)
+gm.go(pic + '/edit')
+gm.go(pic + '/edit', dict(title='Gallery', type='location', scope='world', tags='', aliases='', properties='', parent='', body='![[Traitor Dúke 2.png]]', hash=gm.field('hash'), _csrf=gm.field('_csrf')))
+check('picture follows a note to the world', 'data-select' in gm.go(I).text and gm.go(srcs[1]).status == 200)
+moved = srcs[1][len(C):]
+gm.post(C + '/image/' + srcs[0][-12:] + '/delete', I)
+check('deleted picture is gone', gm.go(srcs[0]).status == 404 and 'Traitor Dúke.png' not in gm.go(I).text)
+
+gm.upload(I, 'Coast.png', png((20, 90, 160)), scope='campaign')
+cove = note('Smugglers Cove', 'COVETEXT', scope='campaign')
+inn2 = note('Lantern House', 'Bright.')
+chart = note('The Coast', 'Rocky.', 'map', image='Coast.png')
+check('map shows its picture', re.search(r'<img src="[^"]+/image/\w{12}"', gm.text) and 'On this map' in gm.text)
+sea = re.search(r'<img src="([^"]+/image/\w{12})"', gm.text)[1]; sea = sea[sea.index('/c/'):]
+def pin(**d):
+    gm.post(chart + '/pin', **{'note': '', 'label': '', 'x': '10', 'y': '20', **d})
+    return gm
+pin(note=cove[-12:], label='PIRATELABEL', x='12,5', y='30')
+check('pin links to its note', gm.path == chart and 'x="12.5%"' in gm.text and cove + '"' in gm.text and 'is-hidden' in gm.text)
+pin(note=inn2[-12:]); pin(label='Shipwreck'); pin(note='new', label='UNWRITTEN Reef')
+check('pin for a note not written yet', 'new?title=UNWRITTEN%20Reef' in gm.text and 'is-missing' in gm.text)
+check('pin needs a note or a label', pin().status == 422 and 'Choose a note or write a label' in gm.text)
+check('pin needs a real note', pin(note='000000000000').status == 422)
+check('hidden map and its picture are closed', alice.go(chart).status == 404 and alice.go(sea).status == 404)
+reveal(chart, '', '0')
+t = alice.go(chart).text
+check('player sees the map and the open pin', alice.go(sea).status == 200 and 'Shipwreck' in t and 'stage' in t)
+check('pins for hidden or missing notes are left out', not re.search('PIRATELABEL|Smugglers|Lantern|UNWRITTEN|is-hidden|is-missing|data-id|Edit pins|Coast.png', t) and t.count('class="pin ') == 1)
+check('nor does search give them away', all('No notes' in alice.go(C + '/search?q=' + q).text for q in ('PIRATELABEL', 'Smugglers', 'UNWRITTEN')) and 'The Coast' in alice.go(C + '/search?q=Shipwreck').text)
+reveal(cove, '', ids['Alice'])
+check('revealing the note reveals its pin, to Alice only', 'PIRATELABEL' in alice.go(chart).text and 'PIRATELABEL' not in bob.go(chart).text and 'Smugglers' not in bob.text)
+check('map is a backlink of the note', 'The Coast</a></li>' in alice.go(cove).text)
+gm.post(C + '/view-as', C, **{'as': ids['Bob'], 'back': ''})
+check('view as Bob covers pins', 'Shipwreck' in gm.go(chart).text and not re.search('PIRATELABEL|Edit pins', gm.text))
+gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+pid = re.search(r'data-id="(\w+)"[^>]*data-label="PIRATELABEL"', gm.go(chart).text)[1]
+check('player cannot change pins', try_post(alice, chart + '/pin', label='x', x='1', y='1') == 404 and try_post(alice, f'{chart}/pin/{pid}', x='1', y='1') == 404 and try_post(alice, f'{chart}/pin/{pid}/delete') == 404 and alice.go(f'{chart}/pin/{pid}').status == 404)
+check('moving a pin keeps its note and label', gm.post(f'{chart}/pin/{pid}', x='150', y='44.444').status == 204 and re.search(rf'data-id="{pid}"[^>]*data-label="PIRATELABEL"[^>]*><svg x="100%" y="44.44%"', gm.go(chart).text))
+gm.go(chart + '/edit')
+gm.go(chart + '/edit', dict(title='The Coast', type='map', scope='world', tags='', aliases='', properties='', parent='', body='Rockier.', image='Coast.png', hash=gm.field('hash'), _csrf=gm.field('_csrf')))
+check('editing the text keeps the pins', gm.text.count('class="pin ') == 4 and 'Rockier' in gm.text)
+gm.post(C + '/reindex', C + '/settings')
+check('maps survive a rebuild', gm.go(chart).text.count('class="pin ') == 4 and 'PIRATELABEL' in alice.go(chart).text and 'PIRATELABEL' not in bob.go(chart).text)
+pin(label='AMBUSHSPOT', who='chosen')
+amb = re.search(r'data-id="(\w+)"[^>]*data-label="AMBUSHSPOT"', gm.text)[1]
+seen = lambda b, w='AMBUSHSPOT': w in b.go(chart).text
+check('hidden pin is for the GM only', 'is-hidden' in gm.text and not seen(alice) and not seen(bob) and amb not in alice.text and 'No notes' in alice.go(C + '/search?q=AMBUSHSPOT').text)
+reveal(chart, amb, ids['Alice'])
+check('pin revealed to Alice only', seen(alice) and not seen(bob) and not seen(olav) and 'The Coast' in alice.go(C + '/search?q=AMBUSHSPOT').text and 'No notes' in bob.go(C + '/search?q=AMBUSHSPOT').text)
+gm.post(f'{chart}/pin/{amb}', x='70', y='70')
+gm.post(C + '/reindex', C + '/settings')
+check('it stays that way after a move and a rebuild', seen(alice) and not seen(bob) and 'x="70%"' in alice.text)
+gm.post(f'{chart}/pin/{amb}', note='', label='AMBUSHSPOT', x='1', y='1', who='chosen', **{'to[]': [ids['Bob']]})
+check('the pin form changes who sees it', not seen(alice) and seen(bob))
+gm.post(f'{chart}/pin/{amb}', note='', label='AMBUSHSPOT', x='1', y='1', who='open')
+check('an open pin is for everyone', seen(alice) and seen(olav))
+gm.post(f'{chart}/pin/{amb}', note='', label='AMBUSHSPOT', x='1', y='1', who='chosen')
+check('hiding it again forgets old reveals', not seen(alice) and not seen(bob))
+gm.post(f'{chart}/pin/{amb}', note=cult[-12:], label='AMBUSHSPOT', x='1', y='1', who='chosen')
+check('a hidden pin to a revealed note stays hidden, backlink too', alice.go(cult).status == 200 and 'The Coast</a></li>' not in alice.text and not seen(alice))
+reveal(chart, amb, '0')
+check('both are shown once the pin is revealed', seen(alice) and 'The Coast</a></li>' in alice.go(cult).text)
+gm.post(f'{chart}/pin/{amb}', note=inn2[-12:], label='AMBUSHSPOT', x='1', y='1', who='chosen', **{'to[]': ['0']})
+check('a revealed pin does not reveal a hidden note', not seen(alice) and 'Its note is hidden' in gm.text)
+check('player cannot reveal a pin', try_post(alice, chart + '/reveal', secret=amb, **{'to[]': '0'}) == 404)
+city = note('Harbour Town', 'Busy.', 'map', image='Coast.png')
+gm.post(f'{chart}/pin/{amb}', note=city[-12:], label='', x='1', y='1', who='chosen')
+up = f'{chart}#{amb}'
+check('a map links to the larger map', 'Zoom out to' in gm.go(city).text and up in gm.text and f'id="{amb}"' in gm.go(chart).text)
+reveal(city, '', '0')
+check('not through a hidden pin', alice.go(city).status == 200 and not re.search('Zoom out to|' + amb, alice.text) and chart + '#' not in alice.text)
+reveal(chart, amb, ids['Alice'])
+check('through a revealed pin, for Alice only', up in alice.go(city).text and 'Zoom out to' not in bob.go(city).text and chart + '#' not in bob.text and amb not in bob.text)
+reveal(chart, '')
+check('not to a hidden larger map', alice.go(city).status == 200 and not re.search('Zoom out to|The Coast', alice.text) and chart not in alice.text)
+reveal(chart, '', '0')
+check('a note links to its pin', 'Show on map' in alice.go(cove).text and f'{chart}#{pid}' in alice.text)
+gm.post(f'{city}/pin', note=chart[-12:], label='', x='9', y='9')
+check('maps that show each other work', 'Zoom out to' in gm.go(chart).text and 'Zoom out to' in gm.go(city).text)
+gm.post(f'{chart}/pin/{amb}/delete', f'{chart}/pin/{amb}')
+gm.post(f'{chart}/pin/{pid}/delete', f'{chart}/pin/{pid}')
+check('pin is removed', gm.path == chart and 'PIRATELABEL' not in gm.text and gm.text.count('class="pin ') == 3)
+check('only maps have pins', gm.go(cove + '/pin').status == 404)
+
 s = note('Session 1', 'SESSIONTEXT', 'session', 'campaign')
-gm.go('/campaigns/new'); w = re.search(r'<option value="([1-9]\d*)"', gm.text)[1]
+gm.go('/campaigns/new'); w = re.search(r'name="world_id" value="([1-9]\d*)"> Midgård\s*<small>Used by Æsir Rising<', gm.text)[1]
+check('others do not see my worlds', 'Midgård' not in alice.go('/campaigns/new').text)
+check('nor can they use them', try_post(alice, '/campaigns/new', name='Theft', world_id=w) == 404)
+check('a new world needs a name', gm.post('/campaigns/new', name='Second', world_name='', world_id='0').status == 422 and 'value="Second"' in gm.text)
 gm.post('/campaigns/new', name='Second', summary='', world_name='', world_id=w)
 check('world notes are shared', gm.go('/c/second' + cult[len(C):]).status == 200)
+check('the moved picture works in the other campaign', gm.go('/c/second' + moved).status == 200)
+check('a shared map brings its picture', gm.go('/c/second' + sea[len(C):]).status == 200 and 'Shipwreck' in gm.go('/c/second' + chart[len(C):]).text)
 check('campaign notes are not', gm.go('/c/second' + s[len(C):]).status == 404)
 check('reveals are per campaign', 'Hidden</summary>' in gm.go('/c/second' + cult[len(C):]).text)
 check('non-members cannot see that a campaign exists', alice.go('/c/second').status == 404)
@@ -190,7 +328,7 @@ check('removed player loses access', bob.go(C).status == 404)
 gm.post(olga + '/delete', olga + '/edit')
 check('deleted note is gone', gm.go(olga).status == 404 and alice.go(olga).status == 404)
 
-for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php'):
+for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php', '/.htaccess', '/README.md', '/compose.yaml', '/vendor/autoload.php', '/data/.gitignore', '/tests/e2e.py'):
     b = Browser().go(p)
     check(f'not downloadable: {p}', b.status in (400, 403, 404) or (b.path == '/login' and 'CULTTEXT' not in b.text))
 HOST = re.match(r'https?://[^/]+', BASE)[0]
@@ -205,6 +343,9 @@ try:
     urllib.request.build_opener(urllib.request.ProxyHandler({})).open(BASE + '/favicon.ico')
 except urllib.error.HTTPError as err:
     check('a missing file does not start a session', err.status == 404 and 'Set-Cookie' not in err.headers)
+
+check('styles are served', Browser().go('/assets/app.css').status == 200)
+check('old /public addresses still work', gm.go('/public' + C).path == C and gm.go('/public').path == '/')
 
 x = Browser()
 for _ in range(11):

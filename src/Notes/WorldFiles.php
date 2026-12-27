@@ -1,0 +1,80 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama\Notes;
+
+/** Reads and writes files in a world's folder. */
+final class WorldFiles
+{
+    public function __construct(private string $dataDir)
+    {
+    }
+
+    /** @param array $c campaign row including world_slug */
+    public function dir(array $c): string
+    {
+        return $this->dataDir . '/worlds/' . $c['world_slug'];
+    }
+
+    /** Runs $fn while nobody else can change the world. Do not nest calls: that would wait forever. */
+    public function locked(array $c, callable $fn): mixed
+    {
+        self::ensureDir($this->dir($c));
+        $lock = fopen($this->dir($c) . '/.lock', 'c');
+        flock($lock, LOCK_EX);
+        try {
+            return $fn();
+        } finally {
+            flock($lock, LOCK_UN);
+        }
+    }
+
+    /** @return list<string> matching paths relative to the world folder; dot folders are skipped */
+    public function find(string $dir, string $pattern, string $sub = ''): array
+    {
+        $out = [];
+        foreach (scandir("$dir/$sub") ?: [] as $name) {
+            if ($name[0] === '.' || is_link("$dir/$sub$name")) {
+                continue;
+            }
+            if (is_dir("$dir/$sub$name")) {
+                array_push($out, ...$this->find($dir, $pattern, "$sub$name/"));
+            } elseif (preg_match($pattern, $name)) {
+                $out[] = "$sub$name";
+            }
+        }
+        return $out;
+    }
+
+    public static function trash(string $dir, string $path): void
+    {
+        if (is_file("$dir/$path")) {
+            self::ensureDir("$dir/.trash");
+            rename("$dir/$path", "$dir/.trash/" . gmdate('Ymd-His') . ' ' . basename($path));
+        }
+    }
+
+    /** Turns a title into a safe file name without an extension. */
+    public static function name(string $title, int $bytes = 200): string
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f:*?"<>|\/\\\\#^\[\]]+/u', ' ', $title)) ?? '', ' .');
+        return mb_strcut($name === '' ? 'Untitled' : $name, 0, $bytes);
+    }
+
+    public static function ensureDir(string $dir): void
+    {
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new NoteException('The server could not create a folder in data/. Check its write permissions.');
+        }
+    }
+
+    public static function write(string $file, string $content): void
+    {
+        self::ensureDir(dirname($file));
+        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $content) !== strlen($content) || !@rename($tmp, $file)) {
+            @unlink($tmp);
+            throw new NoteException('The file could not be written to disk. Check free space and write permissions for data/.');
+        }
+    }
+}

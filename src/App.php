@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, InstallController, NoteController};
+use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, ImageController, InstallController, MapController, NoteController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{Markdown, NoteStore};
+use DjevelLama\Notes\{ImageStore, Markdown, NoteStore, WorldFiles};
 
 final class App
 {
@@ -15,6 +15,7 @@ final class App
     public Db $db;
     public Auth $auth;
     public NoteStore $notes;
+    public ImageStore $images;
     public Markdown $markdown;
     public string $dataDir;
 
@@ -41,6 +42,10 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
         ['POST', '/c/([a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
         ['GET', '/c/([a-z0-9-]+)/search', NoteController::class, 'search'],
+        ['GET', '/c/([a-z0-9-]+)/images', ImageController::class, 'index'],
+        ['POST', '/c/([a-z0-9-]+)/images', ImageController::class, 'upload'],
+        ['GET', '/c/([a-z0-9-]+)/image/([a-z0-9]{12})', ImageController::class, 'show'],
+        ['POST', '/c/([a-z0-9-]+)/image/([a-z0-9]{12})/delete', ImageController::class, 'delete'],
         ['GET', '/c/([a-z0-9-]+)/names', NoteController::class, 'names'],
         ['POST', '/c/([a-z0-9-]+)/preview', NoteController::class, 'preview'],
         ['GET', '/c/([a-z0-9-]+)/type/([a-z]+)', NoteController::class, 'index'],
@@ -52,6 +57,11 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/delete', NoteController::class, 'delete'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/move', NoteController::class, 'move'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'form'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'save'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'form'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'save'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})/delete', MapController::class, 'delete'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
     ];
@@ -73,6 +83,12 @@ final class App
             return;
         }
         try {
+            if (!WebRoot::repair($this->root)) {
+                throw new HttpError(500, 'The file .htaccess is missing from the DjevelLama folder, and the server may not create it. Upload it, or copy src/htaccess.txt to the main folder and rename it .htaccess.');
+            }
+            if ($method === 'GET' && preg_match('#^/public(/.*)?$#D', $path, $m)) {
+                throw new Redirect($m[1] ?? '/'); // the site used to live in public/
+            }
             $configFile = $this->root . '/config/config.php';
             $installed = is_file($configFile);
             if ($installed) {
@@ -94,7 +110,9 @@ final class App
             (new Migrator($this->db, $this->dataDir))->migrateIfNeeded();
             $this->auth = new Auth($this->db);
             $this->markdown = new Markdown();
-            $this->notes = new NoteStore($this->db, $this->markdown, $this->dataDir);
+            $files = new WorldFiles($this->dataDir);
+            $this->images = new ImageStore($this->db, $files);
+            $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
             $this->dispatch($method, $path);
         } catch (Redirect $r) {
             header('Location: ' . self::$base . $r->path, true, 303);
@@ -122,10 +140,9 @@ final class App
     private function requestPath(): string
     {
         $path = rawurldecode((string) parse_url('http://x' . $_SERVER['REQUEST_URI'], PHP_URL_PATH));
-        // SCRIPT_NAME is /sub/public/index.php when the root .htaccess forwards into public/.
         $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
-        if ($base !== '' && $path !== $base && !str_starts_with($path, "$base/")) {
-            $base = preg_replace('#/public$#', '', $base);
+        if (realpath(dirname($_SERVER['SCRIPT_FILENAME'])) !== realpath($this->root)) {
+            $base = preg_replace('#/public$#', '', $base); // public/index.php, left over from an early version
         }
         self::$base = $base;
         return '/' . trim(substr($path, strlen($base)), '/');

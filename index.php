@@ -5,7 +5,7 @@ if (PHP_VERSION_ID < 80500) {
     http_response_code(500);
     exit('DjevelLama needs PHP 8.5 or newer. This server runs ' . PHP_VERSION . '. You can usually change the PHP version in your web host\'s control panel.');
 }
-$root = dirname(__DIR__);
+$root = __DIR__;
 @mkdir("$root/data/logs", 0775, true);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');

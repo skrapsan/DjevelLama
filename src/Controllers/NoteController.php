@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{Document, NoteException, Secrets, Types, Viewer, WikiLinks};
+use DjevelLama\Notes\{Document, ImageStore, NoteException, Pins, Secrets, Types, Viewer, WikiLinks};
 
 final class NoteController extends Controller
 {
@@ -43,9 +43,10 @@ final class NoteController extends Controller
             throw new HttpError(500, $c['is_gm'] ? $e->getMessage() : 'This note cannot be read right now. Tell your game master.');
         }
         $resolver = $this->resolver($c, $c['viewer']);
+        $pictures = $this->pictures($c, $c['viewer']);
         $props = [];
         foreach ($doc->properties() as $k => $v) {
-            $props[$k] = preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($v, $resolver));
+            $props[$k] = preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($v, $resolver, $pictures));
         }
         $reveals = [];
         if ($c['can_edit']) {
@@ -54,9 +55,13 @@ final class NoteController extends Controller
             }
         }
         $tree = $this->app->notes->tree($c, $c['viewer']);
+        $backlinks = $this->app->notes->backlinks($c, $note, $c['viewer']);
+        $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
         $this->app->render('note', ['tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
-            'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $reveals),
-            'backlinks' => $this->app->notes->backlinks($c, $note, $c['viewer'])]);
+            'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals) : null,
+            'choices' => $note['type'] === 'map' && $c['can_edit'] ? $tree->flat() : [],
+            'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $pictures, $reveals),
+            'onMaps' => $onMaps, 'backlinks' => array_filter($backlinks, fn ($b) => !in_array($b['uid'], array_column($onMaps, 'uid'), true))]);
     }
 
     public function createForm(string $slug): void
@@ -66,7 +71,7 @@ final class NoteController extends Controller
         $parent = $this->app->notes->find($c, App::query('parent'));
         $this->form($c, null, ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'parent' => $parent['uid'] ?? '',
             'scope' => ($parent['campaign_id'] ?? null) !== null ? 'campaign' : Types::defaultScope($type),
-            'aliases' => '', 'tags' => '', 'properties' => '', 'body' => Types::template($type), 'hash' => '']);
+            'aliases' => '', 'tags' => '', 'properties' => '', 'body' => Types::template($type), 'image' => '', 'hash' => '']);
     }
 
     public function create(string $slug): void
@@ -162,7 +167,8 @@ final class NoteController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         header('Content-Type: application/json');
-        echo json_encode(array_values(array_unique(array_column($this->app->notes->names($c), 'title'))), JSON_THROW_ON_ERROR);
+        echo json_encode(['notes' => array_values(array_unique(array_column($this->app->notes->names($c), 'title'))),
+            'images' => array_column(array_values($this->app->images->all($c)), 'name')], JSON_THROW_ON_ERROR);
     }
 
     public function preview(string $slug): void
@@ -170,7 +176,7 @@ final class NoteController extends Controller
         $c = $this->campaignAsGm($slug);
         $gm = new Viewer($this->app->db, (int) $c['id'], true, 0);
         header('Content-Type: text/html; charset=utf-8');
-        echo $this->renderNodes(Secrets::parse(App::post('body')), $c, $gm, '', $this->resolver($c, $gm), null);
+        echo $this->renderNodes(Secrets::parse(App::post('body')), $c, $gm, '', $this->resolver($c, $gm), $this->pictures($c, $gm), null);
     }
 
     // --------------------------------------------------------------------
@@ -183,7 +189,7 @@ final class NoteController extends Controller
     private function store(array $c, ?array $note): void
     {
         $in = [];
-        foreach (['type', 'title', 'scope', 'parent', 'aliases', 'tags', 'properties', 'body', 'hash'] as $k) {
+        foreach (['type', 'title', 'scope', 'parent', 'aliases', 'tags', 'properties', 'body', 'image', 'hash'] as $k) {
             $in[$k] = App::post($k);
         }
         try {
@@ -216,7 +222,7 @@ final class NoteController extends Controller
         if ($note !== null && $note['campaign_id'] === null) {
             $parents = array_filter($parents, fn ($p) => $p[1]['campaign_id'] === null);
         }
-        $this->app->render('note_form', ['parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice]);
+        $this->app->render('note_form', ['parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice, 'maxBytes' => ImageStore::maxBytes(), 'images' => array_column($this->app->images->all($c), 'name')]);
     }
 
     private static function toForm(Document $doc, array $note): array
@@ -226,7 +232,46 @@ final class NoteController extends Controller
             $props .= "$k: " . preg_replace('/\s*\R\s*/', ' ', $v) . "\n";
         }
         return ['type' => $note['type'], 'title' => $note['title'], 'parent' => (string) $note['parent_uid'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
-            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $props, 'body' => $doc->body];
+            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $props, 'body' => $doc->body,
+            'image' => is_string($doc->meta['image'] ?? null) ? $doc->meta['image'] : ''];
+    }
+
+    /**
+     * The map's picture and the pins this person may see. Players get nothing at all for the others.
+     *
+     * @return ?array{src:string,width:int,height:int,pins:array<string,array>} null without a picture
+     */
+    private function map(array $c, Viewer $v, string $uid, Document $doc, array $reveals): ?array
+    {
+        $name = $doc->meta['image'] ?? null;
+        $image = is_string($name) ? $this->app->images->all($c)[WikiLinks::key($name)] ?? null : null;
+        if ($image === null) {
+            return null;
+        }
+        $base = App::$base . "/c/{$c['slug']}";
+        $names = $this->app->notes->names($c);
+        $audiences = $this->audiences($c);
+        $pins = [];
+        foreach (Pins::read($doc->meta) as $id => $p) {
+            $hit = $p['note'] === '' ? null : $names[WikiLinks::key($p['note'])] ?? null;
+            if (($p['note'] !== '' && !$v->seesAll && ($hit === null || !$v->canSee($hit['uid']))) || ($p['hidden'] && !$v->canSee($uid, $id))) {
+                continue;
+            }
+            // Who is let in by the pin itself, and by its note. Null means there is no such barrier.
+            $to = $p['hidden'] ? $reveals[$id] ?? [] : null;
+            $noteTo = $p['note'] === '' ? null : ($hit === null ? [] : $audiences[$hit['uid']] ?? []);
+            $pins[$id] = $p + [
+                'title' => $p['label'] !== '' ? $p['label'] : ($hit['title'] ?? $p['note']),
+                'type' => $hit['type'] ?? '',
+                'url' => $hit !== null ? "$base/note/{$hit['uid']}" : ($p['note'] !== '' ? "$base/new?title=" . rawurlencode($p['note']) : ''),
+                'choice' => $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
+'to' => $to,
+                'note_hidden' => $noteTo === [],
+                'state' => !$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
+                    : (self::anyoneInBoth($to ?? [0], $noteTo ?? [0]) ? 'is-revealed' : 'is-hidden')),
+            ];
+        }
+        return ['src' => "$base/image/{$image['uid']}", 'width' => (int) $image['width'], 'height' => (int) $image['height'], 'pins' => $pins];
     }
 
     /** Players see links to hidden or missing notes as plain text, so the two look the same. */
@@ -243,13 +288,26 @@ final class NoteController extends Controller
         };
     }
 
+    /** Text and its pictures are always revealed together, so visible text may show all of its pictures. */
+    private function pictures(array $c, Viewer $v): callable
+    {
+        $images = $this->app->images->all($c);
+        return function (string $name) use ($c, $v, $images): array|string|null {
+            $i = $images[WikiLinks::key($name)] ?? null;
+            if ($i === null) {
+                return $v->seesAll ? "Missing picture: $name" : null;
+            }
+            return [App::$base . "/c/{$c['slug']}/image/{$i['uid']}", (int) $i['width'], (int) $i['height']];
+        };
+    }
+
     /** @param ?array $reveals null leaves out the reveal controls */
-    private function renderNodes(array $nodes, array $c, Viewer $v, string $uid, callable $resolver, ?array $reveals): string
+    private function renderNodes(array $nodes, array $c, Viewer $v, string $uid, callable $resolver, callable $pictures, ?array $reveals): string
     {
         $html = '';
         foreach ($nodes as $node) {
             if (isset($node['text'])) {
-                $html .= $this->app->markdown->html($node['text'], $resolver);
+                $html .= $this->app->markdown->html($node['text'], $resolver, $pictures);
                 continue;
             }
             if (!$v->canSee($uid, $node['path'])) {
@@ -262,7 +320,7 @@ final class NoteController extends Controller
                 $html .= $node['key'] === Secrets::UNKEYED ? '<span>Rebuild the index to be able to reveal this</span>'
                     : self::revealControl($c, $uid, $node['key'], $to);
             }
-            $html .= '</header>' . $this->renderNodes($node['children'], $c, $v, $uid, $resolver, $reveals) . '</section>';
+            $html .= '</header>' . $this->renderNodes($node['children'], $c, $v, $uid, $resolver, $pictures, $reveals) . '</section>';
         }
         return $html;
     }
@@ -287,8 +345,20 @@ final class NoteController extends Controller
         return implode(', ', array_map(fn ($id) => $names[$id] ?? 'a former player', $to));
     }
 
+    /** Whether two lists of user ids overlap, where 0 stands for the whole party. */
+    private static function anyoneInBoth(array $a, array $b): bool
+    {
+        return $a && $b && (in_array(0, $a, true) || in_array(0, $b, true) || array_intersect($a, $b));
+    }
+
     /** @return array<string,string> note uid => who can see it, for the game master's lists */
     private function status(array $c): array
+    {
+        return array_map(fn ($to) => self::audience($to, $c['players']), $this->audiences($c));
+    }
+
+    /** @return array<string,list<int>> note uid => the users it is revealed to, 0 being the whole party. Only for game masters. */
+    private function audiences(array $c): array
     {
         if (!$c['can_edit']) {
             return [];
@@ -297,6 +367,6 @@ final class NoteController extends Controller
         foreach ($this->app->db->all("SELECT note_uid, user_id FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]) as $r) {
             $by[$r['note_uid']][] = (int) $r['user_id'];
         }
-        return array_map(fn ($to) => self::audience($to, $c['players']), $by);
+        return $by;
     }
 }
