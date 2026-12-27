@@ -8,10 +8,18 @@
     <p class="quiet"><?= e(ucfirst(Types::singular($note['type']))) ?><?php if ($ctx['can_edit']): ?>, <?= $note['campaign_id'] === null ? 'shared by every campaign in ' . e($ctx['world_name']) : 'only in this campaign' ?><?php endif ?></p></div>
     <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Edit</a><?php endif ?>
   </header>
+  <?php if ($map): ?><div class="map-area"><?php require __DIR__ . '/map.php' ?></div>
+  <?php elseif ($note['type'] === 'map' && $ctx['can_edit']): ?><p class="map-area">This map has no picture yet. <a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Choose one</a>, and then you can put pins on it.</p>
+  <?php endif ?>
   <div class="prose"><?= $body ?></div>
   <aside>
     <?php if ($ctx['can_edit']): $to = $reveals[''] ?? []; ?>
     <section class="visibility <?= $to ? 'is-revealed' : 'is-hidden' ?>"><h2>This note is</h2><?= NoteController::revealControl($ctx, $note['uid'], '', $to) ?></section>
+    <?php endif ?>
+    <?php if ($map && ($map['pins'] || $ctx['can_edit'])): $pinBase = "/c/{$ctx['slug']}/note/{$note['uid']}/pin"; ?>
+    <section class="on-map"><h2>On this map</h2>
+    <?php if ($map['pins']): ?><ul><?php foreach ($map['pins'] as $id => $p): ?><li><?php if ($p['url']): ?><a href="<?= e($p['url']) ?>"><?= $p['type'] ? icon($p['type'], true) . ' ' : '' ?><?= e($p['title']) ?></a><?php else: ?><?= e($p['title']) ?><?php endif ?><?php if ($ctx['can_edit']): ?> <small><?= ['' => 'Everyone who sees the map', 'is-missing' => 'Not written yet', 'is-hidden' => 'Hidden', 'is-revealed' => 'Revealed'][$p['state']] ?>. <a href="<?= url("$pinBase/$id") ?>">Change<span class="unseen"> <?= e($p['title']) ?></span></a></small><?php endif ?></li><?php endforeach ?></ul><?php endif ?>
+    <?php if ($ctx['can_edit']): ?><a href="<?= url($pinBase) ?>">Add a pin</a><?php endif ?></section>
     <?php endif ?>
     <?php $children = $tree->children($note['uid']); if ($children || $ctx['can_edit']): ?>
     <section><h2>Child notes</h2>

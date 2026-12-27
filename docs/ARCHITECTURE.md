@@ -24,6 +24,7 @@ The early specification ZIP in this repository describes XML as the source of tr
 - `src/Notes/Secrets.php` hides more when markup is unclear. An unclosed secret runs to the end of the note.
 - Links and searchable text are stored per secret, so backlinks and search obey the same rules.
 - `src/Notes/ImageStore.php` opens a picture for a player only if a passage they can see shows it. Addresses use a random id, since file names can be spoilers.
+- `src/Notes/Pins.php` reads a map's pins from its file. A pin that names a note is left out for players who cannot see that note, label included.
 - A hidden note and a missing note give players the same page.
 - `src/Notes/Tree.php` places a note at the top level when its parent is hidden, rather than under a visible grandparent.
 - Observers see what the whole party knows. Administrators manage accounts but cannot read campaigns they are not in.

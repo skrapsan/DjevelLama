@@ -2,14 +2,15 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 1 of 7.** The wiki, accounts, roles and reveals work. Maps, calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 1 of 7.** The wiki, accounts, roles and reveals work. Calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
 - Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
-- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, and sessions
+- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, and sessions
 - Pictures in notes, which players can open only when the text showing them is revealed
+- Maps you can zoom and move around, with pins that link to notes
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
@@ -39,6 +40,16 @@ In the editor, use **Add image**, paste a picture, or drop one on the text. It i
 Players can open a picture only when they can read text that shows it, so a picture inside a secret stays secret until you reveal that passage. The page never shows players the file name. Hidden details in photos, such as where they were taken, are removed on upload.
 
 The files are in `images` folders in `data/worlds`. You can also upload pictures there over FTP and choose **Rebuild index**, but then those hidden details are not removed.
+
+## Maps
+
+Create a note of the type **Maps** and choose or upload its picture. On the saved map, choose **Edit pins** and click where you want a pin. Drag a pin to move it, or click it to change it. Without JavaScript, use **Add a pin** and **Change** beside the map.
+
+- A pin that links to a note follows that note: players see the pin once the note is revealed to them. Until then nothing on the page shows that it is there.
+- A pin with only a label is seen by everyone who can see the map.
+- A pin can link to another map.
+
+For game masters, red pins are hidden from players and green ones are revealed. The pins are stored as `pins` in the map's file. Earlier versions of a note bring back its text, not its pins.
 
 ## Arranging notes
 

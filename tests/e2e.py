@@ -234,6 +234,45 @@ moved = srcs[1][len(C):]
 gm.post(C + '/image/' + srcs[0][-12:] + '/delete', I)
 check('deleted picture is gone', gm.go(srcs[0]).status == 404 and 'Traitor Dúke.png' not in gm.go(I).text)
 
+gm.upload(I, 'Coast.png', png((20, 90, 160)), scope='campaign')
+cove = note('Smugglers Cove', 'COVETEXT', scope='campaign')
+inn2 = note('Lantern House', 'Bright.')
+chart = note('The Coast', 'Rocky.', 'map', image='Coast.png')
+check('map shows its picture', re.search(r'<img src="[^"]+/image/\w{12}"', gm.text) and 'On this map' in gm.text)
+sea = re.search(r'<img src="([^"]+/image/\w{12})"', gm.text)[1]; sea = sea[sea.index('/c/'):]
+def pin(**d):
+    gm.post(chart + '/pin', **{'note': '', 'label': '', 'x': '10', 'y': '20', **d})
+    return gm
+pin(note=cove[-12:], label='PIRATELABEL', x='12,5', y='30')
+check('pin links to its note', gm.path == chart and 'x="12.5%"' in gm.text and cove + '"' in gm.text and 'is-hidden' in gm.text)
+pin(note=inn2[-12:]); pin(label='Shipwreck'); pin(note='new', label='UNWRITTEN Reef')
+check('pin for a note not written yet', 'new?title=UNWRITTEN%20Reef' in gm.text and 'is-missing' in gm.text)
+check('pin needs a note or a label', pin().status == 422 and 'Choose a note or write a label' in gm.text)
+check('pin needs a real note', pin(note='000000000000').status == 422)
+check('hidden map and its picture are closed', alice.go(chart).status == 404 and alice.go(sea).status == 404)
+reveal(chart, '', '0')
+t = alice.go(chart).text
+check('player sees the map and the open pin', alice.go(sea).status == 200 and 'Shipwreck' in t and 'stage' in t)
+check('pins for hidden or missing notes are left out', not re.search('PIRATELABEL|Smugglers|Lantern|UNWRITTEN|is-hidden|is-missing|data-id|Edit pins|Coast.png', t) and t.count('class="pin ') == 1)
+check('nor does search give them away', all('No notes' in alice.go(C + '/search?q=' + q).text for q in ('PIRATELABEL', 'Smugglers', 'UNWRITTEN')) and 'The Coast' in alice.go(C + '/search?q=Shipwreck').text)
+reveal(cove, '', ids['Alice'])
+check('revealing the note reveals its pin, to Alice only', 'PIRATELABEL' in alice.go(chart).text and 'PIRATELABEL' not in bob.go(chart).text and 'Smugglers' not in bob.text)
+check('map is a backlink of the note', 'The Coast</a></li>' in alice.go(cove).text)
+gm.post(C + '/view-as', C, **{'as': ids['Bob'], 'back': ''})
+check('view as Bob covers pins', 'Shipwreck' in gm.go(chart).text and not re.search('PIRATELABEL|Edit pins', gm.text))
+gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+pid = re.search(r'data-id="(\w+)"[^>]*data-label="PIRATELABEL"', gm.go(chart).text)[1]
+check('player cannot change pins', try_post(alice, chart + '/pin', label='x', x='1', y='1') == 404 and try_post(alice, f'{chart}/pin/{pid}', x='1', y='1') == 404 and try_post(alice, f'{chart}/pin/{pid}/delete') == 404 and alice.go(f'{chart}/pin/{pid}').status == 404)
+check('moving a pin keeps its note and label', gm.post(f'{chart}/pin/{pid}', x='150', y='44.444').status == 204 and re.search(rf'data-id="{pid}"[^>]*data-label="PIRATELABEL"[^>]*><svg x="100%" y="44.44%"', gm.go(chart).text))
+gm.go(chart + '/edit')
+gm.go(chart + '/edit', dict(title='The Coast', type='map', scope='world', tags='', aliases='', properties='', parent='', body='Rockier.', image='Coast.png', hash=gm.field('hash'), _csrf=gm.field('_csrf')))
+check('editing the text keeps the pins', gm.text.count('class="pin ') == 4 and 'Rockier' in gm.text)
+gm.post(C + '/reindex', C + '/settings')
+check('maps survive a rebuild', gm.go(chart).text.count('class="pin ') == 4 and 'PIRATELABEL' in alice.go(chart).text and 'PIRATELABEL' not in bob.go(chart).text)
+gm.post(f'{chart}/pin/{pid}/delete', f'{chart}/pin/{pid}')
+check('pin is removed', gm.path == chart and 'PIRATELABEL' not in gm.text and gm.text.count('class="pin ') == 3)
+check('only maps have pins', gm.go(cove + '/pin').status == 404)
+
 s = note('Session 1', 'SESSIONTEXT', 'session', 'campaign')
 gm.go('/campaigns/new'); w = re.search(r'name="world_id" value="([1-9]\d*)"> Midgård\s*<small>Used by Æsir Rising<', gm.text)[1]
 check('others do not see my worlds', 'Midgård' not in alice.go('/campaigns/new').text)
@@ -242,6 +281,7 @@ check('a new world needs a name', gm.post('/campaigns/new', name='Second', world
 gm.post('/campaigns/new', name='Second', summary='', world_name='', world_id=w)
 check('world notes are shared', gm.go('/c/second' + cult[len(C):]).status == 200)
 check('the moved picture works in the other campaign', gm.go('/c/second' + moved).status == 200)
+check('a shared map brings its picture', gm.go('/c/second' + sea[len(C):]).status == 200 and 'Shipwreck' in gm.go('/c/second' + chart[len(C):]).text)
 check('campaign notes are not', gm.go('/c/second' + s[len(C):]).status == 404)
 check('reveals are per campaign', 'Hidden</summary>' in gm.go('/c/second' + cult[len(C):]).text)
 check('non-members cannot see that a campaign exists', alice.go('/c/second').status == 404)

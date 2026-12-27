@@ -71,6 +71,9 @@ $jpeg = "\xFF\xD8" . $seg(0xE0, "JFIF\0rest") . $seg(0xE1, "Exif\0\0" . $tiff) .
 $clean = DjevelLama\Notes\ImageCleaner::clean($jpeg, 'image/jpeg');
 $check('photo: location is removed, picture is kept', !str_contains($clean, 'GPSDATA') && str_contains($clean, 'table') && str_ends_with($clean, "\xFF\xDAscan\xFF\xD9"));
 $check('photo: direction is kept', str_contains($clean, "\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06"));
+$pins = DjevelLama\Notes\Pins::read(DjevelLama\Notes\Document::parse("---\npins:\n  - {x: 10, y: 120.456, label: Camp}\n  - {id: p00ab12, x: 1, y: 2, note: Inn, label: A  b}\n  - {x: 5, y: 5, note: [a], label: Oops}\n  - {x: a, y: 1}\n  - nonsense\n---\n")->meta);
+$check('pins: hand-written ones get an id, bad ones are left out', count($pins) === 2 && preg_match('/^p[0-9a-f]{6}$/', (string) array_key_first($pins)) && reset($pins)['y'] === 100.0 && $pins['p00ab12'] === ['x' => 1.0, 'y' => 2.0, 'note' => 'Inn', 'label' => 'A b']);
+$check('pins: written and read back unchanged', DjevelLama\Notes\Pins::read(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['pins' => DjevelLama\Notes\Pins::write($pins)], ''))->toString())->meta) === $pins);
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
 echo $fail ? "$fail failed\n" : "All passed\n";

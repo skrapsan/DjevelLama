@@ -284,28 +284,33 @@
 
   // Add pictures with the button, by pasting, or by dropping them on the text.
   const picker = form.querySelector('[data-add-image]');
-  const status = form.querySelector('.upload-status');
+  const status = area.closest('.field').querySelector('.upload-status');
   picker.hidden = false;
+  // Returns the picture's name, or null after explaining what went wrong.
+  const upload = async (file, status) => {
+    status.textContent = `Adding ${file.name}…`;
+    try {
+      const data = new FormData();
+      data.set('_csrf', form.elements._csrf.value);
+      data.set('scope', form.elements.scope.value);
+      data.set('json', '1');
+      data.set('image', await shrink(file, +form.dataset.max));
+      const answer = await (await fetch(form.dataset.images, { method: 'POST', body: data })).json();
+      status.textContent = answer.message;
+      names = null;
+      return answer.name;
+    } catch {
+      status.textContent = `${file.name} could not be added. Check your connection and that you are still logged in.`;
+      return null;
+    }
+  };
   const addImages = async files => {
     for (const file of files) {
-      status.textContent = `Adding ${file.name}…`;
-      try {
-        const data = new FormData();
-        data.set('_csrf', form.elements._csrf.value);
-        data.set('scope', form.elements.scope.value);
-        data.set('json', '1');
-        data.set('image', await shrink(file, +form.dataset.max));
-        const answer = await (await fetch(form.dataset.images, { method: 'POST', body: data })).json();
-        status.textContent = answer.message;
-        if (!answer.name) return;
-        const at = area.selectionStart;
-        const gap = at > 0 && area.value[at - 1] !== '\n' ? '\n\n' : '';
-        insert(`${gap}![[${answer.name}]]\n`, at, area.selectionEnd);
-        names = null;
-      } catch {
-        status.textContent = `${file.name} could not be added. Check your connection and that you are still logged in.`;
-        return;
-      }
+      const name = await upload(file, status);
+      if (!name) return;
+      const at = area.selectionStart;
+      const gap = at > 0 && area.value[at - 1] !== '\n' ? '\n\n' : '';
+      insert(`${gap}![[${name}]]\n`, at, area.selectionEnd);
     }
   };
   const pictures = list => [...(list?.files ?? [])].filter(f => f.type.startsWith('image/'));
@@ -321,6 +326,24 @@
   area.addEventListener('drop', e => {
     const files = pictures(e.dataTransfer);
     if (files.length) { e.preventDefault(); addImages(files); }
+  });
+
+  // The picture of a map.
+  const mapField = form.querySelector('[data-only=map]');
+  const mapPicker = mapField.querySelector('[data-add-map]');
+  const showMapField = () => { mapField.hidden = form.elements.type.value !== 'map'; };
+  form.elements.type.addEventListener('change', showMapField);
+  showMapField();
+  mapPicker.hidden = false;
+  mapPicker.querySelector('input').addEventListener('change', async e => {
+    const [file] = e.target.files;
+    e.target.value = '';
+    const name = file && await upload(file, mapField.querySelector('.upload-status'));
+    if (!name) return;
+    const select = form.elements.image;
+    select.add(new Option(name, name));
+    select.value = name;
+    select.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
   // Suggest note titles after [[ and pictures after ![[

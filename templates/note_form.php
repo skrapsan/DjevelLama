@@ -12,6 +12,12 @@
     <label>Belongs to <select name="scope"><option value="world">The world, for all its campaigns</option><option value="campaign"<?= $in['scope'] === 'campaign' ? ' selected' : '' ?>>This campaign only</option></select></label>
     <?php endif ?>
   </div>
+  <div class="field" data-only="map">
+    <label>Map picture <select name="image"><option value="">None yet</option><?php foreach (array_unique([...array_filter([$in['image']], 'strlen'), ...$images]) as $i): ?><option<?= $i === $in['image'] ? ' selected' : '' ?>><?= e($i) ?></option><?php endforeach ?></select></label>
+    <label class="button second" data-add-map hidden>Upload a picture<input type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+    <p class="upload-status" role="status"></p>
+    <small>Only used by maps. Upload it here or under <a href="<?= url("/c/{$ctx['slug']}/images") ?>">Images</a>. Save the note, and then add pins on the map itself.</small>
+  </div>
   <label>Parent note <select name="parent"><option value="">None, keep it at the top level</option>
     <?php foreach ($parents as [$depth, $p]): ?><option value="<?= e($p['uid']) ?>"<?= $p['uid'] === $in['parent'] ? ' selected' : '' ?>><?= str_repeat('&nbsp;&nbsp;&nbsp;', $depth) . e($p['title']) ?></option><?php endforeach ?></select></label>
   <div class="field">

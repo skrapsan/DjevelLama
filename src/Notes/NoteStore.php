@@ -57,7 +57,7 @@ final class NoteStore
     /** Maps a note name to a note row, preferring this campaign over the world and titles over aliases. */
     public function names(array $c): array
     {
-        $rows = $this->db->all('SELECT x.name_key, n.uid, n.title FROM {note_names} x JOIN {notes} n ON n.id = x.note_id
+        $rows = $this->db->all('SELECT x.name_key, n.uid, n.title, n.type FROM {note_names} x JOIN {notes} n ON n.id = x.note_id
             WHERE n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?)
             ORDER BY x.is_alias DESC, n.campaign_id IS NOT NULL, n.id DESC', [$c['world_id'], $c['id']]);
         return array_column($rows, null, 'name_key');
@@ -131,7 +131,7 @@ final class NoteStore
 
     /**
      * @param ?array $note null to create
-     * @param array{type:string,title:string,scope:string,parent:string,aliases:list<string>,tags:list<string>,properties:array,body:string} $in
+     * @param array{type:string,title:string,scope:string,parent:string,aliases:list<string>,tags:list<string>,properties:array,body:string,image:string} $in
      */
     public function save(array $c, ?array $note, array $in, string $baseHash = ''): string
     {
@@ -174,6 +174,9 @@ final class NoteStore
             ]);
             if ($parent !== ($note['parent_uid'] ?? null)) {
                 unset($doc->meta['order']); // its place was among the old siblings
+            }
+            if ($in['type'] === 'map') {
+                $doc->meta['image'] = $in['image'] === '' ? [] : $in['image'];
             }
             $doc->meta['parent'] = $parent ?? [];
             $doc->meta = array_filter($doc->meta, fn ($v) => $v !== []);
@@ -263,6 +266,20 @@ final class NoteStore
             WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
         }
         $this->db->run('UPDATE {notes} SET parent_uid = ?, sort_order = ? WHERE id = ?', [$parent, $order, $note['id']]);
+    }
+
+    /** @param callable(array<string,array>): array<string,array> $change receives the map's pins and returns the new ones */
+    public function changePins(array $c, array $map, callable $change): void
+    {
+        $this->files->locked($c, function () use ($c, $map, $change): void {
+            [$doc] = $this->read($c, $map);
+            $doc->meta['pins'] = Pins::write($change(Pins::read($doc->meta)));
+            if ($doc->meta['pins'] === []) {
+                unset($doc->meta['pins']);
+            }
+            WorldFiles::write($this->files->dir($c) . '/' . $map['path'], $doc->toString());
+            $this->index((int) $c['world_id'], $map['campaign_id'] === null ? null : (int) $map['campaign_id'], $map['path'], $doc);
+        });
     }
 
     /** Child notes move up to the deleted note's own parent. */
@@ -396,6 +413,21 @@ final class NoteStore
         };
         foreach ($doc->properties() as $value) {
             $addLinks($value, '');
+        }
+        if ($doc->meta['type'] === 'map') {
+            if (is_string($doc->meta['image'] ?? null)) {
+                $key = WikiLinks::key($doc->meta['image']);
+                $images["|$key"] = [$key, ''];
+            }
+            foreach (Pins::read($doc->meta) as $pin) {
+                if ($pin['note'] !== '') {
+                    // Its label is not searchable, since it may give away a hidden note.
+                    $key = WikiLinks::key($pin['note']);
+                    $links["|$key"] = [$key, ''];
+                } else {
+                    $chunks[''] .= "\n" . $pin['label'];
+                }
+            }
         }
         Secrets::walk(Secrets::parse($doc->body), function (array $node, string $path) use (&$chunks, $addLinks): void {
             $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ImageEmbeds::strip($node['text'] ?? $node['title']));

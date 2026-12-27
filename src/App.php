@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, ImageController, InstallController, NoteController};
+use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, ImageController, InstallController, MapController, NoteController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{ImageStore, Markdown, NoteStore, WorldFiles};
 
@@ -57,6 +57,11 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/delete', NoteController::class, 'delete'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/move', NoteController::class, 'move'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'form'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'save'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'form'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'save'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})/delete', MapController::class, 'delete'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
     ];

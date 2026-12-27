@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{Document, ImageStore, NoteException, Secrets, Types, Viewer, WikiLinks};
+use DjevelLama\Notes\{Document, ImageStore, NoteException, Pins, Secrets, Types, Viewer, WikiLinks};
 
 final class NoteController extends Controller
 {
@@ -56,6 +56,8 @@ final class NoteController extends Controller
         }
         $tree = $this->app->notes->tree($c, $c['viewer']);
         $this->app->render('note', ['tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
+            'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $doc) : null,
+            'choices' => $note['type'] === 'map' && $c['can_edit'] ? $tree->flat() : [],
             'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $pictures, $reveals),
             'backlinks' => $this->app->notes->backlinks($c, $note, $c['viewer'])]);
     }
@@ -67,7 +69,7 @@ final class NoteController extends Controller
         $parent = $this->app->notes->find($c, App::query('parent'));
         $this->form($c, null, ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'parent' => $parent['uid'] ?? '',
             'scope' => ($parent['campaign_id'] ?? null) !== null ? 'campaign' : Types::defaultScope($type),
-            'aliases' => '', 'tags' => '', 'properties' => '', 'body' => Types::template($type), 'hash' => '']);
+            'aliases' => '', 'tags' => '', 'properties' => '', 'body' => Types::template($type), 'image' => '', 'hash' => '']);
     }
 
     public function create(string $slug): void
@@ -185,7 +187,7 @@ final class NoteController extends Controller
     private function store(array $c, ?array $note): void
     {
         $in = [];
-        foreach (['type', 'title', 'scope', 'parent', 'aliases', 'tags', 'properties', 'body', 'hash'] as $k) {
+        foreach (['type', 'title', 'scope', 'parent', 'aliases', 'tags', 'properties', 'body', 'image', 'hash'] as $k) {
             $in[$k] = App::post($k);
         }
         try {
@@ -218,7 +220,7 @@ final class NoteController extends Controller
         if ($note !== null && $note['campaign_id'] === null) {
             $parents = array_filter($parents, fn ($p) => $p[1]['campaign_id'] === null);
         }
-        $this->app->render('note_form', ['parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice, 'maxBytes' => ImageStore::maxBytes()]);
+        $this->app->render('note_form', ['parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice, 'maxBytes' => ImageStore::maxBytes(), 'images' => array_column($this->app->images->all($c), 'name')]);
     }
 
     private static function toForm(Document $doc, array $note): array
@@ -228,7 +230,40 @@ final class NoteController extends Controller
             $props .= "$k: " . preg_replace('/\s*\R\s*/', ' ', $v) . "\n";
         }
         return ['type' => $note['type'], 'title' => $note['title'], 'parent' => (string) $note['parent_uid'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
-            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $props, 'body' => $doc->body];
+            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $props, 'body' => $doc->body,
+            'image' => is_string($doc->meta['image'] ?? null) ? $doc->meta['image'] : ''];
+    }
+
+    /**
+     * The map's picture and the pins this person may see. Players get nothing for pins whose note is hidden or missing.
+     *
+     * @return ?array{src:string,width:int,height:int,pins:array<string,array>} null without a picture
+     */
+    private function map(array $c, Viewer $v, Document $doc): ?array
+    {
+        $name = $doc->meta['image'] ?? null;
+        $image = is_string($name) ? $this->app->images->all($c)[WikiLinks::key($name)] ?? null : null;
+        if ($image === null) {
+            return null;
+        }
+        $base = App::$base . "/c/{$c['slug']}";
+        $names = $this->app->notes->names($c);
+        $status = $this->status($c);
+        $pins = [];
+        foreach (Pins::read($doc->meta) as $id => $p) {
+            $hit = $p['note'] === '' ? null : $names[WikiLinks::key($p['note'])] ?? null;
+            if ($p['note'] !== '' && !$v->seesAll && ($hit === null || !$v->canSee($hit['uid']))) {
+                continue;
+            }
+            $pins[$id] = $p + [
+                'title' => $p['label'] !== '' ? $p['label'] : ($hit['title'] ?? $p['note']),
+                'type' => $hit['type'] ?? '',
+                'url' => $hit !== null ? "$base/note/{$hit['uid']}" : ($p['note'] !== '' ? "$base/new?title=" . rawurlencode($p['note']) : ''),
+                'choice' => $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
+                'state' => !$v->seesAll || $p['note'] === '' ? '' : ($hit === null ? 'is-missing' : (isset($status[$hit['uid']]) ? 'is-revealed' : 'is-hidden')),
+            ];
+        }
+        return ['src' => "$base/image/{$image['uid']}", 'width' => (int) $image['width'], 'height' => (int) $image['height'], 'pins' => $pins];
     }
 
     /** Players see links to hidden or missing notes as plain text, so the two look the same. */
