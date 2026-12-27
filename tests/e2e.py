@@ -190,7 +190,7 @@ check('removed player loses access', bob.go(C).status == 404)
 gm.post(olga + '/delete', olga + '/edit')
 check('deleted note is gone', gm.go(olga).status == 404 and alice.go(olga).status == 404)
 
-for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php'):
+for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php', '/.htaccess', '/README.md', '/compose.yaml', '/vendor/autoload.php', '/data/.gitignore', '/tests/e2e.py'):
     b = Browser().go(p)
     check(f'not downloadable: {p}', b.status in (400, 403, 404) or (b.path == '/login' and 'CULTTEXT' not in b.text))
 HOST = re.match(r'https?://[^/]+', BASE)[0]
@@ -205,6 +205,9 @@ try:
     urllib.request.build_opener(urllib.request.ProxyHandler({})).open(BASE + '/favicon.ico')
 except urllib.error.HTTPError as err:
     check('a missing file does not start a session', err.status == 404 and 'Set-Cookie' not in err.headers)
+
+check('styles are served', Browser().go('/assets/app.css').status == 200)
+check('old /public addresses still work', gm.go('/public' + C).path == C and gm.go('/public').path == '/')
 
 x = Browser()
 for _ in range(11):

@@ -35,6 +35,7 @@ return array(
     'DjevelLama\\Notes\\Types' => $baseDir . '/src/Notes/Types.php',
     'DjevelLama\\Notes\\Viewer' => $baseDir . '/src/Notes/Viewer.php',
     'DjevelLama\\Notes\\WikiLinks' => $baseDir . '/src/Notes/WikiLinks.php',
+    'DjevelLama\\WebRoot' => $baseDir . '/src/WebRoot.php',
     'League\\CommonMark\\CommonMarkConverter' => $vendorDir . '/league/commonmark/src/CommonMarkConverter.php',
     'League\\CommonMark\\ConverterInterface' => $vendorDir . '/league/commonmark/src/ConverterInterface.php',
     'League\\CommonMark\\Delimiter\\Bracket' => $vendorDir . '/league/commonmark/src/Delimiter/Bracket.php',

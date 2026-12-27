@@ -110,6 +110,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Notes\\Types' => __DIR__ . '/../..' . '/src/Notes/Types.php',
         'DjevelLama\\Notes\\Viewer' => __DIR__ . '/../..' . '/src/Notes/Viewer.php',
         'DjevelLama\\Notes\\WikiLinks' => __DIR__ . '/../..' . '/src/Notes/WikiLinks.php',
+        'DjevelLama\\WebRoot' => __DIR__ . '/../..' . '/src/WebRoot.php',
         'League\\CommonMark\\CommonMarkConverter' => __DIR__ . '/..' . '/league/commonmark/src/CommonMarkConverter.php',
         'League\\CommonMark\\ConverterInterface' => __DIR__ . '/..' . '/league/commonmark/src/ConverterInterface.php',
         'League\\CommonMark\\Delimiter\\Bracket' => __DIR__ . '/..' . '/league/commonmark/src/Delimiter/Bracket.php',

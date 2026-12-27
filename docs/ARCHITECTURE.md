@@ -31,6 +31,8 @@ Any new feature that shows note content must filter through `Viewer` and get a l
 
 ## Code
 
-Plain PHP without a framework. `public/index.php` starts `src/App.php`, which holds the route table. Controllers are in `src/Controllers`, HTML in `templates`. Always print values with `e()`. JavaScript is optional everywhere.
+The project folder is the web root, because simple hosting plans allow nothing outside it. `.htaccess` sends every address except `assets/` to `index.php`, and each private folder also refuses visitors by itself. `src/WebRoot.php` restores these files if an upload leaves them out.
+
+Plain PHP without a framework. `index.php` starts `src/App.php`, which holds the route table. Controllers are in `src/Controllers`, HTML in `templates`. Always print values with `e()`. JavaScript is optional everywhere.
 
 `vendor/` is committed on purpose, so the project can be uploaded without Composer. It holds only league/commonmark, symfony/yaml and what they need. Database changes go in a new numbered file in `migrations/`; never edit one that has been released.

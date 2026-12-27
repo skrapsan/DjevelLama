@@ -1,0 +1,13 @@
+# DjevelLama: every address goes to index.php, except the files in assets/.
+# Notes, configuration and code can therefore never be downloaded.
+# If this file is missing, the site creates it again from src/htaccess.txt.
+Options -Indexes
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^(index\.php$|assets/|\.well-known/) - [L]
+RewriteRule ^ index.php [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+Require all denied
+</IfModule>

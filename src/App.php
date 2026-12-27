@@ -73,6 +73,12 @@ final class App
             return;
         }
         try {
+            if (!WebRoot::repair($this->root)) {
+                throw new HttpError(500, 'The file .htaccess is missing from the DjevelLama folder, and the server may not create it. Upload it, or copy src/htaccess.txt to the main folder and rename it .htaccess.');
+            }
+            if ($method === 'GET' && preg_match('#^/public(/.*)?$#D', $path, $m)) {
+                throw new Redirect($m[1] ?? '/'); // the site used to live in public/
+            }
             $configFile = $this->root . '/config/config.php';
             $installed = is_file($configFile);
             if ($installed) {
@@ -122,10 +128,9 @@ final class App
     private function requestPath(): string
     {
         $path = rawurldecode((string) parse_url('http://x' . $_SERVER['REQUEST_URI'], PHP_URL_PATH));
-        // SCRIPT_NAME is /sub/public/index.php when the root .htaccess forwards into public/.
         $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
-        if ($base !== '' && $path !== $base && !str_starts_with($path, "$base/")) {
-            $base = preg_replace('#/public$#', '', $base);
+        if (realpath(dirname($_SERVER['SCRIPT_FILENAME'])) !== realpath($this->root)) {
+            $base = preg_replace('#/public$#', '', $base); // public/index.php, left over from an early version
         }
         self::$base = $base;
         return '/' . trim(substr($path, strlen($base)), '/');

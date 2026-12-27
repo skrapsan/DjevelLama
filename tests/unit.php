@@ -60,5 +60,7 @@ $check('tree: path from the top', array_map('strval', array_keys($tree->ancestor
 $check('tree: a loop still shows every note once', count($tree->flat()) === 7);
 $check('tree: a branch can be left out', count($tree->flat('9')) === 4);
 
+$check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);

@@ -21,9 +21,11 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 
 1. In the hosting control panel, set the PHP version to 8.5 or newer, create an empty database with a user, and turn on HTTPS, with redirection from HTTP to HTTPS if your host offers it.
 2. Download this repository as a ZIP file and unpack it.
-3. Upload everything, including the hidden `.htaccess` files, to your web root (often `public_html`) or a subfolder. If your host lets you choose the document root, point it at the `public` folder.
+3. Upload everything to the folder your domain shows, or to a subfolder of it. Some programs hide or skip files whose names start with a dot, such as `.htaccess`. If one is left behind, the site creates it on the first visit to its front page.
 4. Open the site in a browser and fill in the installer. Do this right after uploading, because the first visitor to reach the installer sets the administrator password.
 5. Check that `https://your-site/data/.gitignore` does **not** show or download a file.
+
+**Upgrading from a version with a `public` folder:** upload the new files, open the site's front page once, and then delete `public` from the server. Old `/public` addresses are sent on to the new ones.
 
 **Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
 
