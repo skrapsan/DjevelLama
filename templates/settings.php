@@ -26,6 +26,8 @@
   <button>Save settings</button>
 </form>
 <?php endif ?>
+<section><h2>Templates</h2>
+  <p>Choose what a new note of each type starts with. <a href="<?= url("/c/{$ctx['slug']}/templates") ?>">Change templates</a></p></section>
 <form method="post" class="stack" action="<?= url("/c/{$ctx['slug']}/reindex") ?>"><?= csrf() ?>
   <h2>Files on disk</h2>
   <p>If you have added or changed Markdown files over FTP, or edited them in Obsidian, rebuild the index so links and search are up to date. The files for this world are in <code>data/worlds/<?= e($ctx['world_slug']) ?></code>.</p>

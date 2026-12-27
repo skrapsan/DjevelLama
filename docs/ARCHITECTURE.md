@@ -23,6 +23,7 @@ The early specification ZIP in this repository describes XML as the source of tr
 - A secret is visible only if its note, and every secret around it, is visible too.
 - `src/Notes/Secrets.php` hides more when markup is unclear. An unclosed secret runs to the end of the note.
 - Links and searchable text are stored per secret, so backlinks and search obey the same rules.
+- `src/Notes/Hints.php` removes unfilled template lines. Use it before showing or indexing the text of a note.
 - `src/Notes/ImageStore.php` opens a picture for a player only if a passage they can see shows it. Addresses use a random id, since file names can be spoilers.
 - `src/Notes/Pins.php` reads a map's pins from its file. A pin that names a note is left out for players who cannot see that note, label included. A pin marked `hidden` also needs a row in `reveals`, with the pin's id as the secret.
 - `src/Notes/CampaignDate.php` gives a campaign's current date only to those who can see the calendar's note. The same goes for the date of a note, `src/Notes/NoteDate.php`, which also needs the note itself to be visible. `src/Notes/SameDay.php` converts between calendars, and `CampaignDate::linked()` leaves out those the viewer cannot see. `src/Notes/Calendar.php` does the arithmetic.

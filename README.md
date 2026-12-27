@@ -9,7 +9,8 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
 - Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, events, and sessions
-- Pictures in notes, which players can open only when the text showing them is revealed
+- Templates for each entry type, with hints that only show in the editor
+- Pictures in notes, beside the text or on their own, which players can open only when the text showing them is revealed
 - Maps you can zoom and move around, with pins that link to notes
 - Your own calendars, with months, weekdays, leap years, festival days and moons, and a current date for each campaign
 - Events and sessions on the calendar, over one or several days, or every year
@@ -38,11 +39,19 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 
 ## Pictures
 
-In the editor, use **Add image**, paste a picture, or drop one on the text. It is shown by a code such as `![[tavern.jpg]]`; `![[tavern.jpg|300]]` sets the width and `![[tavern.jpg|The tavern at night]]` describes it for people who cannot see it.
+In the editor, use **Add image**, paste a picture, or drop one on the text. It is shown by a code such as `![[tavern.jpg]]`; `![[tavern.jpg|300]]` sets the width and `![[tavern.jpg|The tavern at night]]` describes it for people who cannot see it. Add `|left` or `|right` to put it at the side with the text around it, or `|center` to centre it: `![[tavern.jpg|right|300]]`. With the cursor on the picture's code, the buttons **Left**, **Centre** and **Right** do the same. On a phone, pictures get a line of their own. JPG, PNG, GIF and WebP work.
 
 Players can open a picture only when they can read text that shows it, so a picture inside a secret stays secret until you reveal that passage. The page never shows players the file name. Hidden details in photos, such as where they were taken, are removed on upload.
 
 The files are in `images` folders in `data/worlds`. You can also upload pictures there over FTP and choose **Rebuild index**, but then those hidden details are not removed.
+
+## Templates
+
+A new note starts with the template for its type. Change them under **Members and settings**, **Change templates**. All campaigns in the world share them, and notes you already have stay as they are.
+
+A template can hold hints, such as `1. {{What could draw the players here?}}`. A line with a hint is seen only in the editor, and is not found by search. Replace the hint with your own words and the line shows up. A heading with nothing but hints under it stays out of sight too. This works in every note, so do not write `{{ }}` around something readers should see.
+
+The files are in `data/worlds/<world>/.templates`, one for each type, named like the type's folder.
 
 ## Maps
 

@@ -474,7 +474,7 @@ final class NoteStore
         $chunks = ['' => implode("\n", array_filter([
             $title,
             implode(' ', array_map(fn ($t) => "#$t", $doc->list('tags'))),
-            implode("\n", array_map(fn ($k, $v) => ImageEmbeds::strip("$k: $v"), array_keys($doc->properties()), $doc->properties())),
+            implode("\n", array_map(fn ($k, $v) => ImageEmbeds::strip("$k: $v"), array_keys($doc->shownProperties()), $doc->shownProperties())),
         ]))];
         $links = [];
         $images = [];
@@ -487,7 +487,7 @@ final class NoteStore
                 $images["$path|$name"] = [$name, $path];
             }
         };
-        foreach ($doc->properties() as $value) {
+        foreach ($doc->shownProperties() as $value) {
             $addLinks($value, '');
         }
         if ($doc->meta['type'] === 'calendar') {
@@ -516,9 +516,10 @@ final class NoteStore
             }
         }
         Secrets::walk(Secrets::parse($doc->body), function (array $node, string $path) use (&$chunks, $addLinks): void {
-            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ImageEmbeds::strip($node['text'] ?? $node['title']));
+            $text = Hints::strip($node['text'] ?? $node['title']);
+            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ImageEmbeds::strip($text));
             if (isset($node['text'])) {
-                $addLinks($node['text'], $path);
+                $addLinks($text, $path);
             }
         });
         $this->db->transaction(function () use ($uid, $title, $parent, $order, $worldId, $campaignId, $path, $doc, $chunks, $links, $images): void {

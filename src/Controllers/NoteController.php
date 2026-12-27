@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, Document, ImageStore, NoteDate, NoteException, Pins, Secrets, Types, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Hints, ImageStore, NoteDate, NoteException, Pins, Secrets, Types, Viewer, WikiLinks};
 
 final class NoteController extends Controller
 {
@@ -45,7 +45,7 @@ final class NoteController extends Controller
         $resolver = $this->resolver($c, $c['viewer']);
         $pictures = $this->pictures($c, $c['viewer']);
         $props = [];
-        foreach ($doc->properties() as $k => $v) {
+        foreach ($doc->shownProperties() as $k => $v) {
             $props[$k] = preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($v, $resolver, $pictures));
         }
         $reveals = [];
@@ -57,7 +57,7 @@ final class NoteController extends Controller
         $tree = $this->app->notes->tree($c, $c['viewer']);
         $backlinks = $this->app->notes->backlinks($c, $note, $c['viewer']);
         $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
-        $this->app->render('note', ['tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
+        $this->app->render('note', ['hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
             'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $c['viewer']) : null,
             'when' => $this->when($c, $doc),
@@ -82,7 +82,7 @@ final class NoteController extends Controller
         }
         $this->form($c, null, self::dateFields($first, '') + ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'parent' => $parent['uid'] ?? '',
             'scope' => ($parent['campaign_id'] ?? null) !== null ? 'campaign' : Types::defaultScope($type),
-            'aliases' => '', 'tags' => '', 'properties' => '', 'body' => Types::template($type), 'image' => '', 'hash' => '']);
+            'aliases' => '', 'image' => '', 'hash' => ''] + $this->app->templates->get($c, $type));
     }
 
     public function create(string $slug): void
@@ -207,17 +207,7 @@ final class NoteController extends Controller
             $in[$k] = App::post($k);
         }
         try {
-            $props = [];
-            foreach (preg_split('/\R/', $in['properties'], -1, PREG_SPLIT_NO_EMPTY) as $line) {
-                if (trim($line) === '') {
-                    continue;
-                }
-                if (!str_contains($line, ':')) {
-                    throw new NoteException("Write each property as “Name: value”. This line has no colon: {$line}");
-                }
-                [$k, $v] = array_map('trim', explode(':', $line, 2));
-                $props[$k] = $v;
-            }
+            $props = Document::readProperties($in['properties']);
             $split = fn (string $s): array => (new Document(['x' => $s], ''))->list('x');
             $uid = $this->app->notes->save($c, $note, ['aliases' => $split($in['aliases']), 'tags' => $split($in['tags']), 'properties' => $props,
                 'game_date' => $date = $this->dateFrom($c, $note, $in), 'played' => $in['type'] === 'session' ? $in['played'] : ''] + $in, $in['hash']);
@@ -243,7 +233,7 @@ final class NoteController extends Controller
             $parents = array_filter($parents, fn ($p) => $p[1]['campaign_id'] === null);
         }
         $now = $this->app->date->get($c, $gm);
-        $this->app->render('note_form', ['calendars' => $calendars = $this->app->date->calendars($c, $gm), 'today' => $now && $now['date'] ? self::dateFields(new NoteDate($now['note']['uid'], $now['date'], $now['date']), '') : null,
+        $this->app->render('note_form', ['starters' => $note ? null : $this->app->templates->starters($c), 'calendars' => $calendars = $this->app->date->calendars($c, $gm), 'today' => $now && $now['date'] ? self::dateFields(new NoteDate($now['note']['uid'], $now['date'], $now['date']), '') : null,
             'lostCalendar' => $note !== null && $this->datedElsewhere($c, $note, $calendars), 'parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice, 'maxBytes' => ImageStore::maxBytes(), 'images' => array_column($this->app->images->all($c), 'name')]);
     }
 
@@ -340,12 +330,8 @@ final class NoteController extends Controller
 
     private static function toForm(Document $doc, array $note): array
     {
-        $props = '';
-        foreach ($doc->properties() as $k => $v) {
-            $props .= "$k: " . preg_replace('/\s*\R\s*/', ' ', $v) . "\n";
-        }
         return ['type' => $note['type'], 'title' => $note['title'], 'parent' => (string) $note['parent_uid'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
-            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $props, 'body' => $doc->body,
+            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $doc->propertyLines(), 'body' => $doc->body,
             'image' => is_string($doc->meta['image'] ?? null) ? $doc->meta['image'] : ''];
     }
 
@@ -420,7 +406,7 @@ final class NoteController extends Controller
         $html = '';
         foreach ($nodes as $node) {
             if (isset($node['text'])) {
-                $html .= $this->app->markdown->html($node['text'], $resolver, $pictures);
+                $html .= $this->app->markdown->html(Hints::strip($node['text']), $resolver, $pictures);
                 continue;
             }
             if (!$v->canSee($uid, $node['path'])) {
@@ -428,7 +414,7 @@ final class NoteController extends Controller
             }
             $to = $reveals[$node['key']] ?? [];
             $state = $v->seesAll && !$to ? 'hidden' : 'revealed';
-            $html .= '<section class="secret is-' . $state . '"><header><h4>' . e($node['title'] ?: 'Secret') . '</h4>';
+            $html .= '<section class="secret is-' . $state . '"><header><h4>' . e(Hints::strip($node['title']) ?: 'Secret') . '</h4>';
             if ($v->seesAll && $reveals !== null) {
                 $html .= $node['key'] === Secrets::UNKEYED ? '<span>Rebuild the index to be able to reveal this</span>'
                     : self::revealControl($c, $uid, $node['key'], $to);

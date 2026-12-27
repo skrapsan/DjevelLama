@@ -164,6 +164,12 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .prose { font: 1.2rem/1.55 var(--serif); overflow-wrap: break-word; }
 .prose > :first-child { margin-top: 0; }
 .prose img, .note dd img { max-width: 100%; height: auto; border-radius: 3px; vertical-align: top; }
+.prose, .secret { display: flow-root; } /* a placed picture stays inside its passage */
+.prose .picture:is(.is-left, .is-right) { max-width: 50%; margin-bottom: .5rem; }
+.prose .picture.is-left { float: left; margin-right: 1.4rem; }
+.prose .picture.is-right { float: right; margin-left: 1.4rem; }
+.prose .picture.is-center { display: block; width: fit-content; margin-inline: auto; }
+.prose :is(pre, blockquote) { display: flow-root; }
 .prose table { font-family: var(--sans); font-size: 1.1rem; }
 .prose pre { overflow-x: auto; }
 .prose blockquote { margin: 1.2em 0; padding-left: 1.2em; border-left: 3px solid var(--line); font-style: italic; }
@@ -260,6 +266,11 @@ a.pin:hover path { stroke: var(--marigold); }
 .field { position: relative; }
 .bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: .4rem; }
 .bar label { margin-right: auto; }
+.placement { display: flex; }
+.placement[hidden] { display: none; }
+.placement button { border-radius: 0; margin-left: -1px; }
+.placement button:first-child { border-radius: 4px 0 0 4px; }
+.placement button:last-child { border-radius: 0 4px 4px 0; }
 .editor #body { font: 1.05rem/1.5 ui-monospace, Consolas, monospace; }
 .preview { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 1.2rem 1.5rem; min-height: 20rem; }
 .suggest { position: absolute; z-index: 5; top: 3.4rem; right: 1.4rem; min-width: 18rem; margin: 0; padding: .3rem; list-style: none; background: var(--raised); border: 1px solid var(--quiet); border-radius: 4px; box-shadow: 0 6px 20px #0004; }
@@ -448,4 +459,9 @@ a.pin:hover path { stroke: var(--marigold); }
   .timeline section { grid-template-columns: minmax(0, 1fr); }
   .timeline h2 { padding: 0 0 .5rem; }
   .timeline ol { margin-left: .5rem; }
+}
+
+/* On a phone there is no room for text beside a picture. */
+@media (max-width: 36rem) {
+  .prose .picture:is(.is-left, .is-right) { float: none; display: block; width: fit-content; max-width: 100%; margin: 0 auto .5rem; }
 }

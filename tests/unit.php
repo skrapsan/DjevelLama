@@ -63,7 +63,16 @@ $check('tree: a branch can be left out', count($tree->flat('9')) === 4);
 $pic = fn (string $s): string => $md->html($s, fn ($n) => null, fn ($n) => $n === 'gone.png' ? null : ['/i/1', 400, 200]);
 $check('picture with a width and a description', str_contains($pic('![[a b.png|A "tavern"|100]]'), '<img width="100" height="50" loading="lazy" src="/i/1" alt="A &quot;tavern&quot;" />'));
 $check('missing picture shows nothing', $pic('x![[gone.png]]') === "<p>x</p>\n");
-$check('picture names stay out of search', DjevelLama\Notes\ImageEmbeds::strip('a ![[Traitor Duke.PNG|A man|300]] b') === 'a |A man|300 b');
+$check('picture names stay out of search', DjevelLama\Notes\ImageEmbeds::strip('a ![[Traitor Duke.PNG|A man|300]] b') === 'a |A man b');
+$check('picture placement', str_contains($pic('![[a.png|Right|100|A man]]'), '<a class="picture is-right" href="/i/1"><img width="100" height="50" loading="lazy" src="/i/1" alt="A man" /></a>') && str_contains($pic('![[a.png|centre]]'), 'is-center') && !str_contains($pic('![[a.png|left hand]]'), 'is-'));
+use DjevelLama\Notes\Hints;
+$check('hints: lines and headings under construction are left out', preg_replace('/\n{2,}/', "\n\n", Hints::strip("A\n\n## Goals\n- {{one}}\n- Two\n\n## People\n### Boss\n{{who}}\n\n### Rest\n\n## End\n")) === "A\n\n## Goals\n- Two\n\n## End\n");
+$check('hints: code and empty headings stay', Hints::strip($code = "## A\n```\n{{x}}\n```\n## B\n{{}} { {c} }") === $code && Hints::count("{{a}}\n# B\n1. {{b}} {{c}}") === 2);
+foreach (DjevelLama\Notes\Types::ALL as $type => $t) {
+    $left = '';
+    DjevelLama\Notes\Secrets::walk(DjevelLama\Notes\Secrets::parse($t[3]), function ($n) use (&$left) { $left .= Hints::strip($n['text'] ?? ''); });
+    $check("built-in template for $type shows no hints", !str_contains($left, '{{') && !str_contains(str_replace(['3 x {{[[Name]]}}'], '', $left), '**'));
+}
 
 $seg = fn (int $marker, string $d): string => "\xFF" . chr($marker) . pack('n', strlen($d) + 2) . $d;
 $tiff = "II*\0" . pack('V', 8) . pack('v', 2) . pack('vvVV', 0x0112, 3, 1, 6) . pack('vvVV', 0x8825, 4, 1, 38) . pack('V', 0) . 'GPSDATA';

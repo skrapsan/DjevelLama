@@ -242,23 +242,35 @@
     let scopeChosen = form.elements.parent.value !== '';
     scope.addEventListener('change', () => { scopeChosen = true; });
     type.addEventListener('change', () => {
-      const text = area.value.trim();
-      if (text === '' || Object.values(starters).some(s => s.template.trim() === text)) area.value = starters[type.value].template;
+      for (const name of ['body', 'properties', 'tags']) {
+        const field = form.elements[name], text = field.value.trim();
+        if (text === '' || Object.values(starters).some(s => s[name].trim() === text)) field.value = starters[type.value][name];
+      }
       if (!scopeChosen) scope.value = starters[type.value].scope;
     });
   }
 
-  const wrap = form.querySelector('[data-wrap]');
-  wrap.hidden = false;
-  wrap.addEventListener('click', () => {
-    const s = area.selectionStart, e = area.selectionEnd, v = area.value;
-    const before = s > 0 && v[s - 1] !== '\n' ? '\n\n' : '';
-    const after = v[e] !== undefined && v[e] !== '\n' ? '\n' : '';
-    insert(`${before}:::secret \n${v.slice(s, e)}\n:::\n${after}`, s, e);
-    const at = s + before.length + ':::secret '.length;
-    area.setSelectionRange(at, at);
+  form.querySelectorAll('[data-wrap]').forEach(wrap => {
+    wrap.hidden = false;
+    wrap.addEventListener('click', () => {
+      const s = area.selectionStart, e = area.selectionEnd, v = area.value;
+      if (wrap.dataset.wrap === 'hint') {
+        insert(`{{${v.slice(s, e)}}}`, s, e);
+        if (s === e) area.setSelectionRange(s + 2, s + 2);
+        return;
+      }
+      const before = s > 0 && v[s - 1] !== '\n' ? '\n\n' : '';
+      const after = v[e] !== undefined && v[e] !== '\n' ? '\n' : '';
+      insert(`${before}:::secret \n${v.slice(s, e)}\n:::\n${after}`, s, e);
+      const at = s + before.length + ':::secret '.length;
+      area.setSelectionRange(at, at);
+    });
   });
 
+  let names = null; // titles and pictures to suggest, fetched when first needed
+  if (form.dataset.images) noteFields();
+
+  function noteFields() {
   const toggle = form.querySelector('[data-toggle-preview]');
   const preview = form.querySelector('.preview');
   toggle.hidden = false;
@@ -280,6 +292,7 @@
     area.hidden = show;
     toggle.setAttribute('aria-pressed', show);
     toggle.textContent = show ? 'Write' : 'Preview';
+    showPlacement();
   });
 
   // Add pictures with the button, by pasting, or by dropping them on the text.
@@ -328,6 +341,41 @@
     if (files.length) { e.preventDefault(); addImages(files); }
   });
 
+  // Place the picture whose code the cursor is in, or that was just added on the line above.
+  const placement = form.querySelector('.placement');
+  const pictureAt = () => {
+    const v = area.value, at = area.selectionStart;
+    let start = v.lastIndexOf('\n', at - 1) + 1;
+    let end = (v + '\n').indexOf('\n', at);
+    if (start === end && start > 0) {
+      end = start - 1;
+      start = v.lastIndexOf('\n', end - 1) + 1;
+    }
+    const codes = [...v.slice(start, end).matchAll(/!\[\[[^\[\]|#]+\.(?:jpe?g|png|gif|webp)((?:\|[^\[\]|]*)*)\]\]/gi)];
+    const code = codes.find(m => start + m.index <= at && at <= start + m.index + m[0].length) ?? codes[0];
+    if (!code) return null;
+    const options = code[1].split('|').slice(1);
+    const place = options.find(o => /^\s*(left|right|cent(er|re))\s*$/i.test(o));
+    return { from: start + code.index, code: code[0], options, place };
+  };
+  const showPlacement = () => {
+    const picture = area.hidden ? null : pictureAt();
+    placement.hidden = !picture;
+    const now = picture?.place?.trim().toLowerCase().replace('centre', 'center');
+    placement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.place === now));
+  };
+  placement.addEventListener('click', e => {
+    const button = e.target.closest('button'), picture = button && pictureAt();
+    if (!picture) return;
+    const options = picture.options.filter(o => o !== picture.place);
+    if (button.getAttribute('aria-pressed') !== 'true') options.unshift(button.dataset.place);
+    const [name] = picture.code.slice(3, -2).split('|');
+    insert(`![[${[name, ...options].join('|')}]]`, picture.from, picture.from + picture.code.length);
+    area.setSelectionRange(area.selectionStart - 2, area.selectionStart - 2);
+    showPlacement();
+  });
+  ['input', 'click', 'keyup', 'focus'].forEach(name => area.addEventListener(name, showPlacement));
+
   // Some fields are only for some types, such as the picture of a map.
   const mapField = form.querySelector('[data-only=map]');
   const mapPicker = mapField.querySelector('[data-add-map]');
@@ -359,8 +407,9 @@
     select.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
+  }
+
   // Suggest note titles after [[ and pictures after ![[
-  let names = null;
   const list = document.createElement('ul');
   list.className = 'suggest';
   list.hidden = true;

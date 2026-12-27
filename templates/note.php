@@ -19,7 +19,7 @@
   <?php elseif ($note['type'] === 'map' && $ctx['can_edit']): ?><p class="map-area">This map has no picture yet. <a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Choose one</a>, and then you can put pins on it.</p>
   <?php endif ?>
   <?php if ($cal): ?><div class="map-area"><?php require __DIR__ . '/calendar.php' ?></div><?php endif ?>
-  <div class="prose"><?= $body ?></div>
+  <div class="prose"><?= $body ?><?php if ($hints): ?><p class="quiet">This note has <?= $hints === 1 ? 'one hint' : "$hints hints" ?> from its template left to fill in. Only <a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">the editor</a> shows them.</p><?php endif ?></div>
   <aside>
     <?php if ($ctx['can_edit']): $to = $reveals[''] ?? []; ?>
     <section class="visibility <?= $to ? 'is-revealed' : 'is-hidden' ?>"><h2>This note is</h2><?= NoteController::revealControl($ctx, $note['uid'], '', $to) ?></section>

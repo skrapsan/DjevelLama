@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, ImageController, InstallController, MapController, NoteController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, ImageController, InstallController, MapController, NoteController, TemplateController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, WorldFiles};
 
 final class App
 {
@@ -16,6 +16,7 @@ final class App
     public Auth $auth;
     public NoteStore $notes;
     public ImageStore $images;
+    public Templates $templates;
     public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
@@ -42,6 +43,9 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
         ['POST', '/c/([a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
         ['POST', '/c/([a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
+        ['GET', '/c/([a-z0-9-]+)/templates', TemplateController::class, 'index'],
+        ['GET', '/c/([a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'form'],
+        ['POST', '/c/([a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'save'],
         ['GET', '/c/([a-z0-9-]+)/search', NoteController::class, 'search'],
         ['GET', '/c/([a-z0-9-]+)/images', ImageController::class, 'index'],
         ['POST', '/c/([a-z0-9-]+)/images', ImageController::class, 'upload'],
@@ -121,6 +125,7 @@ final class App
             $this->markdown = new Markdown();
             $files = new WorldFiles($this->dataDir);
             $this->images = new ImageStore($this->db, $files);
+            $this->templates = new Templates($files);
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
