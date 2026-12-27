@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 3 of 7.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions and the timeline work. Custom fields, player journals, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 3 of 10.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions and the timeline work. Custom fields, player journals, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
