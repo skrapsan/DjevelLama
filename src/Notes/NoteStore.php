@@ -309,6 +309,20 @@ final class NoteStore
         });
     }
 
+    /** Replaces some of the properties at the top of a note's file, if nobody has changed the file since it was read. */
+    public function changeMeta(array $c, array $note, string $baseHash, array $meta): void
+    {
+        $this->files->locked($c, function () use ($c, $note, $baseHash, $meta): void {
+            [$doc, $hash] = $this->read($c, $note);
+            if (!hash_equals($hash, $baseHash)) {
+                throw new NoteException('Someone else changed this note while you were editing. Open it again in another tab, and make your changes there.');
+            }
+            $doc->meta = array_merge($doc->meta, $meta);
+            WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
+            $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
+        });
+    }
+
     /** Child notes move up to the deleted note's own parent. */
     public function delete(array $c, array $note): void
     {
@@ -440,6 +454,14 @@ final class NoteStore
         };
         foreach ($doc->properties() as $value) {
             $addLinks($value, '');
+        }
+        if ($doc->meta['type'] === 'calendar') {
+            try {
+                $calendar = CampaignDate::calendar($doc);
+                $chunks[''] .= "\n" . implode("\n", [...array_column($calendar?->months ?? [], 'name'), ...$calendar?->weekdays ?? [], ...array_column($calendar?->moons ?? [], 'name')]);
+            } catch (NoteException) {
+                // Its own page explains what is wrong.
+            }
         }
         if ($doc->meta['type'] === 'map') {
             if (is_string($doc->meta['image'] ?? null)) {

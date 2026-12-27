@@ -2,15 +2,16 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 2 of 7.** The wiki, accounts, roles, reveals, pictures and maps work. Calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 3 of 7 is under way.** The wiki, accounts, roles, reveals, pictures, maps and calendars work. Events, a timeline, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
 - Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
-- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, and sessions
+- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, and sessions
 - Pictures in notes, which players can open only when the text showing them is revealed
 - Maps you can zoom and move around, with pins that link to notes
+- Your own calendars, with months, weekdays, leap years, festival days and moons, and a current date for each campaign
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
@@ -51,6 +52,18 @@ Create a note of the type **Maps** and choose or upload its picture. On the save
 - A pin can link to another map. The smaller map then has a **Zoom out to** link back to that place on the larger one. Other pinned notes have **Show on map**. Players get these links only when they can see the pin.
 
 For game masters, red pins are hidden from players and green ones are revealed. The pins are stored as `pins` in the map's file. Earlier versions of a note bring back its text, not its pins.
+
+## Calendars
+
+Create a note of the type **Calendars**, and start from our own calendar, from 12 months of 30 days, or from an empty one. **Change months, weekdays and moons** opens the setup.
+
+- **Festival days** are listed among the months, where they fall in the year, but have no weekday. One that only happens in leap years has 0 days, and 1 in leap years.
+- **Moons** need the number of days between full moons, such as 29.53, and one day with a full moon. The month view marks full, new and half moons.
+- **The current date** belongs to one campaign, also when several share the calendar. Choose a day and then **Make this the current date**. Move it from the calendar or the campaign's front page.
+
+Players see the calendar and the current date once you reveal the calendar's note. If you move or rename a month, the current date follows it. If you remove the month, you are asked to set the date again.
+
+The rules are stored as `calendar` in the note's file, and the current date in the database. Earlier versions of a note bring back its text, not its calendar.
 
 ## Arranging notes
 

@@ -13,6 +13,7 @@
   <?php if ($map): ?><div class="map-area"><?php require __DIR__ . '/map.php' ?></div>
   <?php elseif ($note['type'] === 'map' && $ctx['can_edit']): ?><p class="map-area">This map has no picture yet. <a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Choose one</a>, and then you can put pins on it.</p>
   <?php endif ?>
+  <?php if ($cal): ?><div class="map-area"><?php require __DIR__ . '/calendar.php' ?></div><?php endif ?>
   <div class="prose"><?= $body ?></div>
   <aside>
     <?php if ($ctx['can_edit']): $to = $reveals[''] ?? []; ?>

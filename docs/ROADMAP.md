@@ -4,7 +4,10 @@ Each milestone ends with something you can use at the table.
 
 1. **Wiki core (done).** Accounts, roles, worlds and campaigns, notes, links, reveals, search, versions, installer.
 2. **Images and maps (done).** Pictures in notes, and maps with pins that can be hidden and revealed one by one, and maps inside maps.
-3. **Sessions and calendar.** Custom months, weekdays, moons and leap rules; events linked to notes; a campaign clock; session dates and a timeline.
+3. **Sessions and calendar (under way).**
+   - Done: calendars with their own months, weekdays, leap years, festival days and moons, and a current date for each campaign.
+   - Next: events, which can last several days or repeat every year, and sessions with the real date and a first and last day in the game world.
+   - Then: a timeline, and dates converted between the calendars of a world.
 4. **Libraries.** Custom fields per type and game system, encounters built from opponents with counts, a printable view, and an initiative tracker.
 5. **Player side.** Player journals, private notes to the game master, comments, and a "new since last time" list after reveals.
 6. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.

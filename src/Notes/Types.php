@@ -15,6 +15,7 @@ final class Types
         'encounter' => ['Encounters', 'encounter', 'Encounters', "## Setup\n\n## Opponents\n\n- 3 x [[ ]]\n\n## Development\n\n## Rewards\n", 'world'],
         'item' => ['Items', 'item', 'Items', "Description.\n\n:::secret True properties\n\n:::\n", 'world'],
         'ability' => ['Spells and abilities', 'spell or ability', 'Abilities', "Effect.\n", 'world'],
+        'calendar' => ['Calendars', 'calendar', 'Calendars', "", 'world'],
         'session' => ['Sessions', 'session', 'Sessions', "## Recap\n\n## Loot and rewards\n\n:::secret Prep and loose threads\n\n:::\n", 'campaign'],
     ];
 

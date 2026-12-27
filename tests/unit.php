@@ -76,6 +76,42 @@ $check('pins: hand-written ones get an id, bad ones are left out', count($pins) 
 $hid = fn (string $v): bool => array_first(DjevelLama\Notes\Pins::read(DjevelLama\Notes\Document::parse("---\npins: [{x: 1, y: 1, label: a, hidden: $v}]\n---\n")->meta))['hidden'];
 $check('pins: only a clear false shows a pin marked hidden', $hid('true') && $hid('no idea') && $hid('') && $hid('0') && !$hid('false'));
 $check('pins: written and read back unchanged', DjevelLama\Notes\Pins::read(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['pins' => DjevelLama\Notes\Pins::write($pins)], ''))->toString())->meta) === $pins);
+use DjevelLama\Notes\Calendar;
+$own = Calendar::preset('own');
+$bad = [];
+foreach (['-0300-03-01', '0000-02-29', '0001-01-01', '1582-06-03', '1900-02-28', '2000-02-29', '2024-12-31', '2026-12-27'] as $day) {
+    $at = new DateTimeImmutable("$day 00:00 UTC");
+    $want = array_map('intval', [$at->format('Y'), $at->format('n'), $at->format('j')]);
+    $number = intdiv($at->getTimestamp() - new DateTimeImmutable('0001-01-01 00:00 UTC')->getTimestamp(), 86400);
+    if ($own->number($want) !== $number || $own->date($number) !== $want || $own->weekday($want) !== (int) $at->format('N') - 1) {
+        $bad[] = $day;
+    }
+}
+$check('calendar: ours agrees with PHP, also before year 1' . implode(' ', $bad), !$bad);
+$check('calendar: real full moons', $own->moons([1999, 12, 22])[0]['mark'] === 'full' && $own->moons([2024, 2, 24])[0]['mark'] === 'full');
+$check('calendar: 29 February only in leap years', $own->valid([2024, 2, 29]) && !$own->valid([2023, 2, 29]) && !$own->valid([1900, 2, 29]) && !$own->valid([2024, 13, 1]) && !$own->valid([2024, 1, 0]));
+$odd = Calendar::create(['months' => [['name' => 'Yearstart', 'days' => 1, 'festival' => true], ['name' => 'Hammer', 'days' => 30], ['name' => 'Midwinter', 'days' => 1, 'festival' => true],
+    ['name' => 'Shieldmeet', 'days' => 0, 'leap' => 1, 'festival' => true], ['name' => 'Alturiak', 'days' => 30]], 'weekdays' => range('a', 'j'), 'leap' => ['every' => 4],
+    'moons' => [['name' => 'Selune', 'cycle' => 30.4375, 'full' => [1, 2, 1]]], 'suffix' => 'DR']);
+$check('calendar: every day has one number', array_all(range(-3000, 3000), fn ($n) => $odd->number($odd->date($n)) === $n && $odd->valid($odd->date($n))));
+$check('calendar: festival days are outside the week', $odd->weekday([1, 3, 1]) === null && $odd->weekday([1, 2, 1]) === 0 && $odd->weekday([1, 5, 1]) === 0 && $odd->weekday([4, 5, 1]) === 0);
+$check('calendar: festival in leap years only', $odd->add([4, 3, 1], 1) === [4, 4, 1] && $odd->add([5, 3, 1], 1) === [5, 5, 1] && $odd->add([5, 5, 1], -1) === [5, 3, 1]);
+$check('calendar: written out', $odd->format([1492, 3, 1], true) === 'Midwinter 1492 DR' && $odd->format([1492, 2, 3], true) === 'c, 3 Hammer 1492 DR');
+$check('calendar: festival days are on the page of the month before', $odd->page(4, 4) === ['month' => 2, 'before' => [1], 'after' => [3, 4]] && $odd->page(5, 5) === ['month' => 5, 'before' => [], 'after' => []] && $odd->turn(4, 5, 1) === [5, 2] && $odd->turn(4, 2, -1) === [3, 5]);
+$full = array_sum(array_map(fn ($n) => (int) ($odd->moons($odd->date($n))[0]['mark'] === 'full'), range(0, 30437)));
+$check('calendar: one full moon per cycle', abs($full - 1000) <= 1);
+$check('calendar: written and read back unchanged', Calendar::create(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['calendar' => $odd->toArray()], ''))->toString())->meta['calendar']) == $odd);
+$refused = function (array $in): bool {
+    try {
+        Calendar::create($in);
+        return false;
+    } catch (DjevelLama\Notes\NoteException) {
+        return true;
+    }
+};
+$ok = ['name' => 'A', 'days' => 30];
+$check('calendar: impossible rules are refused', $refused([]) && $refused(['months' => [['name' => 'A', 'days' => 0]]]) && $refused(['months' => [$ok + ['festival' => true]]]) && $refused(['months' => [$ok, ['name' => 'B', 'days' => 'x']]])
+    && $refused(['months' => [$ok], 'moons' => [['name' => 'M', 'cycle' => 0]]]) && $refused(['months' => [$ok], 'moons' => [['name' => 'M', 'cycle' => 28, 'full' => [1, 2, 1]]]]) && !$refused(['months' => [$ok]]));
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
 echo $fail ? "$fail failed\n" : "All passed\n";

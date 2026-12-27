@@ -68,7 +68,7 @@ final class CampaignController extends Controller
         foreach ($recent as $n) {
             $counts[$n['type']]++;
         }
-        $this->app->render('campaign', ['title' => $c['name'], 'ctx' => $c, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
+        $this->app->render('campaign', ['title' => $c['name'], 'ctx' => $c, 'now' => $this->app->date->get($c, $c['viewer']), 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
     }
 
     public function settings(string $slug): void

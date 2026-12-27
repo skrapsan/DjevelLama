@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, ImageController, InstallController, MapController, NoteController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, ImageController, InstallController, MapController, NoteController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{ImageStore, Markdown, NoteStore, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, WorldFiles};
 
 final class App
 {
@@ -16,6 +16,7 @@ final class App
     public Auth $auth;
     public NoteStore $notes;
     public ImageStore $images;
+    public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
 
@@ -62,6 +63,11 @@ final class App
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'form'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'save'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})/delete', MapController::class, 'delete'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar', CalendarController::class, 'form'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar', CalendarController::class, 'save'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar/start', CalendarController::class, 'start'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/date', CalendarController::class, 'setDate'],
+        ['POST', '/c/([a-z0-9-]+)/date', CalendarController::class, 'moveDate'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
     ];
@@ -113,6 +119,7 @@ final class App
             $files = new WorldFiles($this->dataDir);
             $this->images = new ImageStore($this->db, $files);
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
+            $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
         } catch (Redirect $r) {
             header('Location: ' . self::$base . $r->path, true, 303);
