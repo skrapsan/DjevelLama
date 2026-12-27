@@ -161,11 +161,25 @@ final class Calendar
 
     public function format(array $date, bool $weekday = false): string
     {
-        [$y, $m, $d] = $date;
-        $month = $this->months[$m - 1];
         $day = $weekday ? $this->weekday($date) : null;
-        return ($day !== null ? $this->weekdays[$day] . ', ' : '')
-            . ($month['festival'] && max($month['days'], $month['leap']) === 1 ? '' : "$d ") . $month['name'] . ' ' . $this->year($y);
+        return ($day !== null ? $this->weekdays[$day] . ', ' : '') . $this->dayAndMonth($date) . ' ' . $this->year($date[0]);
+    }
+
+    /** Says the month and the year only once if they are the same. */
+    public function formatRange(array $from, array $to): string
+    {
+        return match (true) {
+            $from === $to => $this->format($from, true),
+            $from[0] !== $to[0] => $this->format($from) . ' – ' . $this->format($to),
+            $from[1] !== $to[1] => $this->dayAndMonth($from) . ' – ' . $this->format($to),
+            default => "$from[2]–" . $this->format($to),
+        };
+    }
+
+    private function dayAndMonth(array $date): string
+    {
+        $month = $this->months[$date[1] - 1];
+        return ($month['festival'] && max($month['days'], $month['leap']) === 1 ? '' : "$date[2] ") . $month['name'];
     }
 
     public function year(int $year): string

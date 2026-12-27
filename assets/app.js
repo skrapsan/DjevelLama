@@ -328,12 +328,25 @@
     if (files.length) { e.preventDefault(); addImages(files); }
   });
 
-  // The picture of a map.
+  // Some fields are only for some types, such as the picture of a map.
   const mapField = form.querySelector('[data-only=map]');
   const mapPicker = mapField.querySelector('[data-add-map]');
-  const showMapField = () => { mapField.hidden = form.elements.type.value !== 'map'; };
-  form.elements.type.addEventListener('change', showMapField);
-  showMapField();
+  const showFields = () => {
+    const type = form.elements.type.value;
+    form.querySelectorAll('[data-only]').forEach(f => { f.hidden = f.dataset.only !== type; });
+    form.querySelectorAll('[data-not]').forEach(f => { f.hidden = f.dataset.not === type; });
+  };
+  form.elements.type.addEventListener('change', () => {
+    showFields();
+    const type = form.elements.type.value;
+    const dates = form.querySelector('.date-fields');
+    if (type === 'event' || type === 'session') dates.open = true;
+    // A new session starts on the campaign's current date.
+    if (type === 'session' && form.dataset.starters && dates.dataset.today && form.elements.first_day.value + form.elements.first_year.value === '') {
+      Object.entries(JSON.parse(dates.dataset.today)).forEach(([name, value]) => { form.elements[name].value = value; });
+    }
+  });
+  showFields();
   mapPicker.hidden = false;
   mapPicker.querySelector('input').addEventListener('change', async e => {
     const [file] = e.target.files;

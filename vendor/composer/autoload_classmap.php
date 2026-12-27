@@ -36,6 +36,7 @@ return array(
     'DjevelLama\\Notes\\ImageEmbeds' => $baseDir . '/src/Notes/ImageEmbeds.php',
     'DjevelLama\\Notes\\ImageStore' => $baseDir . '/src/Notes/ImageStore.php',
     'DjevelLama\\Notes\\Markdown' => $baseDir . '/src/Notes/Markdown.php',
+    'DjevelLama\\Notes\\NoteDate' => $baseDir . '/src/Notes/NoteDate.php',
     'DjevelLama\\Notes\\NoteException' => $baseDir . '/src/Notes/NoteException.php',
     'DjevelLama\\Notes\\NoteStore' => $baseDir . '/src/Notes/NoteStore.php',
     'DjevelLama\\Notes\\Pins' => $baseDir . '/src/Notes/Pins.php',

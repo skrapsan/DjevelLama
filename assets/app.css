@@ -305,9 +305,72 @@ a.pin:hover path { stroke: var(--marigold); }
 .month th abbr { display: none; text-decoration: none; }
 .month td { border: 1px solid var(--line); padding: 0; height: 4.6rem; position: relative; }
 .month td.none { background: var(--page); }
-.month td a { display: block; min-height: 100%; height: 100%; padding: .3rem .5rem; color: inherit; text-decoration: none; }
-.month td a:hover { background: var(--line); }
-.month .moon { position: absolute; bottom: .4rem; right: .4rem; }
+.to-day { color: inherit; }
+.month .to-day { display: block; padding: .3rem .5rem .1rem; text-decoration: none; }
+.month .to-day::after { content: ""; position: absolute; inset: 0; }
+.month .to-day:hover::after { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.month .moon { position: absolute; top: .4rem; right: .4rem; }
+/* A bar starts in its first cell and reaches over the next ones. */
+.event-bar, .event-gap { display: block; height: 1.6rem; margin-top: 2px; }
+.event-bar { position: relative; z-index: 1; left: 3px; width: calc(var(--days) * 100% + (var(--days) - 1) * 1px - 6px); padding: 0 .45rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; line-height: 1.5rem; text-decoration: none; border: 1px solid transparent; border-radius: 4px; }
+.event-bar:hover { text-decoration: underline; }
+.event-bar .icon { width: .95rem; height: .95rem; vertical-align: -.1em; }
+.event-bar.is-session { background: #3a2d68; color: #fff; border-color: light-dark(transparent, #7565ad); }
+.event-bar.is-event { background: var(--marigold); color: #1d2338; }
+.event-bar.is-other { background: var(--line); color: var(--ink); }
+.event-bar.is-secret { background: var(--raised); color: var(--ink); border: 1px dashed var(--quiet); }
+.event-bar.is-secret.is-session { background: light-dark(#e6e1f5, #2c2550); border-color: light-dark(#6a58a8, #8f7fc9); }
+.event-bar.is-secret.is-event { background: light-dark(#fdf1d3, #3a3020); border-color: light-dark(#a87608, #c9973a); }
+.event-bar.goes-back { left: 0; border-left: 0; border-radius: 0 4px 4px 0; width: calc(var(--days) * 100% + (var(--days) - 1) * 1px - 3px); }
+.event-bar.goes-on { border-right: 0; border-radius: 4px 0 0 4px; width: calc(var(--days) * 100% + (var(--days) - 1) * 1px - 3px); }
+.event-bar.goes-back.goes-on { border-radius: 0; width: calc(var(--days) * 100% + (var(--days) - 1) * 1px); }
+.span-1 { --days: 1; }
+.span-2 { --days: 2; }
+.span-3 { --days: 3; }
+.span-4 { --days: 4; }
+.span-5 { --days: 5; }
+.span-6 { --days: 6; }
+.span-7 { --days: 7; }
+.span-8 { --days: 8; }
+.span-9 { --days: 9; }
+.span-10 { --days: 10; }
+.span-11 { --days: 11; }
+.span-12 { --days: 12; }
+.span-13 { --days: 13; }
+.span-14 { --days: 14; }
+.span-15 { --days: 15; }
+.span-16 { --days: 16; }
+.span-17 { --days: 17; }
+.span-18 { --days: 18; }
+.span-19 { --days: 19; }
+.span-20 { --days: 20; }
+.span-21 { --days: 21; }
+.span-22 { --days: 22; }
+.span-23 { --days: 23; }
+.span-24 { --days: 24; }
+.span-25 { --days: 25; }
+.span-26 { --days: 26; }
+.span-27 { --days: 27; }
+.span-28 { --days: 28; }
+.span-29 { --days: 29; }
+.span-30 { --days: 30; }
+.month .more { position: relative; z-index: 1; display: block; padding: 0 .5rem; font-size: 1rem; }
+.month-list { display: none; }
+.month-list, .on-day { list-style: none; padding: 0; margin: .5rem 0; }
+:is(.month-list, .on-day) li { margin: .2rem 0; }
+:is(.month-list, .on-day) small { display: inline; }
+.festivals .during { font: 400 1rem var(--sans); }
+.when { grid-column: 1 / -1; margin: 0 0 1.4rem; }
+.when p { margin: 0; font-size: 1.2rem; }
+.when .quiet { font-size: 1.05rem; }
+.date-fields { border: 1px solid var(--line); border-radius: 4px; padding: .6rem 1rem; }
+.date-fields summary { font-weight: 700; cursor: pointer; }
+.date-fields fieldset { border: 0; padding: 0; margin: .8rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.date-fields legend { font-weight: 700; padding: 0 0 .2rem; }
+.date-fields :is(input:not([type=checkbox]), select) { width: auto !important; }
+.date-fields small { flex-basis: 100%; }
+.date-fields > label { display: block; margin-top: .8rem; }
+.stack .date-fields .check { font-weight: 400; }
 .month .moon + .moon { right: 1.7rem; }
 .month .moon + .moon + .moon { right: 3rem; }
 .moon { width: 1.1rem; height: 1.1rem; color: var(--quiet); pointer-events: none; }
@@ -315,7 +378,8 @@ a.pin:hover path { stroke: var(--marigold); }
 .moon-3 { --lit: #8fd0ff; }
 .moon-4 { --lit: #9fe3a5; }
 .day .moon { vertical-align: -.2em; }
-.month .is-today a { font-weight: 700; box-shadow: inset 0 0 0 3px var(--marigold); }
+.month .is-today { box-shadow: inset 0 0 0 3px var(--marigold); }
+.month .is-today .to-day { font-weight: 700; }
 .month .is-chosen { background: var(--revealed-ground); }
 .festivals { list-style: none; margin: .5rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
 .festivals li { display: flex; align-items: center; gap: .4rem; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: .35rem .8rem; }
@@ -351,8 +415,12 @@ a.pin:hover path { stroke: var(--marigold); }
   .month th span { display: none; }
   .month th abbr { display: inline; }
   .month td { height: 3.4rem; }
-  .month td a { padding: .15rem .3rem; }
-  .month .moon { width: .85rem; height: .85rem; bottom: .2rem; right: .2rem; }
+  .month .to-day { padding: .15rem .3rem 0; }
+  .event-bar, .event-gap { height: .55rem; }
+  .event-bar { font-size: 0; padding: 0; }
+  .event-bar .icon, .month .more { display: none; }
+  .month-list { display: block; }
+  .month .moon { width: .85rem; height: .85rem; top: .3rem; right: .2rem; }
   .month .moon + .moon { right: 1.15rem; }
   .month .moon + .moon + .moon { right: 2.1rem; }
 }

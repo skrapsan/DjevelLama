@@ -205,6 +205,10 @@ final class NoteStore
             if ($in['type'] === 'map') {
                 $doc->meta['image'] = $in['image'] === '' ? [] : $in['image'];
             }
+            if (array_key_exists('game_date', $in)) {
+                $doc->meta['game_date'] = $in['game_date']?->toArray() ?? [];
+                $doc->meta['played'] = $in['played'] ?: [];
+            }
             $doc->meta['parent'] = $parent ?? [];
             $doc->meta = array_filter($doc->meta, fn ($v) => $v !== []);
             $doc->body = Secrets::ensureKeys($in['body']);
@@ -320,6 +324,32 @@ final class NoteStore
             $doc->meta = array_merge($doc->meta, $meta);
             WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
             $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
+        });
+    }
+
+    /**
+     * Follows months to their new place after a calendar has changed, in every note with a date in it.
+     *
+     * @param array<int,int> $moved old month number => new one. A month that is not listed is gone.
+     */
+    public function monthsMoved(array $c, string $calendarUid, array $moved): void
+    {
+        $this->files->locked($c, function () use ($c, $calendarUid, $moved): void {
+            $rows = $this->db->all('SELECT n.* FROM {notes} n JOIN {note_dates} d ON d.note_id = n.id WHERE d.calendar_uid = ? AND n.world_id = ?', [$calendarUid, $c['world_id']]);
+            foreach ($rows as $note) {
+                try {
+                    [$doc] = $this->read($c, $note);
+                } catch (NoteException) {
+                    continue; // its own page explains what is wrong
+                }
+                $date = NoteDate::read($doc->meta);
+                $new = $date?->monthsMoved($moved);
+                if ($new != $date) {
+                    $doc->meta['game_date'] = $new->toArray();
+                    WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
+                    $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
+                }
+            }
         });
     }
 
@@ -491,8 +521,11 @@ final class NoteStore
                 ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), sort_order = VALUES(sort_order), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
                 [$uid, $worldId, $campaignId, $parent, $order, $doc->meta['type'], $title, $path]);
             $id = (int) $this->db->value('SELECT id FROM {notes} WHERE uid = ?', [$uid]);
-            foreach (['note_names', 'note_links', 'note_images', 'note_chunks'] as $t) {
+            foreach (['note_names', 'note_links', 'note_images', 'note_chunks', 'note_dates'] as $t) {
                 $this->db->run("DELETE FROM {{$t}} WHERE note_id = ?", [$id]);
+            }
+            if ($date = NoteDate::read($doc->meta)) {
+                $this->db->run('INSERT INTO {note_dates} VALUES (?,?,?,?,?,?,?,?,?)', [$id, $date->calendar, ...$date->start, ...$date->end, (int) $date->yearly]);
             }
             $names = [WikiLinks::key($title) => 0];
             foreach ([basename($path, '.md'), ...$doc->list('aliases')] as $alias) {

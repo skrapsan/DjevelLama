@@ -6,6 +6,7 @@
 <section class="today"><h2>Current date</h2>
 <?php if ($now['date']): ?><p><a href="<?= url("/c/{$ctx['slug']}/note/{$now['note']['uid']}") ?>"><?= e($now['calendar']->format($now['date'], true)) ?></a></p>
 <?php foreach ($now['calendar']->moons($now['date']) as $m): ?><p class="quiet"><?= e($m['name']) ?>: <?= e(lcfirst($m['phase'])) ?></p><?php endforeach ?>
+<?php if ($events): ?><ul class="on-day"><?php foreach ($events as $x): ?><li><a href="<?= url("/c/{$ctx['slug']}/note/{$x['note']['uid']}") ?>"><?= icon($x['note']['type'], true) ?> <?= e($x['note']['title']) ?></a></li><?php endforeach ?></ul><?php endif ?>
 <?php if ($ctx['can_edit']) { $calendar = $now['calendar']; require __DIR__ . '/move_date.php'; } ?>
 <?php else: ?><p>It no longer exists in <a href="<?= url("/c/{$ctx['slug']}/note/{$now['note']['uid']}") ?>"><?= e($now['note']['title']) ?></a>. Set it again there.</p><?php endif ?></section>
 <?php endif ?>

@@ -2,16 +2,17 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 3 of 7 is under way.** The wiki, accounts, roles, reveals, pictures, maps and calendars work. Events, a timeline, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 3 of 7 is under way.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events and sessions work. A timeline, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
 - Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
-- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, and sessions
+- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, events, and sessions
 - Pictures in notes, which players can open only when the text showing them is revealed
 - Maps you can zoom and move around, with pins that link to notes
 - Your own calendars, with months, weekdays, leap years, festival days and moons, and a current date for each campaign
+- Events and sessions on the calendar, over one or several days, or every year
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
@@ -64,6 +65,18 @@ Create a note of the type **Calendars**, and start from our own calendar, from 1
 Players see the calendar and the current date once you reveal the calendar's note. If you move or rename a month, the current date follows it. If you remove the month, you are asked to set the date again.
 
 The rules are stored as `calendar` in the note's file, and the current date in the database. Earlier versions of a note bring back its text, not its calendar.
+
+## Events and sessions
+
+Any note can have a date in the game world. Open **Date** in the editor and write the first day, and a last day if it lasts longer. **Repeats every year** suits festivals and birthdays. To add an event straight from the calendar, choose a day and then **Add an event on this day**.
+
+A **session** starts on the campaign's current date, and also has the date you played. Tick the box under the date to move the current date to the session's last day when you save.
+
+The calendar shows a note on all its days. Players see it there only when the note is revealed to them, and see dates only when the calendar is revealed too. Moving the current date never reveals anything. For game masters, a dashed outline marks notes that nobody else can see.
+
+When you change a calendar, dates follow their months. If a day or month is removed, the calendar lists the notes whose dates no longer exist.
+
+A note's date is stored as `game_date` in its file: the calendar's `id`, and `start` and `end` as year, month number and day. The real date of a session is `played`.
 
 ## Arranging notes
 

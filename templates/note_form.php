@@ -18,6 +18,22 @@
     <p class="upload-status" role="status"></p>
     <small>Only used by maps. Upload it here or under <a href="<?= url("/c/{$ctx['slug']}/images") ?>">Images</a>. Save the note, and then add pins on the map itself.</small>
   </div>
+  <?php $dateOpen = in_array($in['type'], ['event', 'session'], true) || $in['first_day'] . $in['first_month'] . $in['first_year'] !== '' || $lostCalendar; ?>
+  <details class="date-fields"<?= $dateOpen ? ' open' : '' ?><?php if ($today): ?> data-today="<?= e(json_encode(array_filter($today, 'strlen'))) ?>"<?php endif ?>><summary>Date</summary>
+    <?php if ($lostCalendar): ?><p>This note has a date in a calendar that was deleted or cannot be read. It is kept unless you write a new one.</p><?php endif ?>
+    <?php if (!$calendars): ?><p>To give notes a date in the game world, first <a href="<?= url("/c/{$ctx['slug']}/new?type=calendar") ?>">create a calendar</a>.</p>
+    <?php else: foreach (['first' => 'First day', 'last' => 'Last day'] as $w => $label): ?>
+    <fieldset><legend><?= $label ?></legend>
+      <input name="<?= $w ?>_day" value="<?= e($in["{$w}_day"]) ?>" inputmode="numeric" size="3" placeholder="Day" aria-label="Day">
+      <select name="<?= $w ?>_month" aria-label="Month"><option value="">Month</option><?php foreach ($calendars as $uid => $k): if (count($calendars) > 1): ?><optgroup label="<?= e($k['note']['title']) ?>"><?php endif; foreach ($k['calendar']->months as $i => $m): $v = "$uid:" . ($i + 1); ?><option value="<?= e($v) ?>"<?= $v === $in["{$w}_month"] ? ' selected' : '' ?>><?= e($m['name']) ?></option><?php endforeach; if (count($calendars) > 1): ?></optgroup><?php endif; endforeach ?></select>
+      <input name="<?= $w ?>_year" value="<?= e($in["{$w}_year"]) ?>" inputmode="text" size="6" placeholder="Year" aria-label="Year">
+      <?php if ($w === 'last'): ?><small>Leave empty if it is over in one day. The month and year can be left out if they are the same.</small><?php endif ?></fieldset>
+    <?php endforeach ?>
+    <label class="check" data-not="session"><input type="checkbox" name="yearly" value="1"<?= $in['yearly'] !== '' ? ' checked' : '' ?>> Repeats every year</label>
+    <label class="check" data-only="session"><input type="checkbox" name="move_today" value="1"<?= ($in['move_today'] ?? '') !== '' ? ' checked' : '' ?>> Move the campaign's current date to the last day of this session</label>
+    <?php endif ?>
+    <label data-only="session">Date you played <input type="date" name="played" value="<?= e($in['played']) ?>"></label>
+  </details>
   <label>Parent note <select name="parent"><option value="">None, keep it at the top level</option>
     <?php foreach ($parents as [$depth, $p]): ?><option value="<?= e($p['uid']) ?>"<?= $p['uid'] === $in['parent'] ? ' selected' : '' ?>><?= str_repeat('&nbsp;&nbsp;&nbsp;', $depth) . e($p['title']) ?></option><?php endforeach ?></select></label>
   <div class="field">

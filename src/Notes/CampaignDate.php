@@ -5,7 +5,7 @@ namespace DjevelLama\Notes;
 
 use DjevelLama\Db;
 
-/** The current date of a campaign in the game world, and the calendar it is written in. */
+/** The current date of a campaign in the game world, and the notes that happen on its days. */
 final class CampaignDate
 {
     public function __construct(private Db $db, private NoteStore $notes)
@@ -37,18 +37,84 @@ final class CampaignDate
         return is_array($doc->meta['calendar'] ?? null) ? Calendar::create($doc->meta['calendar']) : null;
     }
 
+    /** @return array<string,array{note:array,calendar:Calendar}> the calendars someone can see that are set up, by note uid */
+    public function calendars(array $c, Viewer $v): array
+    {
+        $found = [];
+        foreach ($this->notes->visible($c, $v, 'calendar') as $note) {
+            try {
+                $calendar = self::calendar($this->notes->read($c, $note)[0]);
+            } catch (NoteException) {
+                continue;
+            }
+            if ($calendar !== null) {
+                $found[$note['uid']] = ['note' => $note, 'calendar' => $calendar];
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * The notes someone can see that have a date in a calendar. Ask only about calendars they can see.
+     *
+     * @return list<array{note:array,date:NoteDate}>
+     */
+    public function dated(array $c, Viewer $v, string $calendarUid): array
+    {
+        $rows = $this->db->all('SELECT n.*, d.* FROM {note_dates} d JOIN {notes} n ON n.id = d.note_id
+            WHERE d.calendar_uid = ? AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title', [$calendarUid, $c['world_id'], $c['id']]);
+        $date = fn (array $r, string $w): array => [(int) $r["{$w}_year"], (int) $r["{$w}_month"], (int) $r["{$w}_day"]];
+        return array_map(fn ($r) => ['note' => $r, 'date' => new NoteDate($calendarUid, $date($r, 'start'), $date($r, 'end'), (bool) $r['yearly'])],
+            array_values(array_filter($rows, fn ($r) => $v->canSee($r['uid']))));
+    }
+
+    /**
+     * What happens between two days, both included, in order.
+     *
+     * @param list<array{note:array,date:NoteDate}> $dated
+     * @return list<array{note:array,first:int,last:int}>
+     */
+    public static function between(Calendar $calendar, array $dated, int $from, int $to): array
+    {
+        $found = [];
+        foreach ($dated as $d) {
+            foreach ($d['date']->between($calendar, $from, $to) as [$first, $last]) {
+                $found[] = ['note' => $d['note'], 'first' => $first, 'last' => $last];
+            }
+        }
+        usort($found, fn ($a, $b) => $a['first'] <=> $b['first'] ?: $b['last'] <=> $a['last']);
+        return $found;
+    }
+
+    /**
+     * Places what happens in a week on as few lines as possible.
+     *
+     * @param list<array{note:array,first:int,last:int}> $events in order
+     * @return list<list<array>> lines of events that do not overlap
+     */
+    public static function lines(array $events): array
+    {
+        $lines = [];
+        foreach ($events as $e) {
+            for ($i = 0; isset($lines[$i]) && array_last($lines[$i])['last'] >= $e['first']; $i++);
+            $lines[$i][] = $e;
+        }
+        return $lines;
+    }
+
     public function set(array $c, string $calendarUid, array $date): void
     {
         $this->db->run('UPDATE {campaigns} SET calendar_uid = ?, today_year = ?, today_month = ?, today_day = ? WHERE id = ?', [$calendarUid, ...$date, $c['id']]);
     }
 
     /**
-     * Follows months to their new place after a calendar has changed, in every campaign that uses it.
+     * Follows months to their new place after a calendar has changed, in every campaign and note that uses it.
      *
      * @param array<int,int> $moved old month number => new one. A month that is not listed is gone.
      */
-    public function monthsMoved(string $calendarUid, array $moved): void
+    public function monthsMoved(array $c, string $calendarUid, array $moved): void
     {
+        $this->notes->monthsMoved($c, $calendarUid, $moved);
         foreach ($this->db->all('SELECT id, today_month FROM {campaigns} WHERE calendar_uid = ?', [$calendarUid]) as $r) {
             $this->db->run('UPDATE {campaigns} SET today_month = ? WHERE id = ?', [$moved[(int) $r['today_month']] ?? 0, $r['id']]);
         }

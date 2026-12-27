@@ -112,6 +112,21 @@ $refused = function (array $in): bool {
 $ok = ['name' => 'A', 'days' => 30];
 $check('calendar: impossible rules are refused', $refused([]) && $refused(['months' => [['name' => 'A', 'days' => 0]]]) && $refused(['months' => [$ok + ['festival' => true]]]) && $refused(['months' => [$ok, ['name' => 'B', 'days' => 'x']]])
     && $refused(['months' => [$ok], 'moons' => [['name' => 'M', 'cycle' => 0]]]) && $refused(['months' => [$ok], 'moons' => [['name' => 'M', 'cycle' => 28, 'full' => [1, 2, 1]]]]) && !$refused(['months' => [$ok]]));
+use DjevelLama\Notes\{CampaignDate, NoteDate};
+$at = fn (array $start, ?array $end = null, bool $yearly = false) => new NoteDate('abcdefghijkl', $start, $end ?? $start, $yearly);
+$n = $odd->number(...);
+$check('dates: written out', $at([1492, 2, 3], [1492, 2, 7])->format($odd) === '3–7 Hammer 1492 DR, 5 days' && $at([1492, 2, 28], [1492, 5, 3])->format($odd) === '28 Hammer – 3 Alturiak 1492 DR, 8 days'
+    && $at([1492, 5, 30], [1493, 1, 1])->format($odd) === '30 Alturiak 1492 DR – Yearstart 1493 DR, 2 days' && $at([1492, 2, 3])->format($odd) === 'c, 3 Hammer 1492 DR');
+$check('dates: across a new year, found from both sides', $at([3, 5, 29], [4, 2, 2])->between($odd, $n([4, 2, 2]), $n([4, 2, 9])) === [[$n([3, 5, 29]), $n([4, 2, 2])]] && $at([3, 5, 29], [4, 2, 2])->between($odd, $n([4, 2, 3]), $n([4, 2, 9])) === []);
+$check('dates: every year, but not before the first', count($at([3, 5, 29], [4, 2, 2], true)->between($odd, $n([1, 1, 1]), $n([9, 1, 1]))) === 6 && $at([3, 2, 1], null, true)->between($odd, $n([2, 2, 1]), $n([2, 2, 1])) === []);
+$check('dates: every leap year', count($at([4, 4, 1], null, true)->between($odd, $n([4, 1, 1]), $n([12, 5, 30]))) === 3);
+$check('dates: last day follows the calendar in leap years', $at([2023, 2, 20], [2023, 3, 3], true)->between($own, $own->number([2024, 3, 3]), $own->number([2024, 3, 9])) === [[$own->number([2024, 2, 20]), $own->number([2024, 3, 3])]]);
+$check('dates: days that are gone are nowhere', !$at([2023, 2, 29])->fits($own) && !$at([2023, 0, 1])->fits($own) && !$at([2023, 2, 9], [2023, 2, 8])->fits($own) && $at([2023, 0, 1])->between($own, 0, 999999) === []);
+$round = fn (NoteDate $d) => NoteDate::read(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['game_date' => $d->toArray()], ''))->toString())->meta) == $d;
+$check('dates: written and read back unchanged', $round($at([-5, 2, 3])) && $round($at([5, 2, 3], [6, 1, 1], true)));
+$check('dates: nonsense is not a date', array_all(['2024-01-01', [], ['calendar' => 'abcdefghijkl', 'start' => [1, 2]], ['calendar' => '../../../etc', 'start' => [1, 2, 3]], ['calendar' => 'abcdefghijkl', 'start' => [1, 'x', 3]]], fn ($d) => NoteDate::read(['game_date' => $d]) === null));
+$e = fn (int $a, int $b) => ['first' => $a, 'last' => $b];
+$check('dates: overlapping events get their own lines', CampaignDate::lines([$e(1, 5), $e(1, 2), $e(3, 3), $e(5, 6), $e(6, 7)]) === [[$e(1, 5), $e(6, 7)], [$e(1, 2), $e(3, 3), $e(5, 6)]]);
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
 echo $fail ? "$fail failed\n" : "All passed\n";

@@ -28,8 +28,18 @@ final class CalendarController extends Controller
         $year = max(-Calendar::MAX_YEAR, min(Calendar::MAX_YEAR, $number('year') ?? $today[0] ?? 1));
         $month = max(1, min(count($cal->months), $number('month') ?? ($number('year') === null ? $today[1] ?? 1 : 1)));
         $day = [$year, $month, $number('day') ?? 0];
+        $page = $cal->page($year, $month);
+        $chosen = $cal->valid($day) ? $day : null;
+        $shown = $chosen ?? $today;
+        $dated = $app->date->dated($c, $v, $note['uid']);
+        $from = $cal->number([$year, $page['before'][0] ?? $page['month'], 1]);
+        $last = array_last($page['after']) ?? $page['month'];
+        $on = $shown === null ? 0 : $cal->number($shown);
         return ['calendar' => $cal, 'error' => '', 'year' => $year, 'today' => $today, 'lost' => $mine && $today === null, 'other' => $now !== null && !$mine ? $now['note'] : null,
-            'chosen' => $cal->valid($day) ? $day : null] + $cal->page($year, $month);
+            'chosen' => $chosen, 'shown' => $shown, 'events' => CampaignDate::between($cal, $dated, $from, $cal->number([$year, $last, $cal->daysIn($year, $last)])),
+            'on_day' => $shown === null ? [] : CampaignDate::between($cal, $dated, $on, $on),
+            'misfits' => $c['can_edit'] ? array_column(array_filter($dated, fn ($d) => !$d['date']->fits($cal)), 'note') : [],
+            'revealed' => $c['can_edit'] ? array_column($app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null] + $page;
     }
 
     public function form(string $slug, string $uid): void
@@ -91,9 +101,11 @@ final class CalendarController extends Controller
                 $moved[$m['was']] ??= $i + 1;
             }
         }
-        $this->app->date->monthsMoved($uid, $moved);
+        $this->app->date->monthsMoved($c, $uid, $moved);
+        $misfits = count(array_filter($this->app->date->dated($c, $this->gm($c), $uid), fn ($d) => !$d['date']->fits($cal)));
         $now = $this->app->date->get($this->campaign($slug), $this->gm($c));
-        App::flash('Saved.' . ($now !== null && $now['note']['uid'] === $uid && $now['date'] === null ? ' The current date no longer exists in this calendar, so set it again.' : ''));
+        App::flash('Saved.' . ($now !== null && $now['note']['uid'] === $uid && $now['date'] === null ? ' The current date no longer exists in this calendar, so set it again.' : '')
+            . ($misfits ? ' ' . ($misfits === 1 ? 'One note has a date that' : "$misfits notes have dates that") . ' no longer exist' . ($misfits === 1 ? 's' : '') . '. See the list under the month.' : ''));
         throw new Redirect("/c/$slug/note/$uid");
     }
 

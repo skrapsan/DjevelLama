@@ -16,6 +16,7 @@ final class Types
         'item' => ['Items', 'item', 'Items', "Description.\n\n:::secret True properties\n\n:::\n", 'world'],
         'ability' => ['Spells and abilities', 'spell or ability', 'Abilities', "Effect.\n", 'world'],
         'calendar' => ['Calendars', 'calendar', 'Calendars', "", 'world'],
+        'event' => ['Events', 'event', 'Events', "", 'world'],
         'session' => ['Sessions', 'session', 'Sessions', "## Recap\n\n## Loot and rewards\n\n:::secret Prep and loose threads\n\n:::\n", 'campaign'],
     ];
 

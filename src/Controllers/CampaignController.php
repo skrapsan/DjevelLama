@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\Types;
+use DjevelLama\Notes\{CampaignDate, Types};
 
 final class CampaignController extends Controller
 {
@@ -68,7 +68,13 @@ final class CampaignController extends Controller
         foreach ($recent as $n) {
             $counts[$n['type']]++;
         }
-        $this->app->render('campaign', ['title' => $c['name'], 'ctx' => $c, 'now' => $this->app->date->get($c, $c['viewer']), 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
+        $now = $this->app->date->get($c, $c['viewer']);
+        $events = [];
+        if ($now !== null && $now['date'] !== null) {
+            $today = $now['calendar']->number($now['date']);
+            $events = CampaignDate::between($now['calendar'], $this->app->date->dated($c, $c['viewer'], $now['note']['uid']), $today, $today);
+        }
+        $this->app->render('campaign', ['title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
     }
 
     public function settings(string $slug): void

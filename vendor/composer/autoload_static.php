@@ -111,6 +111,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Notes\\ImageEmbeds' => __DIR__ . '/../..' . '/src/Notes/ImageEmbeds.php',
         'DjevelLama\\Notes\\ImageStore' => __DIR__ . '/../..' . '/src/Notes/ImageStore.php',
         'DjevelLama\\Notes\\Markdown' => __DIR__ . '/../..' . '/src/Notes/Markdown.php',
+        'DjevelLama\\Notes\\NoteDate' => __DIR__ . '/../..' . '/src/Notes/NoteDate.php',
         'DjevelLama\\Notes\\NoteException' => __DIR__ . '/../..' . '/src/Notes/NoteException.php',
         'DjevelLama\\Notes\\NoteStore' => __DIR__ . '/../..' . '/src/Notes/NoteStore.php',
         'DjevelLama\\Notes\\Pins' => __DIR__ . '/../..' . '/src/Notes/Pins.php',
