@@ -55,11 +55,13 @@ final class NoteController extends Controller
             }
         }
         $tree = $this->app->notes->tree($c, $c['viewer']);
+        $backlinks = $this->app->notes->backlinks($c, $note, $c['viewer']);
+        $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
         $this->app->render('note', ['tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
             'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals) : null,
             'choices' => $note['type'] === 'map' && $c['can_edit'] ? $tree->flat() : [],
             'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $pictures, $reveals),
-            'backlinks' => $this->app->notes->backlinks($c, $note, $c['viewer'])]);
+            'onMaps' => $onMaps, 'backlinks' => array_filter($backlinks, fn ($b) => !in_array($b['uid'], array_column($onMaps, 'uid'), true))]);
     }
 
     public function createForm(string $slug): void

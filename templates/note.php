@@ -8,6 +8,8 @@
     <p class="quiet"><?= e(ucfirst(Types::singular($note['type']))) ?><?php if ($ctx['can_edit']): ?>, <?= $note['campaign_id'] === null ? 'shared by every campaign in ' . e($ctx['world_name']) : 'only in this campaign' ?><?php endif ?></p></div>
     <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Edit</a><?php endif ?>
   </header>
+  <?php $mapLink = fn (array $m): string => '<a href="' . url("/c/{$ctx['slug']}/note/{$m['uid']}#{$m['pin']}") . '">' . icon('map') . ' ' . e($m['title']) . '</a>'; ?>
+  <?php if ($note['type'] === 'map' && $onMaps): ?><nav class="larger" aria-label="Larger maps"><span>Zoom out to</span><ul><?php foreach ($onMaps as $m): ?><li><?= $mapLink($m) ?></li><?php endforeach ?></ul></nav><?php endif ?>
   <?php if ($map): ?><div class="map-area"><?php require __DIR__ . '/map.php' ?></div>
   <?php elseif ($note['type'] === 'map' && $ctx['can_edit']): ?><p class="map-area">This map has no picture yet. <a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Choose one</a>, and then you can put pins on it.</p>
   <?php endif ?>
@@ -33,6 +35,9 @@
     <?php endif ?>
     <?php if ($tags = $doc->list('tags')): ?>
     <section><h2>Tags</h2><p><?php foreach ($tags as $t): ?><a href="<?= url("/c/{$ctx['slug']}/search?q=" . rawurlencode("#$t")) ?>">#<?= e($t) ?></a> <?php endforeach ?></p></section>
+    <?php endif ?>
+    <?php if ($note['type'] !== 'map' && $onMaps): ?>
+    <section><h2>Show on map</h2><ul><?php foreach ($onMaps as $m): ?><li><?= $mapLink($m) ?></li><?php endforeach ?></ul></section>
     <?php endif ?>
     <section><h2>Linked from</h2>
     <?php if ($backlinks): ?><ul><?php foreach ($backlinks as $b): ?><li><a href="<?= url("/c/{$ctx['slug']}/note/{$b['uid']}") ?>"><?= icon($b['type'], true) ?> <?= e($b['title']) ?></a></li><?php endforeach ?></ul>

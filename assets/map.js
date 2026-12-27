@@ -26,7 +26,8 @@
   const tidyLabels = () => {
     const taken = [];
     const w = fit * view.zoom, h = w / ratio;
-    for (const l of labels) {
+    const chosen = l => l.pin.id === location.hash.slice(1);
+    for (const l of labels.toSorted((a, b) => chosen(b) - chosen(a))) {
       const x = parseFloat(l.holder.getAttribute('x')) / 100 * w, y = parseFloat(l.holder.getAttribute('y')) / 100 * h;
       const area = [x - l.width / 2, y, x + l.width / 2, y + l.height];
       const clash = taken.some(t => area[0] < t[2] && area[2] > t[0] && area[1] < t[3] && area[3] > t[1]);
@@ -280,6 +281,21 @@
     if (['x', 'y', 'zoom'].every(k => Number.isFinite(saved[k]))) view = saved;
     if (wasEditing && editButton) setEditing(true);
   } catch { /* storage is off */ }
+  // A link such as #p1a2b3c shows one pin.
+  const showChosen = () => {
+    const pin = pins.find(p => p.id === location.hash.slice(1));
+    pins.forEach(p => p.classList.toggle('is-chosen', p === pin));
+    if (!pin) return;
+    pin.parentNode.append(pin); // on top of its neighbours
+    const [x, y] = placeOf(pin);
+    view = { x: x / 100, y: y / 100, zoom: Math.max(2, view.zoom) };
+    if (fit > 0) draw();
+    // The browser scrolls to the pin itself, which can leave most of the map out of sight.
+    const showMap = () => box.scrollIntoView({ block: 'center' });
+    if (document.readyState === 'complete') showMap(); else window.addEventListener('load', showMap, { once: true });
+  };
+  window.addEventListener('hashchange', showChosen);
+  showChosen();
   new ResizeObserver(measure).observe(map);
   measure();
 })();

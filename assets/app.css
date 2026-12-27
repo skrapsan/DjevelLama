@@ -214,6 +214,9 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .pin text { font: 700 1rem var(--sans); text-anchor: middle; fill: #1d2338; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
 .pin.is-crowded text { opacity: 0; }
 .pin:is(:hover, :focus-visible) text { opacity: 1; }
+:is(.pin:target, .pin.is-chosen) path { stroke: var(--marigold); stroke-width: 4; stroke-dasharray: none; }
+.larger { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .2rem .7rem; margin: -.4rem 0 1rem; }
+.larger ul { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; list-style: none; margin: 0; padding: 0; }
 a.pin:hover path { stroke: var(--marigold); }
 .pin:focus { outline: none; }
 .pin:focus-visible path { stroke: var(--marigold); stroke-width: 4; stroke-dasharray: none; }

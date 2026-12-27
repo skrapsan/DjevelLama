@@ -84,6 +84,33 @@ final class NoteStore
         return array_values($out);
     }
 
+    /**
+     * The maps with a pin for this note that the viewer can see.
+     *
+     * @param list<array> $backlinks from backlinks(), for the same note and viewer
+     * @return list<array> note rows, with the pin's id as `pin`
+     */
+    public function onMaps(array $c, array $note, Viewer $v, array $backlinks): array
+    {
+        $maps = array_filter($backlinks, fn ($n) => $n['type'] === 'map');
+        $names = $maps ? $this->names($c) : [];
+        $out = [];
+        foreach ($maps as $map) {
+            try {
+                [$doc] = $this->read($c, $map);
+            } catch (NoteException) {
+                continue; // the map's own page explains what is wrong
+            }
+            $pin = array_find_key(Pins::read($doc->meta), fn ($p, $id) => $p['note'] !== ''
+                && ($names[WikiLinks::key($p['note'])]['uid'] ?? null) === $note['uid']
+                && (!$p['hidden'] || $v->canSee($map['uid'], $id)));
+            if ($pin !== null) {
+                $out[] = $map + ['pin' => $pin];
+            }
+        }
+        return $out;
+    }
+
     /** @return list<array> note rows with an excerpt. Text the viewer cannot see never matches. */
     public function search(array $c, Viewer $v, string $query): array
     {

@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 1 of 7.** The wiki, accounts, roles and reveals work. Calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 2 of 7.** The wiki, accounts, roles, reveals, pictures and maps work. Calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -48,7 +48,7 @@ Create a note of the type **Maps** and choose or upload its picture. On the save
 - A pin that links to a note follows that note: players see the pin once the note is revealed to them. Until then nothing on the page shows that it is there.
 - A pin with only a label is seen by everyone who can see the map.
 - To hide any pin, choose **Only those I choose** in its form. Tick nobody to keep it hidden, and reveal it later under **On this map**, to the party or to single players. A linked note must be revealed too. In a map shared by several campaigns, the pin is then hidden in all of them, and each campaign reveals it separately.
-- A pin can link to another map.
+- A pin can link to another map. The smaller map then has a **Zoom out to** link back to that place on the larger one. Other pinned notes have **Show on map**. Players get these links only when they can see the pin.
 
 For game masters, red pins are hidden from players and green ones are revealed. The pins are stored as `pins` in the map's file. Earlier versions of a note bring back its text, not its pins.
 
