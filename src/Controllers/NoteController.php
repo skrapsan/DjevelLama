@@ -227,7 +227,7 @@ final class NoteController extends Controller
             return;
         }
         if ($in['move_today'] !== '' && $in['type'] === 'session' && $date !== null) {
-            $this->app->date->set($c, $date->calendar, $date->end);
+            $this->app->date->moveTo($c, $date->calendar, $date->end);
             App::flash('Saved, and moved the current date.');
         } else {
             App::flash('Saved.');
@@ -305,7 +305,7 @@ final class NoteController extends Controller
         return is_string($uid) && !isset($calendars[$uid]);
     }
 
-    private static function realDate(mixed $s): ?\DateTimeImmutable
+    public static function realDate(mixed $s): ?\DateTimeImmutable
     {
         $d = is_string($s) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $s, new \DateTimeZone('UTC')) : false;
         return $d && $d->format('Y-m-d') === $s ? $d : null;
@@ -314,7 +314,7 @@ final class NoteController extends Controller
     /**
      * The date of a note, for those who can see its calendar.
      *
-     * @return ?array{text:string,url:string,note:array,closed:bool} text is empty when the date does not exist any more
+     * @return ?array{text:string,url:string,note:array,also:array,closed:bool} text is empty when the date does not exist any more
      */
     private function when(array $c, Document $doc): ?array
     {
@@ -334,6 +334,7 @@ final class NoteController extends Controller
         }
         [$y, $m, $d] = $date->start;
         return ['text' => $fits ? $date->format($cal) : '', 'url' => "/c/{$c['slug']}/note/{$note['uid']}" . ($fits ? "?year=$y&month=$m&day=$d#calendar" : ''), 'note' => $note,
+            'also' => $fits ? $this->app->date->elsewhere($c, $c['viewer'], $note['uid'], $date->start, $date->end) : [],
             'closed' => $c['can_edit'] && !$this->app->db->value("SELECT 1 FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ''", [$c['id'], $note['uid']])];
     }
 

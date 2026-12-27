@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 3 of 7 is under way.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events and sessions work. A timeline, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 3 of 7.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions and the timeline work. Custom fields, player journals, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -13,6 +13,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Maps you can zoom and move around, with pins that link to notes
 - Your own calendars, with months, weekdays, leap years, festival days and moons, and a current date for each campaign
 - Events and sessions on the calendar, over one or several days, or every year
+- A timeline of everything with a date, and dates converted between calendars
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
@@ -76,7 +77,15 @@ The calendar shows a note on all its days. Players see it there only when the no
 
 When you change a calendar, dates follow their months. If a day or month is removed, the calendar lists the notes whose dates no longer exist.
 
-A note's date is stored as `game_date` in its file: the calendar's `id`, and `start` and `end` as year, month number and day. The real date of a session is `played`.
+## Timeline and several calendars
+
+**Timeline** in the sidebar lists every note with a date, in order. Choose a type or a tag to see less. Players see only what is revealed to them.
+
+A world can have several calendars. Open one and choose **Link to another calendar**, and then write one day as it is called in both. From then on, dates are shown in both calendars, and the month view and the timeline include the events of both. With three or more, link each one to any of the others.
+
+Players see a converted date only when both calendars are revealed to them. The campaign's front page keeps to one calendar. To change which, open the other one and choose **Use this calendar for the campaign**.
+
+The link is stored as `same_day` in the file of the calendar you started from. A note's date is stored as `game_date` in its file: the calendar's `id`, and `start` and `end` as year, month number and day. The real date of a session is `played`.
 
 ## Arranging notes
 

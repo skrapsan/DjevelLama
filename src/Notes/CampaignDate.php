@@ -37,53 +37,130 @@ final class CampaignDate
         return is_array($doc->meta['calendar'] ?? null) ? Calendar::create($doc->meta['calendar']) : null;
     }
 
-    /** @return array<string,array{note:array,calendar:Calendar}> the calendars someone can see that are set up, by note uid */
+    /** @return array<string,array{note:array,calendar:Calendar,same:?SameDay}> the calendars someone can see that are set up, by note uid */
     public function calendars(array $c, Viewer $v): array
     {
         $found = [];
         foreach ($this->notes->visible($c, $v, 'calendar') as $note) {
             try {
-                $calendar = self::calendar($this->notes->read($c, $note)[0]);
+                [$doc] = $this->notes->read($c, $note);
+                $calendar = self::calendar($doc);
             } catch (NoteException) {
                 continue;
             }
             if ($calendar !== null) {
-                $found[$note['uid']] = ['note' => $note, 'calendar' => $calendar];
+                $found[$note['uid']] = ['note' => $note, 'calendar' => $calendar, 'same' => SameDay::read($doc->meta)];
             }
         }
         return $found;
     }
 
     /**
-     * The notes someone can see that have a date in a calendar. Ask only about calendars they can see.
+     * A calendar and those linked to it, of the ones someone can see. A link may go through a calendar they cannot see.
      *
-     * @return list<array{note:array,date:NoteDate}>
+     * @return array<string,array{note:array,calendar:Calendar,offset:int}> offset is added to day numbers to get those of $uid
      */
-    public function dated(array $c, Viewer $v, string $calendarUid): array
+    public function linked(array $c, Viewer $v, string $uid): array
     {
-        $rows = $this->db->all('SELECT n.*, d.* FROM {note_dates} d JOIN {notes} n ON n.id = d.note_id
-            WHERE d.calendar_uid = ? AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title', [$calendarUid, $c['world_id'], $c['id']]);
+        $all = $this->calendars($c, new Viewer($this->db, (int) $c['id'], true, 0));
+        $found = [];
+        foreach (isset($all[$uid]) ? SameDay::offsets($all, $uid) : [] as $other => $offset) {
+            if ($v->canSee($other)) {
+                $found[$other] = ['note' => $all[$other]['note'], 'calendar' => $all[$other]['calendar'], 'offset' => $offset];
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * The same days in the other calendars that someone can see.
+     *
+     * @return list<array{note:array,text:string,start:array{int,int,int}}>
+     */
+    public function elsewhere(array $c, Viewer $v, string $uid, array $start, array $end): array
+    {
+        $linked = $this->linked($c, $v, $uid);
+        $own = $linked[$uid]['calendar'] ?? null;
+        $found = [];
+        foreach ($own === null ? [] : $linked as $other => ['note' => $note, 'calendar' => $cal, 'offset' => $offset]) {
+            [$a, $b] = [$cal->date($own->number($start) - $offset), $cal->date($own->number($end) - $offset)];
+            if ($other !== $uid && $cal->valid($a) && $cal->valid($b)) {
+                $found[] = ['note' => $note, 'text' => $cal->formatRange($a, $b), 'start' => $a];
+            }
+        }
+        return $found;
+    }
+
+    /** The campaign's current date in a calendar, also if it is written in one linked to it. */
+    public function today(array $c, Viewer $v, string $uid): ?array
+    {
+        $now = $this->get($c, $v);
+        if ($now === null || $now['date'] === null || $now['note']['uid'] === $uid) {
+            return $now['date'] ?? null;
+        }
+        $linked = $this->linked($c, $v, $uid);
+        $offset = $linked[$now['note']['uid']]['offset'] ?? null;
+        $date = $offset === null || !isset($linked[$uid]) ? null : $linked[$uid]['calendar']->date($now['calendar']->number($now['date']) + $offset);
+        return $date !== null && $linked[$uid]['calendar']->valid($date) ? $date : null;
+    }
+
+    /** Moves the current date to a day in any calendar. The campaign keeps its own calendar if the two are linked. */
+    public function moveTo(array $c, string $uid, array $date): void
+    {
+        $linked = $c['calendar_uid'] === null ? [] : $this->linked($c, new Viewer($this->db, (int) $c['id'], true, 0), $c['calendar_uid']);
+        if (isset($linked[$uid], $linked[$c['calendar_uid']])) {
+            $own = $linked[$c['calendar_uid']]['calendar'];
+            $there = $own->date($linked[$uid]['calendar']->number($date) + $linked[$uid]['offset']);
+            if ($own->valid($there)) {
+                [$uid, $date] = [$c['calendar_uid'], $there];
+            }
+        }
+        $this->set($c, $uid, $date);
+    }
+
+    /**
+     * The notes someone can see that have a date in a calendar, or in one linked to it that they can also see.
+     *
+     * @return list<array{note:array,date:NoteDate,calendar:Calendar,offset:int}>
+     */
+    public function dated(array $c, Viewer $v, string $uid): array
+    {
+        $found = [];
         $date = fn (array $r, string $w): array => [(int) $r["{$w}_year"], (int) $r["{$w}_month"], (int) $r["{$w}_day"]];
-        return array_map(fn ($r) => ['note' => $r, 'date' => new NoteDate($calendarUid, $date($r, 'start'), $date($r, 'end'), (bool) $r['yearly'])],
-            array_values(array_filter($rows, fn ($r) => $v->canSee($r['uid']))));
+        foreach ($this->linked($c, $v, $uid) as $of => ['calendar' => $calendar, 'offset' => $offset]) {
+            $rows = $this->db->all('SELECT n.*, d.* FROM {note_dates} d JOIN {notes} n ON n.id = d.note_id
+                WHERE d.calendar_uid = ? AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title', [$of, $c['world_id'], $c['id']]);
+            foreach ($rows as $r) {
+                if ($v->canSee($r['uid'])) {
+                    $found[] = ['note' => $r, 'date' => new NoteDate($of, $date($r, 'start'), $date($r, 'end'), (bool) $r['yearly']), 'calendar' => $calendar, 'offset' => $offset];
+                }
+            }
+        }
+        return $found;
     }
 
     /**
      * What happens between two days, both included, in order.
      *
-     * @param list<array{note:array,date:NoteDate}> $dated
+     * @param list<array{note:array,date:NoteDate,calendar:Calendar,offset:int}> $dated
      * @return list<array{note:array,first:int,last:int}>
      */
-    public static function between(Calendar $calendar, array $dated, int $from, int $to): array
+    public static function between(array $dated, int $from, int $to): array
     {
         $found = [];
         foreach ($dated as $d) {
-            foreach ($d['date']->between($calendar, $from, $to) as [$first, $last]) {
-                $found[] = ['note' => $d['note'], 'first' => $first, 'last' => $last];
+            foreach ($d['date']->between($d['calendar'], $from - $d['offset'], $to - $d['offset']) as [$first, $last]) {
+                $found[] = ['note' => $d['note'], 'first' => $first + $d['offset'], 'last' => $last + $d['offset']];
             }
         }
-        usort($found, fn ($a, $b) => $a['first'] <=> $b['first'] ?: $b['last'] <=> $a['last']);
+        usort($found, self::inOrder(...));
         return $found;
+    }
+
+    /** By the first day, and then the longest first. */
+    public static function inOrder(array $a, array $b): int
+    {
+        return $a['first'] <=> $b['first'] ?: $b['last'] <=> $a['last'];
     }
 
     /**

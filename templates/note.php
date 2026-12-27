@@ -10,6 +10,7 @@
   </header>
   <?php if ($when || $played): ?><div class="when">
     <?php if ($when): ?><p><?php if ($when['text'] !== ''): ?><?= icon('calendar') ?> <a href="<?= url($when['url']) ?>"><?= e($when['text']) ?></a><?php else: ?><span class="error">Its date no longer exists in <?= e($when['note']['title']) ?>.</span> <a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/edit") ?>">Set it again</a><?php endif ?>
+    <?php foreach ($when['also'] as $a): ?><small><?= e($a['text']) ?> in <a href="<?= url("/c/{$ctx['slug']}/note/{$a['note']['uid']}?year={$a['start'][0]}&month={$a['start'][1]}&day={$a['start'][2]}#calendar") ?>"><?= e($a['note']['title']) ?></a></small><?php endforeach ?>
     <?php if ($when['closed'] && $when['text'] !== ''): ?><small>Players see this date once you reveal <a href="<?= url("/c/{$ctx['slug']}/note/{$when['note']['uid']}") ?>"><?= e($when['note']['title']) ?></a>.</small><?php endif ?></p><?php endif ?>
     <?php if ($played): ?><p class="quiet">Played <?= $played->format('j F Y') ?></p><?php endif ?></div><?php endif ?>
   <?php $mapLink = fn (array $m): string => '<a href="' . url("/c/{$ctx['slug']}/note/{$m['uid']}#{$m['pin']}") . '">' . icon('map') . ' ' . e($m['title']) . '</a>'; ?>

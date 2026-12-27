@@ -313,7 +313,7 @@ final class NoteStore
         });
     }
 
-    /** Replaces some of the properties at the top of a note's file, if nobody has changed the file since it was read. */
+    /** Replaces some of the properties at the top of a note's file, or removes those set to [], if nobody has changed the file since it was read. */
     public function changeMeta(array $c, array $note, string $baseHash, array $meta): void
     {
         $this->files->locked($c, function () use ($c, $note, $baseHash, $meta): void {
@@ -321,31 +321,36 @@ final class NoteStore
             if (!hash_equals($hash, $baseHash)) {
                 throw new NoteException('Someone else changed this note while you were editing. Open it again in another tab, and make your changes there.');
             }
-            $doc->meta = array_merge($doc->meta, $meta);
+            $doc->meta = array_filter(array_merge($doc->meta, $meta), fn ($v) => $v !== []);
             WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
             $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
         });
     }
 
     /**
-     * Follows months to their new place after a calendar has changed, in every note with a date in it.
+     * Follows months to their new place after a calendar has changed, in every note with a date in it and every link between calendars.
      *
      * @param array<int,int> $moved old month number => new one. A month that is not listed is gone.
      */
     public function monthsMoved(array $c, string $calendarUid, array $moved): void
     {
         $this->files->locked($c, function () use ($c, $calendarUid, $moved): void {
-            $rows = $this->db->all('SELECT n.* FROM {notes} n JOIN {note_dates} d ON d.note_id = n.id WHERE d.calendar_uid = ? AND n.world_id = ?', [$calendarUid, $c['world_id']]);
+            $rows = $this->db->all("SELECT n.* FROM {notes} n LEFT JOIN {note_dates} d ON d.note_id = n.id WHERE n.world_id = ? AND (d.calendar_uid = ? OR n.type = 'calendar')", [$c['world_id'], $calendarUid]);
             foreach ($rows as $note) {
                 try {
                     [$doc] = $this->read($c, $note);
                 } catch (NoteException) {
                     continue; // its own page explains what is wrong
                 }
-                $date = NoteDate::read($doc->meta);
-                $new = $date?->monthsMoved($moved);
-                if ($new != $date) {
-                    $doc->meta['game_date'] = $new->toArray();
+                $before = $doc->meta;
+                $date = NoteDate::read($before);
+                if ($date?->calendar === $calendarUid) {
+                    $doc->meta['game_date'] = $date->monthsMoved($moved)->toArray();
+                }
+                if ($note['type'] === 'calendar' && ($link = SameDay::read($before))) {
+                    $doc->meta['same_day'] = $link->monthsMoved($note['uid'], $calendarUid, $moved)->toArray();
+                }
+                if ($doc->meta != $before) {
                     WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
                     $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
                 }

@@ -125,6 +125,16 @@ $check('dates: days that are gone are nowhere', !$at([2023, 2, 29])->fits($own) 
 $round = fn (NoteDate $d) => NoteDate::read(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['game_date' => $d->toArray()], ''))->toString())->meta) == $d;
 $check('dates: written and read back unchanged', $round($at([-5, 2, 3])) && $round($at([5, 2, 3], [6, 1, 1], true)));
 $check('dates: nonsense is not a date', array_all(['2024-01-01', [], ['calendar' => 'abcdefghijkl', 'start' => [1, 2]], ['calendar' => '../../../etc', 'start' => [1, 2, 3]], ['calendar' => 'abcdefghijkl', 'start' => [1, 'x', 3]]], fn ($d) => NoteDate::read(['game_date' => $d]) === null));
+use DjevelLama\Notes\SameDay;
+$simple = Calendar::preset('simple');
+$net = ['own' => ['calendar' => $own, 'same' => null], 'simple' => ['calendar' => $simple, 'same' => new SameDay([1, 1, 1], 'own', [2026, 1, 1])], 'odd' => ['calendar' => $odd, 'same' => new SameDay([1492, 2, 1], 'simple', [1, 2, 1])],
+    'alone' => ['calendar' => $simple, 'same' => new SameDay([1, 1, 31], 'own', [1, 1, 1])]];
+$off = SameDay::offsets($net, 'own');
+$check('links: from calendar to calendar, through another', $own->date($simple->number([1, 12, 30]) + $off['simple']) === [2026, 12, 26] && $own->date($odd->number([1492, 2, 2]) + $off['odd']) === [2026, 2, 1]);
+$check('links: the same both ways, and only with days that exist', SameDay::offsets($net, 'odd')['own'] === -$off['odd'] && array_keys($off) === ['own', 'simple', 'odd'] && SameDay::offsets($net, 'alone') === ['alone' => 0]);
+$link = new SameDay([5, 2, 3], 'abcdefghijkl', [-7, 1, 9]);
+$check('links: written, read and moved', SameDay::read(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['same_day' => $link->toArray()], ''))->toString())->meta) == $link && SameDay::read(['same_day' => 'x']) === null
+    && $link->monthsMoved('own', 'abcdefghijkl', [1 => 4])->toArray() === ['date' => [5, 2, 3], 'calendar' => 'abcdefghijkl', 'other' => [-7, 4, 9]] && $link->monthsMoved('own', 'own', [])->date === [5, 0, 3]);
 $e = fn (int $a, int $b) => ['first' => $a, 'last' => $b];
 $check('dates: overlapping events get their own lines', CampaignDate::lines([$e(1, 5), $e(1, 2), $e(3, 3), $e(5, 6), $e(6, 7)]) === [[$e(1, 5), $e(6, 7)], [$e(1, 2), $e(3, 3), $e(5, 6)]]);
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));

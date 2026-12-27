@@ -72,7 +72,7 @@ final class CampaignController extends Controller
         $events = [];
         if ($now !== null && $now['date'] !== null) {
             $today = $now['calendar']->number($now['date']);
-            $events = CampaignDate::between($now['calendar'], $this->app->date->dated($c, $c['viewer'], $now['note']['uid']), $today, $today);
+            $events = CampaignDate::between($this->app->date->dated($c, $c['viewer'], $now['note']['uid']), $today, $today);
         }
         $this->app->render('campaign', ['title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
     }

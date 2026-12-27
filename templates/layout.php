@@ -62,6 +62,7 @@
   <?php endif ?>
   <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/c/{$c['slug']}/new") ?>">New note</a><?php endif ?>
   </div>
+  <a href="<?= url("/c/{$c['slug']}/timeline") ?>"<?= $title === 'Timeline' && isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a>
   <?php if ($c['is_gm']): ?>
   <a href="<?= url("/c/{$c['slug']}/images") ?>">Images</a>
   <a href="<?= url("/c/{$c['slug']}/settings") ?>">Members and settings</a>
