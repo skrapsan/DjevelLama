@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 3 of 10.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions and the timeline work. Custom fields, player journals, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 4 of 10.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline and the visual editor work. Custom fields, player journals, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -10,6 +10,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
 - Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, events, and sessions
 - Templates for each entry type, with hints that only show in the editor
+- A visual editor, if you would rather not write Markdown
 - Pictures in notes, beside the text or on their own, which players can open only when the text showing them is revealed
 - Maps you can zoom and move around, with pins that link to notes
 - Your own calendars, with months, weekdays, leap years, festival days and moons, and a current date for each campaign
@@ -36,6 +37,16 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 **Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
 
 **Backup:** you need both `data/worlds` (your notes) and a database export (accounts, roles and what has been revealed).
+
+## The visual editor
+
+Turn it on or off with the **Visual editor** button above the text of a note. Your choice is remembered for you alone, on all your devices. Notes are still saved as Markdown, so people who write in different ways can work on the same note.
+
+- Type `[[` to link to a note, or select some words and choose **Link**. Click a link to change it.
+- Secrets are boxes with a title. Text cannot slip out of one: only **Stop hiding** removes the box and keeps its text.
+- Typing `## `, `- `, `1. `, `> ` or `**bold**` works too, and pasted Markdown is understood.
+- Things it cannot show without changing them, such as task lists, code and HTML, are in a dashed box with an **Edit as Markdown** button.
+- Parts of the note you do not touch are saved exactly as they were.
 
 ## Pictures
 
@@ -136,8 +147,15 @@ php tests/unit.php
 python3 tests/e2e.py http://localhost:8080 db
 ```
 
-The second one needs a fresh site that has not been installed yet. How it all fits together is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The second one needs a fresh site that has not been installed yet.
+
+`assets/editor.js` is built from the `editor` folder. Running DjevelLama never needs Node.js, but changing the visual editor does:
+
+```bash
+cd editor && npm ci && npm test && npm run build
+```
+ How it all fits together is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Licence
 
-DjevelLama is free software under the [GNU AGPL, version 3 or later](LICENSE). If you host a changed version for others, you must offer them its source. The licence does not cover the notes you write. Libraries in `vendor/` and the Alegreya fonts (SIL Open Font License) keep their own licences.
+DjevelLama is free software under the [GNU AGPL, version 3 or later](LICENSE). If you host a changed version for others, you must offer them its source. The licence does not cover the notes you write. Libraries in `vendor/`, those built into the visual editor ([list](editor/LICENSES.txt)), and the Alegreya fonts (SIL Open Font License) keep their own licences.

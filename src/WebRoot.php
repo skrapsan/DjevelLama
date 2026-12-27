@@ -9,7 +9,7 @@ namespace DjevelLama;
  */
 final class WebRoot
 {
-    private const PRIVATE = ['config', 'data', 'docs', 'migrations', 'src', 'templates', 'tests', 'vendor'];
+    private const PRIVATE = ['config', 'data', 'docs', 'editor', 'migrations', 'src', 'templates', 'tests', 'vendor'];
 
     /** @return bool false when the main file is missing and cannot be written */
     public static function repair(string $root): bool

@@ -203,6 +203,10 @@ gm.post('/navigation', low, mode='type', back=low)
 check('switch to by type', gm.path == low and '/type/faction' in rail(gm) and 'Topnote' not in rail(gm))
 gm.post('/navigation', low, mode='tree', back='//evil.example')
 check('switch back, and only to this site', gm.path == '/' and 'Topnote' in rail(gm.go(C)))
+gm.post('/visual-editor', low, visual='1')
+check('the visual editor is remembered', ' data-visual>' in gm.go(C + '/new?type=item').text or ' data-visual ' in gm.text)
+gm.post('/visual-editor', low, visual='0')
+check('and can be turned off', ' data-visual ' not in gm.go(C + '/new?type=item').text and ' data-visual>' not in gm.text)
 gm.post(mid + '/delete', mid + '/edit')
 check('children move up when the parent is deleted', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
 gm.post(C + '/reindex', C + '/settings')
@@ -472,7 +476,7 @@ check('removed player loses access', bob.go(C).status == 404)
 gm.post(olga + '/delete', olga + '/edit')
 check('deleted note is gone', gm.go(olga).status == 404 and alice.go(olga).status == 404)
 
-for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php', '/.htaccess', '/README.md', '/compose.yaml', '/vendor/autoload.php', '/data/.gitignore', '/tests/e2e.py'):
+for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php', '/.htaccess', '/README.md', '/compose.yaml', '/vendor/autoload.php', '/data/.gitignore', '/tests/e2e.py', '/editor/package.json'):
     b = Browser().go(p)
     check(f'not downloadable: {p}', b.status in (400, 403, 404) or (b.path == '/login' and 'CULTTEXT' not in b.text))
 HOST = re.match(r'https?://[^/]+', BASE)[0]
@@ -488,6 +492,7 @@ try:
 except urllib.error.HTTPError as err:
     check('a missing file does not start a session', err.status == 404 and 'Set-Cookie' not in err.headers)
 
+check('the visual editor is served', Browser().go('/assets/editor.js').status == 200)
 check('styles are served', Browser().go('/assets/app.css').status == 200)
 check('old /public addresses still work', gm.go('/public' + C).path == C and gm.go('/public').path == '/')
 

@@ -67,6 +67,13 @@ final class AccountController extends Controller
         throw App::back();
     }
 
+    public function editor(): void
+    {
+        $u = $this->app->auth->requireUser();
+        $this->app->db->run('UPDATE {users} SET visual_editor = ? WHERE id = ?', [(int) (App::post('visual') === '1'), $u['id']]);
+        http_response_code(204);
+    }
+
     public function inviteForm(string $token, string $error = ''): void
     {
         $this->app->render('invite', ['title' => 'Join a campaign', 'invite' => $this->invite($token), 'token' => $token, 'error' => $error]);

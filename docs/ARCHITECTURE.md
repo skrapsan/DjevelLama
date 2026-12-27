@@ -40,4 +40,6 @@ The project folder is the web root, because simple hosting plans allow nothing o
 
 Plain PHP without a framework. `index.php` starts `src/App.php`, which holds the route table. Controllers are in `src/Controllers`, HTML in `templates`. Always print values with `e()`. JavaScript is optional everywhere.
 
+`editor/` is the source of the visual editor, built on ProseMirror. The result, `assets/editor.js`, is committed, and `assets/app.js` loads it only for those who turn it on. The text box stays in the page and always holds the Markdown that is saved. In `editor/src/markdown.js` every block remembers the lines it came from, and those lines are written back unless the block was changed. A block that would not look the same after being written anew is shown as Markdown instead. Before saving, `Source.text()` checks that everything is still inside the same secrets, and refuses if not. Its rules for links, pictures and secrets must follow `WikiLinks.php`, `ImageEmbeds.php` and `Secrets.php`.
+
 `vendor/` is committed on purpose, so the project can be uploaded without Composer. It holds only league/commonmark, symfony/yaml and what they need. Database changes go in a new numbered file in `migrations/`; never edit one that has been released.

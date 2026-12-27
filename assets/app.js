@@ -226,8 +226,24 @@
   const area = form.querySelector('#body');
   let dirty = false;
   form.addEventListener('input', () => { dirty = true; });
-  form.addEventListener('submit', () => { dirty = false; });
+  form.addEventListener('submit', e => {
+    if (visual && !pull()) { e.preventDefault(); return; }
+    dirty = false;
+  });
   window.addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+
+  // The visual editor stands in for the text box, which always holds the Markdown that is saved.
+  let visual = null;
+  const status = area.closest('.field').querySelector('.upload-status');
+  /** Fills the text box from the visual editor. False if that could show something hidden. */
+  const pull = () => {
+    const { text, safe } = visual.read();
+    if (safe) area.value = text;
+    else status.textContent = 'Not saved, because the text of a secret could have ended up outside it. Look for a line with only “:::” in the boxes with Markdown, and remove it.';
+    return safe;
+  };
+  let names = null; // titles and pictures to suggest, fetched when first needed
+  const known = () => (names ??= fetch(form.dataset.names).then(r => (r.ok ? r.json() : {})).catch(() => ({})));
 
   const insert = (text, start, end) => {
     area.focus();
@@ -242,17 +258,24 @@
     let scopeChosen = form.elements.parent.value !== '';
     scope.addEventListener('change', () => { scopeChosen = true; });
     type.addEventListener('change', () => {
+      if (visual && !pull()) return;
       for (const name of ['body', 'properties', 'tags']) {
         const field = form.elements[name], text = field.value.trim();
         if (text === '' || Object.values(starters).some(s => s[name].trim() === text)) field.value = starters[type.value][name];
       }
+      if (visual && visual.read().text !== area.value) visual.write(area.value);
       if (!scopeChosen) scope.value = starters[type.value].scope;
     });
   }
 
   form.querySelectorAll('[data-wrap]').forEach(wrap => {
     wrap.hidden = false;
+    wrap.addEventListener('mousedown', e => e.preventDefault()); // keeps the selection
     wrap.addEventListener('click', () => {
+      if (visual) {
+        if (wrap.dataset.wrap === 'hint') visual.makeHint(); else visual.makeSecret();
+        return;
+      }
       const s = area.selectionStart, e = area.selectionEnd, v = area.value;
       if (wrap.dataset.wrap === 'hint') {
         insert(`{{${v.slice(s, e)}}}`, s, e);
@@ -267,8 +290,9 @@
     });
   });
 
-  let names = null; // titles and pictures to suggest, fetched when first needed
+  let addImages = null, showPlacement = () => {};
   if (form.dataset.images) noteFields();
+  visualEditor();
 
   function noteFields() {
   const toggle = form.querySelector('[data-toggle-preview]');
@@ -297,7 +321,6 @@
 
   // Add pictures with the button, by pasting, or by dropping them on the text.
   const picker = form.querySelector('[data-add-image]');
-  const status = area.closest('.field').querySelector('.upload-status');
   picker.hidden = false;
   // Returns the picture's name, or null after explaining what went wrong.
   const upload = async (file, status) => {
@@ -317,10 +340,11 @@
       return null;
     }
   };
-  const addImages = async files => {
+  addImages = async files => {
     for (const file of files) {
       const name = await upload(file, status);
       if (!name) return;
+      if (visual) { await visual.addPicture(name); continue; }
       const at = area.selectionStart;
       const gap = at > 0 && area.value[at - 1] !== '\n' ? '\n\n' : '';
       insert(`${gap}![[${name}]]\n`, at, area.selectionEnd);
@@ -358,14 +382,17 @@
     const place = options.find(o => /^\s*(left|right|cent(er|re))\s*$/i.test(o));
     return { from: start + code.index, code: code[0], options, place };
   };
-  const showPlacement = () => {
+  showPlacement = () => {
+    const chosen = visual?.placement() ?? null;
     const picture = area.hidden ? null : pictureAt();
-    placement.hidden = !picture;
-    const now = picture?.place?.trim().toLowerCase().replace('centre', 'center');
+    placement.hidden = !picture && chosen === null;
+    const now = chosen ?? picture?.place?.trim().toLowerCase().replace('centre', 'center');
     placement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.place === now));
   };
   placement.addEventListener('click', e => {
-    const button = e.target.closest('button'), picture = button && pictureAt();
+    const button = e.target.closest('button');
+    if (button && visual) { visual.place(button.getAttribute('aria-pressed') === 'true' ? '' : button.dataset.place); return; }
+    const picture = button && pictureAt();
     if (!picture) return;
     const options = picture.options.filter(o => o !== picture.place);
     if (button.getAttribute('aria-pressed') !== 'true') options.unshift(button.dataset.place);
@@ -409,6 +436,52 @@
 
   }
 
+  function visualEditor() {
+    const toggle = form.querySelector('[data-visual-toggle]'), preview = form.querySelector('[data-toggle-preview]');
+    const helps = [form.querySelector('[data-markdown-help]'), form.querySelector('[data-visual-help]')];
+    const show = on => {
+      toggle.setAttribute('aria-pressed', on);
+      area.hidden = on;
+      if (preview) preview.hidden = on;
+      if (helps[1]) [helps[0].hidden, helps[1].hidden] = [on, !on];
+      showPlacement();
+    };
+    const open = async () => {
+      toggle.disabled = true;
+      try {
+        const { mount } = await import(form.dataset.editor);
+        if (area.hidden) preview?.click(); // back from the preview
+        visual = mount({ place: area, text: area.value, label: 'Text', names: known, addImages, changed: () => { dirty = true; }, moved: () => showPlacement() });
+        show(true);
+        return true;
+      } catch (e) {
+        console.error(e);
+        status.textContent = 'The visual editor could not be loaded. You can write Markdown instead.';
+        return false;
+      } finally {
+        toggle.disabled = false;
+      }
+    };
+    const close = () => {
+      const { text, safe } = visual.read();
+      area.value = text;
+      status.textContent = safe ? '' : 'Check the secrets before you save: a line with only “:::” may end one too early.';
+      visual.remove();
+      visual = null;
+      show(false);
+    };
+    toggle.hidden = false;
+    toggle.addEventListener('click', async () => {
+      if (visual) close(); else if (!await open()) return;
+      (visual ?? area).focus();
+      const data = new FormData();
+      data.set('_csrf', form.elements._csrf.value);
+      data.set('visual', visual ? '1' : '0');
+      fetch(form.dataset.choice, { method: 'POST', body: data }).catch(() => {}); // only a preference
+    });
+    if ('visual' in form.dataset) open();
+  }
+
   // Suggest note titles after [[ and pictures after ![[
   const list = document.createElement('ul');
   list.className = 'suggest';
@@ -443,9 +516,8 @@
   };
   area.addEventListener('input', async () => {
     if (query() === null) { picks = []; draw(); return; }
-    names ??= fetch(form.dataset.names).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
-    const known = await names;
-    const all = (wantsImage() ? known.images : known.notes) ?? [];
+    const { images, notes } = await known();
+    const all = (wantsImage() ? images : notes) ?? [];
     const q = query();
     const needle = (q ?? '').trim().toLowerCase();
     picks = q === null ? [] : all.filter(n => n.toLowerCase().includes(needle))

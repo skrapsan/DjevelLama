@@ -276,6 +276,40 @@ a.pin:hover path { stroke: var(--marigold); }
 .suggest { position: absolute; z-index: 5; top: 3.4rem; right: 1.4rem; min-width: 18rem; margin: 0; padding: .3rem; list-style: none; background: var(--raised); border: 1px solid var(--quiet); border-radius: 4px; box-shadow: 0 6px 20px #0004; }
 .suggest li { padding: .25rem .7rem; cursor: pointer; border-radius: 2px; }
 .suggest .active { background: #3a2d68; color: #fff; }
+.visual { position: relative; background: var(--raised); border: 1px solid var(--quiet); border-radius: 4px; }
+.visual:focus-within { border-color: var(--link); }
+.visual .ProseMirror { min-height: 24rem; padding: 1.2rem 1.5rem; outline: none; white-space: pre-wrap; white-space: break-spaces; font-variant-ligatures: none; }
+.visual .ProseMirror [contenteditable=false] { white-space: normal; }
+.visual .ProseMirror-separator { display: inline !important; border: 0 !important; margin: 0 !important; }
+.visual .ProseMirror-gapcursor { display: none; position: relative; pointer-events: none; }
+.visual .ProseMirror-gapcursor::after { content: ""; position: absolute; top: -.4rem; width: 1.5rem; border-top: 2px solid var(--ink); }
+.visual .ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.ve-drop { background: var(--marigold); }
+.ve-bar { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: .3rem; padding: .4rem; background: var(--raised); border-bottom: 1px solid var(--line); border-radius: 4px 4px 0 0; }
+.ve-bar :is(button, select), .ve-tools button, .visual .secret header button { padding: .25rem .7rem; font: 1rem/1.4 var(--sans); }
+.ve-bar button { min-width: 2.4rem; border-color: transparent; }
+.ve-bar select { width: auto; }
+.visual li > p { margin: 0; }
+.visual [align=right] { text-align: right; }
+.visual [align=center] { text-align: center; }
+.ve-picture + [data-soft] { display: none; }
+:is(.bar, .ve-bar) button.second[aria-pressed=true] { background: var(--link); color: var(--page); border-color: transparent; }
+.ve-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; font-family: var(--sans); }
+.ve-table .ve-tools { display: none; }
+.ve-table.has-cursor .ve-tools, .ve-table:hover .ve-tools { display: flex; }
+.visual .secret header { flex-wrap: nowrap; align-items: center; margin-bottom: .6rem; }
+.visual .secret header input { font-weight: 700; color: var(--hidden); }
+.visual .secret header button { flex: none; background: var(--hidden-ground); }
+.visual .secret > div > :first-child { margin-top: 0; }
+.visual .secret > div > :last-child { margin-bottom: 0; }
+.ve-raw { margin: 1rem 0; padding: .4rem .8rem; border: 1px dashed var(--quiet); border-radius: 4px; overflow-x: auto; }
+.ve-raw textarea { font: 1rem/1.45 ui-monospace, monospace; }
+.ve-raw .ve-picture-code { font-family: var(--sans); color: var(--quiet); }
+.ve-hint { color: var(--quiet); background: color-mix(in srgb, var(--marigold) 22%, transparent); border-radius: 3px; }
+.visual .wikilink { color: var(--link); text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
+.ve-picture { cursor: pointer; }
+.ve-picture strong { color: var(--hidden); }
+.visual .ProseMirror-selectednode { outline: 3px solid var(--marigold); outline-offset: 2px; }
 .danger { margin-top: 3rem; }
 .danger summary { cursor: pointer; color: var(--hidden); }
 .danger button { background: #93214b; }

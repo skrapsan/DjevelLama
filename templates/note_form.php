@@ -3,7 +3,7 @@
 <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif ?>
 <?php if ($notice): ?><p class="flash"><?= e($notice) ?></p><?php endif ?>
 <form method="post" class="stack editor" action="<?= url($note ? "/c/{$ctx['slug']}/note/{$note['uid']}/edit" : "/c/{$ctx['slug']}/new") ?>"
-  data-names="<?= url("/c/{$ctx['slug']}/names") ?>" data-images="<?= url("/c/{$ctx['slug']}/images") ?>" data-max="<?= $maxBytes ?>" data-preview="<?= url("/c/{$ctx['slug']}/preview") ?>"<?php if (!$note): ?> data-starters="<?= e(json_encode($starters)) ?>"<?php endif ?>><?= csrf() ?>
+  data-names="<?= url("/c/{$ctx['slug']}/names") ?>" data-images="<?= url("/c/{$ctx['slug']}/images") ?>" data-max="<?= $maxBytes ?>" data-preview="<?= url("/c/{$ctx['slug']}/preview") ?>" data-editor="<?= asset('editor.js') ?>" data-choice="<?= url('/visual-editor') ?>"<?= $user['visual_editor'] ? ' data-visual' : '' ?><?php if (!$note): ?> data-starters="<?= e(json_encode($starters)) ?>"<?php endif ?>><?= csrf() ?>
   <input type="hidden" name="hash" value="<?= e($in['hash']) ?>">
   <div class="row">
     <label class="grow">Title <input name="title" value="<?= e($in['title']) ?>" maxlength="150" required<?= $note ? '' : ' autofocus' ?>></label>
@@ -41,11 +41,13 @@
       <label class="button second" data-add-image hidden>Add image<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
       <span class="placement" role="group" aria-label="Picture placement" hidden><button type="button" class="second" data-place="left">Left</button><button type="button" class="second" data-place="center">Centre</button><button type="button" class="second" data-place="right">Right</button></span>
       <button type="button" class="second" data-wrap="secret" hidden>Make secret</button>
-      <button type="button" class="second" data-toggle-preview aria-pressed="false" hidden>Preview</button></div>
+      <button type="button" class="second" data-toggle-preview aria-pressed="false" hidden>Preview</button>
+      <button type="button" class="second" data-visual-toggle aria-pressed="false" hidden>Visual editor</button></div>
     <textarea id="body" name="body" rows="22" spellcheck="true"><?= "\n" . e($in['body']) ?></textarea>
     <div class="prose preview" hidden></div>
     <p class="upload-status" role="status"></p>
-    <small>Markdown. Link with [[Note title]] or [[Note title|other words]]. Show a picture with ![[file.jpg]], or ![[file.jpg|300]] for a width. Add <code>|left</code>, <code>|right</code> or <code>|center</code> to place it, with the text around it. Text between <code>:::secret Title</code> and <code>:::</code> stays hidden until you reveal it. Lines with <code>{{hints}}</code> are seen only here.<?php if (!$note): ?> <a href="<?= url("/c/{$ctx['slug']}/templates") ?>">Change what new notes start with</a>.<?php endif ?></small>
+    <small data-markdown-help>Markdown. Link with [[Note title]] or [[Note title|other words]]. Show a picture with ![[file.jpg]], or ![[file.jpg|300]] for a width. Add <code>|left</code>, <code>|right</code> or <code>|center</code> to place it, with the text around it. Text between <code>:::secret Title</code> and <code>:::</code> stays hidden until you reveal it. Lines with <code>{{hints}}</code> are seen only here.<?php if (!$note): ?> <a href="<?= url("/c/{$ctx['slug']}/templates") ?>">Change what new notes start with</a>.<?php endif ?></small>
+    <small data-visual-help hidden>Type <code>[[</code> to link to a note, and click a link to change it. Lines with <code>{{hints}}</code> are seen only here. The note is still saved as Markdown.</small>
   </div>
   <label>Properties <textarea name="properties" rows="4" placeholder="Region: [[The Northern Reach]]"><?= "\n" . e($in['properties']) ?></textarea><small>One “Name: value” per line. Anyone who can see the note can see these.</small></label>
   <div class="row">

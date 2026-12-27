@@ -180,9 +180,11 @@ final class NoteController extends Controller
     public function names(string $slug): void
     {
         $c = $this->campaignAsGm($slug);
+        $images = $this->app->images->all($c);
         header('Content-Type: application/json');
         echo json_encode(['notes' => array_values(array_unique(array_column($this->app->notes->names($c), 'title'))),
-            'images' => array_column(array_values($this->app->images->all($c)), 'name')], JSON_THROW_ON_ERROR);
+            'images' => array_column(array_values($images), 'name'),
+            'pictures' => (object) array_map(fn ($i) => App::$base . "/c/{$c['slug']}/image/{$i['uid']}", $images)], JSON_THROW_ON_ERROR);
     }
 
     public function preview(string $slug): void
