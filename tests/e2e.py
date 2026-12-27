@@ -178,7 +178,10 @@ gm.post(C + '/reindex', C + '/settings')
 check('also in the files', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
 
 s = note('Session 1', 'SESSIONTEXT', 'session', 'campaign')
-gm.go('/campaigns/new'); w = re.search(r'<option value="([1-9]\d*)"', gm.text)[1]
+gm.go('/campaigns/new'); w = re.search(r'name="world_id" value="([1-9]\d*)"> Midgård\s*<small>Used by Æsir Rising<', gm.text)[1]
+check('others do not see my worlds', 'Midgård' not in alice.go('/campaigns/new').text)
+check('nor can they use them', try_post(alice, '/campaigns/new', name='Theft', world_id=w) == 404)
+check('a new world needs a name', gm.post('/campaigns/new', name='Second', world_name='', world_id='0').status == 422 and 'value="Second"' in gm.text)
 gm.post('/campaigns/new', name='Second', summary='', world_name='', world_id=w)
 check('world notes are shared', gm.go('/c/second' + cult[len(C):]).status == 200)
 check('campaign notes are not', gm.go('/c/second' + s[len(C):]).status == 404)

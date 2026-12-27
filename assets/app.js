@@ -153,6 +153,19 @@
     if (e.key === 'Escape') menus.forEach(d => { d.open = false; });
   });
 
+  // New campaign: writing a world name selects "A new world", and the name is only needed then.
+  const worldName = document.querySelector('.choices [name=world_name]');
+  if (worldName) {
+    const radios = document.querySelectorAll('.choices [name=world_id]');
+    const update = () => { worldName.required = radios[0].checked; };
+    worldName.addEventListener('input', () => { radios[0].checked = true; update(); });
+    radios.forEach(r => r.addEventListener('change', () => {
+      update();
+      if (radios[0].checked) worldName.focus();
+    }));
+    update();
+  }
+
   // Remember which branches of the note tree are open. The path to the current note always is.
   const tree = document.querySelector('.tree');
   if (tree) {

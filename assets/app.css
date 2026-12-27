@@ -100,7 +100,7 @@ body:not(.has-rail) .narrow:only-of-type { margin-inline: auto; }
 .lead { max-width: 65ch; font: 1.3rem/1.45 var(--serif); }
 
 /* Controls */
-input:not([type=checkbox]), select, textarea { font: inherit; width: 100%; color: inherit; background: var(--raised); border: 1px solid var(--quiet); border-radius: 4px; padding: .45rem .6rem; }
+input:not([type=checkbox], [type=radio]), select, textarea { font: inherit; width: 100%; color: inherit; background: var(--raised); border: 1px solid var(--quiet); border-radius: 4px; padding: .45rem .6rem; }
 textarea { resize: vertical; }
 button, .button { font: 700 1.05rem var(--sans); color: #fff; background: #3a2d68; border: 1px solid transparent; border-radius: 4px; padding: .45rem 1rem; cursor: pointer; text-decoration: none; white-space: nowrap; }
 button:hover, .button:hover { background: #513f8e; }
@@ -122,6 +122,17 @@ button.plain { background: none; border: 0; padding: 0; font-weight: 400; text-d
 .checks { list-style: none; padding: 0; }
 .checks .ok strong { color: var(--revealed); }
 .checks .bad strong { color: var(--hidden); }
+
+.choices { border: 0; margin: 0; padding: 0; }
+.choices legend { font-weight: 700; padding: 0 0 .4rem; }
+.choice { display: block; padding: .7rem .9rem; border: 1px solid var(--line); border-top-width: 0; background: var(--raised); }
+.choice:first-of-type { border-top-width: 1px; border-radius: 4px 4px 0 0; }
+.choice:last-child { border-radius: 0 0 4px 4px; }
+.choice:first-of-type:last-child { border-radius: 4px; }
+.choice:has(:checked) { background: var(--revealed-ground); box-shadow: inset 4px 0 var(--revealed); }
+label.choice, .choice > label { cursor: pointer; }
+.choice > input:not([type=radio]) { margin-top: .5rem; }
+.choice small { padding-left: 1.6rem; }
 
 /* Lists */
 .notes, .counts, .campaigns, .results { list-style: none; padding: 0; margin: 0; max-width: 52rem; }
