@@ -20,6 +20,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
+- A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
 - Invite links, account administration and a web installer
 

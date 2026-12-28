@@ -18,4 +18,4 @@ Each milestone ends with something you can use at the table.
 9. **Player side.** Player journals, private notes to the game master, comments, and a "new since last time" list after reveals.
 10. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.
 
-Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), renaming worlds, archiving campaigns, restoring from the trash in the browser, a graph of links.
+Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), renaming worlds, archiving campaigns, a graph of links.

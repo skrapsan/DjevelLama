@@ -64,4 +64,23 @@ abstract class Controller
         }
         return $c;
     }
+
+    protected function sendImage(string $file, string $mime, string $id): void
+    {
+        session_write_close(); // lets the browser fetch several pictures at once
+        // The browser may keep a copy, but must ask every time, so hiding it again takes effect.
+        $tag = '"' . $id . '-' . filemtime($file) . '-' . filesize($file) . '"';
+        header('Cache-Control: private, no-cache');
+        header_remove('Pragma');
+        header_remove('Expires');
+        header("ETag: $tag");
+        if (str_contains($_SERVER['HTTP_IF_NONE_MATCH'] ?? '', trim($tag, '"'))) {
+            http_response_code(304);
+            return;
+        }
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . filesize($file));
+        header('Content-Disposition: inline');
+        readfile($file);
+    }
 }

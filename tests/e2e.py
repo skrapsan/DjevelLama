@@ -476,8 +476,51 @@ check('non-members cannot see that a campaign exists', alice.go('/c/second').sta
 
 gm.post(C + f"/members/{ids['Bob']}", C + '/settings', role='remove')
 check('removed player loses access', bob.go(C).status == 404)
+# The trash
+T = C + '/trash'
+def in_trash(b, title, t=T):
+    m = re.search(rf'<strong>{re.escape(title)}</strong>.*?action="[^"]*?(/c/[^"]+)/restore"', b.go(t).text, re.S)
+    return m and m[1]
+def child(parent, title, **kw):
+    return note(title, title + 'TEXT', parent=parent[-12:], **kw)
+count = lambda: gm.text.count('/restore"')
+gm.go(T); start = count()
+check('the trash has what was deleted before, but no templates', start > 0 and '<strong>location' not in gm.text)
+reveal(olga, '', '0')
+kid = child(olga, 'Olga junior'); own = child(olga, 'Olga secret', scope='campaign')
+check('Olga is revealed before', alice.go(olga).status == 200)
 gm.post(olga + '/delete', olga + '/edit')
 check('deleted note is gone', gm.go(olga).status == 404 and alice.go(olga).status == 404)
+o = in_trash(gm, 'Olga')
+check('and is in the trash', bool(o) and 'Belonged to Midgård' in gm.text)
+check('players cannot open the trash', alice.go(T).status == 404 and try_post(alice, o + '/restore') == 404 and try_post(alice, o + '/remove') == 404 and 'Trash' not in alice.go(C).text)
+note('Olga', 'IMPOSTOR', 'opponent')
+taken = gm.path
+gm.post(o + '/restore', T)
+check('a taken title gets a number', gm.path == olga and 'Olga 2</h1>' in gm.text and 'Restored as' in gm.text)
+check('restored with its reveals, but not its secrets', 'Innkeeper' in alice.go(olga).text and 'POLGATRUTH' not in alice.text)
+check('child notes are back under it', all(f'value="{olga[-12:]}" selected' in gm.go(p + '/edit').text for p in (kid, own)))
+check('restored once', in_trash(gm, 'Olga') is None and gm.post(o + '/restore', T).status == 404)
+gm.post(own + '/delete', own + '/edit')
+s2 = in_trash(gm, 'Olga secret')
+check("another campaign's game master does not see it", in_trash(gm, 'Olga secret', '/c/second/trash') is None and gm.post('/c/second' + s2[len(C):] + '/remove', '/c/second/trash').status == 404)
+gm.post(taken + '/delete', taken + '/edit')
+check('but does see what belonged to the world', bool(in_trash(gm, 'Olga', '/c/second/trash')))
+gm.post(in_trash(gm, 'Olga') + '/remove', T)
+check('removed for good', 'for good' in gm.text and in_trash(gm, 'Olga') is None and in_trash(gm, 'Olga secret') == s2)
+pic = in_trash(gm, re.search(r'<strong>([^<]+\.(?:png|jpg))</strong>', gm.go(T).text)[1])
+check('deleted pictures can be seen by the game master only', gm.go(pic).headers['Content-Type'].startswith('image/') and alice.go(pic).status == 404)
+gm.post(pic + '/restore', T)
+check('a picture is restored', 'Restored' in gm.text and in_trash(gm, 'Olga secret') and count() == start)
+gm.post(kid + '/delete', kid + '/edit')
+gm.go(T); before = count()
+gm.post(T, T, ids=gm.field('ids').split()[-1])
+check('emptying spares what was not on the page', count() == before - 1 > 0)
+gm.post(T, T, ids=gm.go(T).field('ids'))
+check('the trash can be emptied', 'trash is empty' in gm.text)
+gm.post(olga + '/delete', olga + '/edit')
+gm.post(C + '/reindex', C + '/settings')
+check('a rebuild leaves the trash alone', gm.go(olga).status == 404 and bool(in_trash(gm, 'Olga 2')))
 
 for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php', '/.htaccess', '/README.md', '/compose.yaml', '/vendor/autoload.php', '/data/.gitignore', '/tests/e2e.py', '/editor/package.json'):
     b = Browser().go(p)

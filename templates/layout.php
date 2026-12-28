@@ -65,6 +65,7 @@
   <a href="<?= url("/c/{$c['slug']}/timeline") ?>"<?= $title === 'Timeline' && isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a>
   <?php if ($c['is_gm']): ?>
   <a href="<?= url("/c/{$c['slug']}/images") ?>">Images</a>
+  <a href="<?= url("/c/{$c['slug']}/trash") ?>"<?= $title === 'Trash' && isset($items) ? ' aria-current="page"' : '' ?>>Trash</a>
   <a href="<?= url("/c/{$c['slug']}/settings") ?>">Members and settings</a>
   <form class="viewas" method="post" action="<?= url("/c/{$c['slug']}/view-as") ?>"><?= csrf() ?>
     <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/c/<?= e($c['slug']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>

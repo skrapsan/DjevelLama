@@ -198,6 +198,12 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .gallery p { margin: .4rem 0; overflow-wrap: anywhere; }
 .gallery .danger { margin-top: .3rem; }
 
+.trash { list-style: none; padding: 0; margin: 2rem 0 0; }
+.trash li { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; gap: .2rem 1rem; padding: 1rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.trash img { width: 5rem; height: 4rem; object-fit: contain; }
+.trash p { margin: .2rem 0; }
+.trash .danger { grid-column: 2 / -1; margin-top: 0; }
+
 /* Maps */
 .map-area { grid-column: 1 / -1; margin: 0 0 1.8rem; }
 .map { position: relative; background: var(--line); border-radius: 4px; overflow: clip; }

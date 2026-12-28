@@ -46,12 +46,29 @@ final class WorldFiles
         return $out;
     }
 
-    public static function trash(string $dir, string $path): void
+    /**
+     * Moves a file to the trash, in a folder of its own that also remembers where it came from.
+     *
+     * @param array<string,?int> $children the order of its child notes by id, so they can be put back
+     */
+    public static function trash(string $dir, string $path, array $children = []): void
     {
         if (is_file("$dir/$path")) {
-            self::ensureDir("$dir/.trash");
-            rename("$dir/$path", "$dir/.trash/" . gmdate('Ymd-His') . ' ' . basename($path));
+            $to = "$dir/.trash/" . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
+            self::write("$to/info.json", json_encode(['path' => $path, 'children' => (object) $children], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+            rename("$dir/$path", "$to/" . basename($path));
         }
+    }
+
+    /** Removes a file from the trash with the folder made for it, or a whole folder of files. */
+    public static function removeFolder(string $folder, string $file = ''): void
+    {
+        if ($file !== '' && basename($folder) === '.trash') {
+            @unlink($file); // from before files in the trash had folders
+            return;
+        }
+        array_map('unlink', array_filter(glob(addcslashes($folder, '\\*?[') . '/*') ?: [], 'is_file'));
+        @rmdir($folder);
     }
 
     /** Turns a title into a safe file name without an extension. */

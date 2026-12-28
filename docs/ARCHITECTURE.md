@@ -7,7 +7,7 @@ data/worlds/<world>/Locations/Harbour Inn.md            shared by every campaign
 data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaign
 data/worlds/<world>/images/…                             pictures; campaigns have their own images folder too
 data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
-data/worlds/<world>/.trash/…                            deleted notes
+data/worlds/<world>/.trash/<time>-<random>/…            a deleted note or picture, and info.json with its old path
 ```
 
 Each note is Markdown with YAML properties at the top. File names match titles, so a world folder also opens as an Obsidian vault. After changing files outside DjevelLama, use **Rebuild index**.

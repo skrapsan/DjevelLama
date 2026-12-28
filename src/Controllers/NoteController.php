@@ -117,7 +117,7 @@ final class NoteController extends Controller
         $c = $this->campaignAsGm($slug);
         $note = $this->note($c, $uid);
         $this->app->notes->delete($c, $note);
-        App::flash("Deleted “{$note['title']}”. The file is kept in the world's .trash folder.");
+        App::flash("Deleted “{$note['title']}”. You can restore it from the trash.");
         throw new Redirect("/c/$slug/type/{$note['type']}");
     }
 

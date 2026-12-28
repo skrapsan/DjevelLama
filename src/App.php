@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, TemplateController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, TemplateController, TrashController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, Trash, WorldFiles};
 
 final class App
 {
@@ -19,6 +19,7 @@ final class App
     public Captcha $captcha;
     public EmailLinks $links;
     public NoteStore $notes;
+    public Trash $trash;
     public ImageStore $images;
     public Templates $templates;
     public CampaignDate $date;
@@ -55,6 +56,11 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
         ['POST', '/c/([a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
         ['POST', '/c/([a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
+        ['GET', '/c/([a-z0-9-]+)/trash', TrashController::class, 'index'],
+        ['POST', '/c/([a-z0-9-]+)/trash', TrashController::class, 'empty'],
+        ['GET', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})', TrashController::class, 'picture'],
+        ['POST', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})/restore', TrashController::class, 'restore'],
+        ['POST', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})/remove', TrashController::class, 'remove'],
         ['POST', '/c/([a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
         ['POST', '/c/([a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
         ['GET', '/c/([a-z0-9-]+)/templates', TemplateController::class, 'index'],
@@ -145,6 +151,7 @@ final class App
             $this->images = new ImageStore($this->db, $files);
             $this->templates = new Templates($files);
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
+            $this->trash = new Trash($this->db, $files, $this->notes);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
         } catch (Redirect $r) {

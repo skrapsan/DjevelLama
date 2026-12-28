@@ -358,20 +358,80 @@ final class NoteStore
         });
     }
 
-    /** Child notes move up to the deleted note's own parent. */
+    /** Child notes move up to the deleted note's own parent. Reveals are kept until it is removed from the trash. */
     public function delete(array $c, array $note): void
     {
         $this->files->locked($c, function () use ($c, $note): void {
             $dir = $this->files->dir($c);
-            foreach ($this->db->all('SELECT * FROM {notes} WHERE world_id = ? AND parent_uid = ?', [$c['world_id'], $note['uid']]) as $child) {
+            $children = $this->db->all('SELECT * FROM {notes} WHERE world_id = ? AND parent_uid = ?', [$c['world_id'], $note['uid']]);
+            foreach ($children as $child) {
                 $this->place($c, $child, $note['parent_uid'], null);
             }
-            WorldFiles::trash($dir, $note['path']);
-            $this->db->transaction(function () use ($note): void {
-                $this->db->run('DELETE FROM {notes} WHERE id = ?', [$note['id']]);
-                $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$note['uid']]);
-            });
+            WorldFiles::trash($dir, $note['path'], array_column($children, 'sort_order', 'uid'));
+            $this->db->run('DELETE FROM {notes} WHERE id = ?', [$note['id']]);
         });
+    }
+
+    /**
+     * Puts a note from the trash back in its folder, and under it the child notes that nobody has moved since.
+     *
+     * @param array $item from Trash
+     * @return array the note's row. Its title has a number if another note has taken the old one.
+     */
+    public function restore(array $c, array $item): array
+    {
+        return $this->files->locked($c, function () use ($c, $item): array {
+            if (!is_file($item['file'])) {
+                throw new NoteException('This is no longer in the trash.');
+            }
+            $dir = $this->files->dir($c);
+            $doc = Document::parse((string) file_get_contents($item['file']));
+            $campaignId = str_starts_with($item['folder'], 'campaigns/') ? (int) $c['id'] : null;
+            $uid = $doc->meta['id'] ?? '';
+            if (!is_string($uid) || !preg_match('/^[a-z0-9]{12}$/D', $uid) || $this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid])) {
+                $uid = $this->newUid();
+            }
+            for ($i = 1, $title = $item['title']; ; $title = mb_substr($item['title'], 0, 140) . ' ' . ++$i) {
+                $path = $item['folder'] . WorldFiles::name($title) . '.md';
+                if (!file_exists("$dir/$path") && !$this->db->value('SELECT 1 FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
+                    WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ?', [WikiLinks::key($title), $c['world_id'], $campaignId])) {
+                    break;
+                }
+            }
+            $doc->meta = ['id' => $uid, 'title' => $title, 'type' => $item['type']] + $doc->meta;
+            $parent = $doc->meta['parent'] ?? '';
+            try {
+                $parent = $this->checkParent($c, is_string($parent) ? $parent : '', null, $campaignId);
+            } catch (NoteException) {
+                $parent = null;
+            }
+            if ($parent === null) {
+                unset($doc->meta['parent'], $doc->meta['order']);
+            }
+            $doc->body = Secrets::ensureKeys($doc->body);
+            WorldFiles::write("$dir/$path", $doc->toString());
+            $images = $this->index((int) $c['world_id'], $campaignId, $path, $doc);
+            if ($campaignId === null) {
+                $this->images->shareWithWorld($c, $images);
+            }
+            foreach ($item['children'] as $child => $order) {
+                $row = $this->db->one('SELECT * FROM {notes} WHERE uid = ? AND world_id = ? AND parent_uid <=> ?', [$child, $c['world_id'], $parent]);
+                if ($row && ($campaignId === null || (int) $row['campaign_id'] === $campaignId)) {
+                    $this->place($c, $row, $uid, $order);
+                }
+            }
+            WorldFiles::removeFolder(dirname($item['file']), $item['file']);
+            return $this->find($c, $uid);
+        });
+    }
+
+    /** Forgets everything about a note that was removed from the trash. */
+    public function forget(array $c, string $uid): void
+    {
+        if (preg_match('/^[a-z0-9]{12}$/D', $uid) && !$this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid])) {
+            $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$uid]);
+            WorldFiles::removeFolder($this->files->dir($c) . "/.history/$uid");
+        }
     }
 
     /** @return list<array{id:string,time:\DateTimeImmutable}> newest first */
