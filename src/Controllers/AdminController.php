@@ -13,7 +13,7 @@ final class AdminController extends Controller
     {
         $this->app->auth->requireAdmin();
         $users = $this->app->db->all('SELECT u.*, (SELECT COUNT(*) FROM {members} m WHERE m.user_id = u.id) AS campaigns FROM {users} u ORDER BY u.username');
-        $this->app->render('admin', ['title' => 'Administration', 'users' => $users,
+        $this->app->render('admin', ['title' => 'Administration', 'users' => $users, 'waiting' => $this->app->signUps->waiting(), 'signUp' => $this->app->settings->get('sign_up') === 'on',
             'from' => $this->app->settings->get('mail_from'), 'siteUrl' => $this->app->settings->get('site_url'), 'host' => preg_replace('/^www\.|:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''),
             'database' => $this->app->db->value('SELECT VERSION()')]);
     }

@@ -8,7 +8,7 @@ Each milestone ends with something you can use at the table.
 4. **Editor and pictures (done).** Pictures placed left, right or centred, with text wrapped around them, templates for each entry type that game masters can change, and a visual editor that each person can turn on and off.
 5. **Accounts.**
    1. Email addresses, choosing a new password by email, and a bot check on public forms that runs on the site itself (done).
-   2. Sign-up without an invite, where an administrator approves each new account. Invites still work and need no approval.
+   2. Sign-up without an invite, where an administrator approves each new account. Invites still work and need no approval (done).
    3. Login with Google and Discord, for sites that add their keys.
    4. Pictures of users shown in their campaigns. Administrators see the name, world and game master of every campaign, with those they are not part of in another colour.
    5. Two-factor login.

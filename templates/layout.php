@@ -21,7 +21,7 @@
   <?php endif ?>
   <?php if ($user): ?>
   <nav aria-label="Account">
-    <?php if ($user['is_admin']): ?><a href="<?= url('/admin') ?>">Administration</a><?php endif ?>
+    <?php if ($user['is_admin']): $waiting = count($this->signUps->waiting()); ?><a href="<?= url('/admin') ?>">Administration<?= $waiting ? " ($waiting waiting)" : '' ?></a><?php endif ?>
     <a href="<?= url('/account') ?>"><?= e($user['username']) ?></a>
     <form method="post" action="<?= url('/logout') ?>"><?= csrf() ?><button class="plain">Log out</button></form>
   </nav>

@@ -1,5 +1,17 @@
 <h1>Administration</h1>
 <p>Administrators manage accounts. They do not get to read campaigns they are not part of, so an administrator can safely be a player.</p>
+<?php if ($waiting): ?>
+<h2>Waiting for approval</h2>
+<ul class="waiting">
+<?php foreach ($waiting as $w): ?>
+  <li><strong><?= e($w['username']) ?></strong> <?= e($w['email']) ?>, asked <?= e((new DateTimeImmutable($w['created_at']))->format('j F Y')) ?>
+    <?php if ($w['message'] !== ''): ?><blockquote><?= nl2br(e($w['message'])) ?></blockquote><?php else: ?><p class="quiet">Wrote nothing about themselves.</p><?php endif ?>
+    <form method="post" class="row" action="<?= url("/admin/sign-up/{$w['id']}") ?>"><?= csrf() ?>
+      <button name="action" value="approve" aria-label="Approve <?= e($w['username']) ?>">Approve</button> <button name="action" value="decline" class="second" aria-label="Decline <?= e($w['username']) ?>">Decline</button></form></li>
+<?php endforeach ?>
+</ul>
+<h2>Accounts</h2>
+<?php endif ?>
 <div class="scroll"><table>
 <thead><tr><th>User</th><th>Campaigns</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody>
@@ -7,7 +19,7 @@
 <tr>
   <td><?= e($u['username']) ?><?php if ($u['email']): ?><br><small><?= e($u['email']) ?></small><?php endif ?></td><td><?= (int) $u['campaigns'] ?></td>
   <td><?= $u['is_active'] ? ($u['is_admin'] ? 'Administrator' : 'Active') : 'Disabled' ?></td>
-  <td class="actions">
+  <td><div class="actions">
     <?php if ($u['id'] !== $user['id']): ?>
     <form method="post" action="<?= url("/admin/users/{$u['id']}") ?>"><?= csrf() ?>
       <button name="action" value="toggle_active" class="second"><?= $u['is_active'] ? 'Disable' : 'Enable' ?></button>
@@ -19,7 +31,7 @@
         <button name="action" value="password">Set password</button>
       </form></details>
     <?php endif ?>
-  </td>
+  </div></td>
 </tr>
 <?php endforeach ?>
 </tbody></table></div>
@@ -36,6 +48,15 @@
   <label>Send from <input name="from" type="email" value="<?= e($from ?: (str_contains($host, '.') ? "noreply@$host" : '')) ?>" required autocomplete="off"><small>Use an address at this site's own domain. Your web host may have to allow it first.</small></label>
   <label>Send a test to <input name="to" type="email" value="<?= e($user['email'] ?? '') ?>" required autocomplete="email"></label>
   <div class="row"><button><?= $from ? 'Save and send test' : 'Turn on and send test' ?></button><?php if ($from): ?> <button name="action" value="off" class="second" formnovalidate>Turn email off</button><?php endif ?></div>
+</form>
+<form method="post" action="<?= url('/admin/sign-up') ?>" class="stack" id="sign-up"><?= csrf() ?>
+  <h2>Sign-up</h2>
+  <?php if (!$from): ?><p>Turn on email first, and you can let people ask for an account without an invite.</p>
+  <?php elseif ($signUp): ?><p>Anyone can ask for an account from the login page. You approve each one here. Administrators with an email address on their own account get an email about new requests.</p>
+  <button name="action" value="off" class="second">Close sign-up</button>
+  <?php else: ?><p>Sign-up is closed, so new people need an invite link, or an account added here. If you open it, anyone can ask for an account, and an administrator approves each one. Everyone with an account can create their own worlds.</p>
+  <button name="action" value="on">Open sign-up</button><?php endif ?>
+
 </form>
 <p class="quiet">PHP <?= e(PHP_VERSION) ?>, database <?= e($database) ?></p>
 </div>

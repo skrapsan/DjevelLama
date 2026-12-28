@@ -9,6 +9,7 @@ use AltchaOrg\Altcha\Algorithm\Pbkdf2;
 /** The bot check on public forms. ALTCHA makes the visitor's browser do some work, and nothing leaves this site. */
 final class Captcha
 {
+    public const FAILED = 'Tick “I\'m not a robot” and try again.';
     private const COST = 5000;
 
     public function __construct(private Settings $settings)

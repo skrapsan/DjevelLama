@@ -61,8 +61,13 @@ final class Auth
         // Usernames cannot have an @, so there is no doubt which one was typed.
         $u = $this->db->one('SELECT * FROM {users} WHERE ' . (str_contains($username, '@') ? 'email' : 'username') . ' = ? AND is_active = 1',
             [str_contains($username, '@') ? Mailer::address($username) : $username]);
-        // Always verify something, so timing does not show which usernames exist.
-        $ok = password_verify($password, $u['password_hash'] ?? self::dummyHash());
+        $waiting = $u ? null : $this->db->one('SELECT * FROM {sign_ups} WHERE ' . (str_contains($username, '@') ? 'email' : 'username') . ' = ? AND confirmed_at IS NOT NULL',
+            [str_contains($username, '@') ? Mailer::address($username) : $username]);
+        // Always verify something, and only once, so timing does not show which usernames exist.
+        $ok = password_verify($password, $u['password_hash'] ?? $waiting['password_hash'] ?? self::dummyHash());
+        if ($ok && $waiting) {
+            throw new NoteException('Your account is waiting for an administrator to approve it. You will get an email when it is ready.');
+        }
         if (!$u || !$ok) {
             foreach ($buckets as $b) {
                 $this->db->run('INSERT INTO {login_failures} (bucket, failed_at) VALUES (?, UTC_TIMESTAMP())', [$b]);
@@ -82,35 +87,47 @@ final class Auth
 
     public function createUser(string $username, string $password, bool $admin = false): array
     {
+        $username = $this->checkUsername($username);
+        return $this->addUser($username, self::hash($password), $admin);
+    }
+
+    /** @param string $passwordHash from hash() */
+    public function addUser(string $username, string $passwordHash, bool $admin = false, ?string $email = null): array
+    {
+        $id = $this->db->insert('INSERT INTO {users} (username, password_hash, is_admin, email, created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())',
+            [$username, $passwordHash, (int) $admin, $email]);
+        return $this->db->one('SELECT * FROM {users} WHERE id = ?', [$id]);
+    }
+
+    /** @return string the name without spaces around it */
+    public function checkUsername(string $username): string
+    {
         $username = trim($username);
         if (!preg_match('/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,38}[\p{L}\p{N}]$/u', $username)) {
             throw new NoteException('Usernames need 3 to 40 letters or digits. Spaces, dots, dashes and underscores are fine in the middle.');
         }
-        self::checkPassword($password);
-        if ($this->db->value('SELECT 1 FROM {users} WHERE username = ?', [$username])) {
+        if ($this->db->value('SELECT 1 FROM {users} WHERE username = ? UNION SELECT 1 FROM {sign_ups} WHERE username = ? AND confirmed_at IS NOT NULL', [$username, $username])) {
             throw new NoteException('That username is taken. Choose another.');
         }
-        $id = $this->db->insert('INSERT INTO {users} (username, password_hash, is_admin, created_at) VALUES (?,?,?,UTC_TIMESTAMP())',
-            [$username, password_hash($password, PASSWORD_DEFAULT), (int) $admin]);
-        return $this->db->one('SELECT * FROM {users} WHERE id = ?', [$id]);
+        return $username;
     }
 
     /** Also signs the user out everywhere else. */
     public function setPassword(int $userId, string $password): void
     {
-        self::checkPassword($password);
-        $this->db->run('UPDATE {users} SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $userId]);
+        $this->db->run('UPDATE {users} SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?', [self::hash($password), $userId]);
         $this->db->run("DELETE FROM {email_links} WHERE user_id = ? AND purpose = 'reset'", [$userId]);
         if ($userId === (int) ($this->user['id'] ?? 0)) {
             $this->login($this->db->one('SELECT * FROM {users} WHERE id = ?', [$userId]));
         }
     }
 
-    private static function checkPassword(#[\SensitiveParameter] string $password): void
+    public static function hash(#[\SensitiveParameter] string $password): string
     {
         if (mb_strlen($password) < 10 || strlen($password) > 72) {
             throw new NoteException('Passwords need at least 10 characters and at most 72.');
         }
+        return password_hash($password, PASSWORD_DEFAULT);
     }
 
     private static function dummyHash(): string

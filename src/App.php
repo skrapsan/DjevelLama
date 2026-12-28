@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, TemplateController, TrashController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, SignUpController, TemplateController, TrashController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, Trash, WorldFiles};
 
@@ -18,6 +18,7 @@ final class App
     public Mailer $mail;
     public Captcha $captcha;
     public EmailLinks $links;
+    public SignUps $signUps;
     public NoteStore $notes;
     public Trash $trash;
     public ImageStore $images;
@@ -40,6 +41,12 @@ final class App
         ['POST', '/forgot', EmailController::class, 'forgot'],
         ['GET', '/reset/([a-f0-9]{48})', EmailController::class, 'resetForm'],
         ['POST', '/reset/([a-f0-9]{48})', EmailController::class, 'reset'],
+        ['GET', '/sign-up', SignUpController::class, 'form'],
+        ['POST', '/sign-up', SignUpController::class, 'ask'],
+        ['GET', '/sign-up/([a-f0-9]{48})', SignUpController::class, 'confirmForm'],
+        ['POST', '/sign-up/([a-f0-9]{48})', SignUpController::class, 'confirm'],
+        ['POST', '/admin/sign-up', SignUpController::class, 'switch'],
+        ['POST', '/admin/sign-up/(\d+)', SignUpController::class, 'decide'],
         ['GET', '/captcha', EmailController::class, 'captcha'],
         ['POST', '/admin/email', EmailController::class, 'settings'],
         ['POST', '/navigation', AccountController::class, 'navigation'],
@@ -146,6 +153,7 @@ final class App
             $this->mail = new Mailer($this->settings);
             $this->captcha = new Captcha($this->settings);
             $this->links = new EmailLinks($this->db, $this->mail, $this->auth);
+            $this->signUps = new SignUps($this->db, $this->settings, $this->mail, $this->auth);
             $this->markdown = new Markdown();
             $files = new WorldFiles($this->dataDir);
             $this->images = new ImageStore($this->db, $files);

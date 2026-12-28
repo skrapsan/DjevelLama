@@ -40,6 +40,7 @@ Any new feature that shows note content must filter through `Viewer` and get a l
 - An address is saved to the account only after it is confirmed. A new password ends every login and every other reset link.
 - Links are built from the address saved with the email settings, never from the request, which can be faked.
 - The form for forgotten passwords gives the same answer after the same time, whether or not the address has an account. Keep it that way.
+- `SignUps` keeps requests for an account in `sign_ups`, apart from `users`, until an administrator approves them. Only the owner of an address is told that it is in use, by email. What a stranger writes is never sent to the address they typed, so the form cannot be used to send spam.
 - `Auth::allows()` limits how often something can be done in 15 minutes. `Captcha` guards forms that people can send without logging in. Each solution counts once, and only for the visitor who got the challenge.
 
 ## Code

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama\Controllers;
 
-use DjevelLama\{App, Mailer};
+use DjevelLama\{App, Captcha, Mailer};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\NoteException;
 
@@ -75,7 +75,7 @@ final class EmailController extends Controller
         $email = Mailer::address(App::post('email'));
         $error = match (true) {
             $email === null => 'That does not look like an email address.',
-            !$this->app->captcha->passes(App::post('altcha')) => 'Tick “I\'m not a robot” and try again.',
+            !$this->app->captcha->passes(App::post('altcha')) => Captcha::FAILED,
             default => '',
         };
         if ($error !== '') {
@@ -90,7 +90,7 @@ final class EmailController extends Controller
             $this->app->links->askToReset($email);
         }
         // The same answer after the same time, so nobody can find out who has an account.
-        usleep(max(0, (int) (($done - microtime(true)) * 1e6)));
+        self::waitUntil($done);
         App::flash("If an account uses $email, an email with a link is on its way. The link works for one hour. Look in your spam folder if you cannot find it.");
         throw new Redirect('/login');
     }

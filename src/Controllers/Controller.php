@@ -65,6 +65,11 @@ abstract class Controller
         return $c;
     }
 
+    protected static function waitUntil(float $time): void
+    {
+        usleep(max(0, (int) (($time - microtime(true)) * 1e6)));
+    }
+
     protected function sendImage(string $file, string $mime, string $id): void
     {
         session_write_close(); // lets the browser fetch several pictures at once

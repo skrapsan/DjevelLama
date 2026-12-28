@@ -22,6 +22,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Four roles per campaign: game master, co-game master, player and observer
 - A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
+- Sign-up for people without an invite, if you open it, where an administrator approves each one
 - Invite links, account administration and a web installer
 
 ## Installing on a web host
@@ -46,7 +47,11 @@ Email is off until an administrator turns it on under **Administration**. Write 
 
 With email on, people can add an address on their account page and confirm it with a link. They can then log in with it, and choose a new password when they forget theirs. If you move the site to another address, save the email settings again, because links in emails lead to the address the site had when you saved.
 
-The form for forgotten passwords has a bot check, [ALTCHA](https://altcha.org/). It gives the visitor's browser a second or two of work instead of a puzzle. It runs on your own site, sets no cookies and contacts nobody else.
+## Sign-up without an invite
+
+Sign-up is closed until an administrator opens it under **Administration**, and it needs email. People then find **ask for an account** on the login page. They confirm their email address, and can write who they are. Administrators get an email if their own account has an address, and approve or decline each request under **Administration**. Invite links work as before and need no approval.
+
+The forms for forgotten passwords and sign-up have a bot check, [ALTCHA](https://altcha.org/). It gives the visitor's browser a second or two of work instead of a puzzle. It runs on your own site, sets no cookies and contacts nobody else.
 
 ## The visual editor
 

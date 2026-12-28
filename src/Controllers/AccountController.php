@@ -17,16 +17,21 @@ final class AccountController extends Controller
         if (App::query('cookies') === 'off') {
             $error = 'Your browser did not keep you logged in. Allow cookies for this site and try again.';
         }
-        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn()]);
+        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen()]);
     }
 
     public function login(): void
     {
-        if ($this->app->auth->attempt(trim(App::post('username')), App::post('password'))) {
-            throw new Redirect('/?login=done');
+        $error = 'That username and password do not match an account.';
+        try {
+            if ($this->app->auth->attempt(trim(App::post('username')), App::post('password'))) {
+                throw new Redirect('/?login=done');
+            }
+        } catch (NoteException $e) {
+            $error = $e->getMessage();
         }
         http_response_code(422);
-        $this->app->render('login', ['title' => 'Log in', 'error' => 'That username and password do not match an account.', 'mail' => $this->app->mail->isOn()]);
+        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen()]);
     }
 
     public function logout(): void
