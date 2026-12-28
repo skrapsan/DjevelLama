@@ -52,7 +52,7 @@
 <form method="post" action="<?= url('/admin/sign-up') ?>" class="stack" id="sign-up"><?= csrf() ?>
   <h2>Sign-up</h2>
   <?php if (!$from): ?><p>Turn on email first, and you can let people ask for an account without an invite.</p>
-  <?php elseif ($signUp): ?><p>Anyone can ask for an account from the login page. You approve each one here. Administrators with an email address on their own account get an email about new requests.</p>
+  <?php elseif ($signUp): ?><p>Anyone can ask for an account from the login page. You approve each one here. Administrators with an email address on their own account get an email about new requests.<?php if (!$user['email']): ?> You have none yet, so <a href="<?= url('/account') ?>#email">add your email address</a> to get them.<?php endif ?></p>
   <button name="action" value="off" class="second">Close sign-up</button>
   <?php else: ?><p>Sign-up is closed, so new people need an invite link, or an account added here. If you open it, anyone can ask for an account, and an administrator approves each one. Everyone with an account can create their own worlds.</p>
   <button name="action" value="on">Open sign-up</button><?php endif ?>
