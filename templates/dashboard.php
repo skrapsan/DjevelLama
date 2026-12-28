@@ -1,5 +1,6 @@
 <?php use DjevelLama\Controllers\Controller; ?>
 <div class="head"><h1>Your campaigns</h1><a class="button" href="<?= url('/campaigns/new') ?>">New campaign</a></div>
+<?php if ($askForEmail): ?><p class="quiet"><a href="<?= url('/account') ?>#email">Add your email address</a>, so you can choose a new password yourself if you forget yours.</p><?php endif ?>
 <?php if (!$campaigns): ?>
 <p>You are not in any campaigns yet. Create one to run a game, or open the invite link your game master sent you.</p>
 <?php else: ?>

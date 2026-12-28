@@ -11,6 +11,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, events, and sessions
 - Templates for each entry type, with hints that only show in the editor
 - A visual editor, if you would rather not write Markdown
+- Email addresses for accounts, so people can choose a new password when they forget theirs
 - Pictures in notes, beside the text or on their own, which players can open only when the text showing them is revealed
 - Maps you can zoom and move around, with pins that link to notes
 - Your own calendars, with months, weekdays, leap years, festival days and moons, and a current date for each campaign
@@ -37,6 +38,14 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 **Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
 
 **Backup:** you need both `data/worlds` (your notes) and a database export (accounts, roles and what has been revealed).
+
+## Email
+
+Email is off until an administrator turns it on under **Administration**. Write an address at the site's own domain to send from, such as `noreply@example.com`, and an address that gets a test. Many web hosts must be told which addresses a site may send from, so do that first in your host's control panel. Everything goes through the host's own mail server.
+
+With email on, people can add an address on their account page and confirm it with a link. They can then log in with it, and choose a new password when they forget theirs. If you move the site to another address, save the email settings again, because links in emails lead to the address the site had when you saved.
+
+The form for forgotten passwords has a bot check, [ALTCHA](https://altcha.org/). It gives the visitor's browser a second or two of work instead of a puzzle. It runs on your own site, sets no cookies and contacts nobody else.
 
 ## The visual editor
 
@@ -144,10 +153,10 @@ php tests/unit.php
 ```
 
 ```bash
-python3 tests/e2e.py http://localhost:8080 db
+python3 tests/e2e.py http://localhost:8080 db data/mail
 ```
 
-The second one needs a fresh site that has not been installed yet.
+The second one needs a fresh site that has not been installed yet. The test server sends no email, but keeps it as files in `data/mail`.
 
 `assets/editor.js` is built from the `editor` folder. Running DjevelLama never needs Node.js, but changing the visual editor does:
 
@@ -158,4 +167,4 @@ cd editor && npm ci && npm test && npm run build
 
 ## Licence
 
-DjevelLama is free software under the [GNU AGPL, version 3 or later](LICENSE). If you host a changed version for others, you must offer them its source. The licence does not cover the notes you write. Libraries in `vendor/`, those built into the visual editor ([list](editor/LICENSES.txt)), and the Alegreya fonts (SIL Open Font License) keep their own licences.
+DjevelLama is free software under the [GNU AGPL, version 3 or later](LICENSE). If you host a changed version for others, you must offer them its source. The licence does not cover the notes you write. Libraries in `vendor/`, those built into the visual editor ([list](editor/LICENSES.txt)), the bot check in `assets/altcha-3.9.2`, and the Alegreya fonts (SIL Open Font License) keep their own licences.

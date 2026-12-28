@@ -37,7 +37,19 @@ final class Auth
         return $u['is_admin'] ? $u : throw App::notFound();
     }
 
-    public function attempt(string $username, string $password): bool
+    /** Counts one more attempt, and tells whether there have been few enough in the last 15 minutes. */
+    public function allows(string $what, int $max): bool
+    {
+        $bucket = hash('sha256', $what);
+        $this->db->run('DELETE FROM {login_failures} WHERE failed_at < UTC_TIMESTAMP() - INTERVAL 15 MINUTE');
+        if ($this->db->value('SELECT COUNT(*) FROM {login_failures} WHERE bucket = ?', [$bucket]) >= $max) {
+            return false;
+        }
+        $this->db->run('INSERT INTO {login_failures} (bucket, failed_at) VALUES (?, UTC_TIMESTAMP())', [$bucket]);
+        return true;
+    }
+
+    public function attempt(string $username, #[\SensitiveParameter] string $password): bool
     {
         $buckets = [hash('sha256', 'ip|' . $_SERVER['REMOTE_ADDR']), hash('sha256', 'user|' . mb_strtolower($username) . '|' . $_SERVER['REMOTE_ADDR'])];
         $this->db->run('DELETE FROM {login_failures} WHERE failed_at < UTC_TIMESTAMP() - INTERVAL 15 MINUTE');
@@ -46,7 +58,9 @@ final class Auth
                 throw new HttpError(429, 'Too many failed attempts. Wait 15 minutes and try again.');
             }
         }
-        $u = $this->db->one('SELECT * FROM {users} WHERE username = ? AND is_active = 1', [$username]);
+        // Usernames cannot have an @, so there is no doubt which one was typed.
+        $u = $this->db->one('SELECT * FROM {users} WHERE ' . (str_contains($username, '@') ? 'email' : 'username') . ' = ? AND is_active = 1',
+            [str_contains($username, '@') ? Mailer::address($username) : $username]);
         // Always verify something, so timing does not show which usernames exist.
         $ok = password_verify($password, $u['password_hash'] ?? self::dummyHash());
         if (!$u || !$ok) {
@@ -86,6 +100,7 @@ final class Auth
     {
         self::checkPassword($password);
         $this->db->run('UPDATE {users} SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $userId]);
+        $this->db->run("DELETE FROM {email_links} WHERE user_id = ? AND purpose = 'reset'", [$userId]);
         if ($userId === (int) ($this->user['id'] ?? 0)) {
             $this->login($this->db->one('SELECT * FROM {users} WHERE id = ?', [$userId]));
         }

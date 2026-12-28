@@ -17,7 +17,7 @@ final class AccountController extends Controller
         if (App::query('cookies') === 'off') {
             $error = 'Your browser did not keep you logged in. Allow cookies for this site and try again.';
         }
-        $this->app->render('login', ['title' => 'Log in', 'error' => $error]);
+        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn()]);
     }
 
     public function login(): void
@@ -26,7 +26,7 @@ final class AccountController extends Controller
             throw new Redirect('/?login=done');
         }
         http_response_code(422);
-        $this->app->render('login', ['title' => 'Log in', 'error' => 'That username and password do not match an account.']);
+        $this->app->render('login', ['title' => 'Log in', 'error' => 'That username and password do not match an account.', 'mail' => $this->app->mail->isOn()]);
     }
 
     public function logout(): void
@@ -39,7 +39,7 @@ final class AccountController extends Controller
     public function account(string $error = ''): void
     {
         $this->app->auth->requireUser();
-        $this->app->render('account', ['title' => 'Your account', 'error' => $error]);
+        $this->app->render('account', ['title' => 'Your account', 'error' => $error, 'mail' => $this->app->mail->isOn()]);
     }
 
     public function changePassword(): void
@@ -55,6 +55,7 @@ final class AccountController extends Controller
             $this->account($e->getMessage());
             return;
         }
+        $this->app->links->tellOfChange($u['email'], $u['username'], 'has a new password');
         App::flash('Password changed. Other devices have been logged out.');
         throw new Redirect('/account');
     }

@@ -17,7 +17,7 @@ final class CampaignController extends Controller
         $u = $this->app->auth->requireUser();
         $campaigns = $this->app->db->all('SELECT c.*, w.name AS world_name, m.role FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id
             JOIN {members} m ON m.campaign_id = c.id WHERE m.user_id = ? ORDER BY c.name', [$u['id']]);
-        $this->app->render('dashboard', ['title' => 'Your campaigns', 'campaigns' => $campaigns]);
+        $this->app->render('dashboard', ['title' => 'Your campaigns', 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
     }
 
     public function createForm(string $error = ''): void

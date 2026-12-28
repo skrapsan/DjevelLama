@@ -3,13 +3,22 @@
         'name' => 'skrapsan/djevellama',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => 'dfac5c0ee2dd59c2381330d2d3b1cdfce467112d',
+        'reference' => 'ea9a657358fe88b7a4c07c3b00df278f913662ae',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
-        'dev' => false,
+        'dev' => true,
     ),
     'versions' => array(
+        'altcha-org/altcha' => array(
+            'pretty_version' => 'v2.5.0',
+            'version' => '2.5.0.0',
+            'reference' => 'c7859e62d44f55ca5c1abcfbe0585a7184e9cc66',
+            'type' => 'library',
+            'install_path' => __DIR__ . '/../altcha-org/altcha',
+            'aliases' => array(),
+            'dev_requirement' => false,
+        ),
         'dflydev/dot-access-data' => array(
             'pretty_version' => 'v3.0.3',
             'version' => '3.0.3.0',
@@ -67,7 +76,7 @@
         'skrapsan/djevellama' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => 'dfac5c0ee2dd59c2381330d2d3b1cdfce467112d',
+            'reference' => 'ea9a657358fe88b7a4c07c3b00df278f913662ae',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

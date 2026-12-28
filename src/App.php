@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, ImageController, InstallController, MapController, NoteController, TemplateController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, TemplateController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, WorldFiles};
 
@@ -14,6 +14,10 @@ final class App
 
     public Db $db;
     public Auth $auth;
+    public Settings $settings;
+    public Mailer $mail;
+    public Captcha $captcha;
+    public EmailLinks $links;
     public NoteStore $notes;
     public ImageStore $images;
     public Templates $templates;
@@ -28,6 +32,15 @@ final class App
         ['POST', '/logout', AccountController::class, 'logout'],
         ['GET', '/account', AccountController::class, 'account'],
         ['POST', '/account', AccountController::class, 'changePassword'],
+        ['POST', '/account/email', EmailController::class, 'change'],
+        ['GET', '/email/([a-f0-9]{48})', EmailController::class, 'confirmForm'],
+        ['POST', '/email/([a-f0-9]{48})', EmailController::class, 'confirm'],
+        ['GET', '/forgot', EmailController::class, 'forgotForm'],
+        ['POST', '/forgot', EmailController::class, 'forgot'],
+        ['GET', '/reset/([a-f0-9]{48})', EmailController::class, 'resetForm'],
+        ['POST', '/reset/([a-f0-9]{48})', EmailController::class, 'reset'],
+        ['GET', '/captcha', EmailController::class, 'captcha'],
+        ['POST', '/admin/email', EmailController::class, 'settings'],
         ['POST', '/navigation', AccountController::class, 'navigation'],
         ['POST', '/visual-editor', AccountController::class, 'editor'],
         ['GET', '/invite/([a-f0-9]{48})', AccountController::class, 'inviteForm'],
@@ -123,6 +136,10 @@ final class App
             $this->db = new Db($config['db']);
             (new Migrator($this->db, $this->dataDir))->migrateIfNeeded();
             $this->auth = new Auth($this->db);
+            $this->settings = new Settings($this->db);
+            $this->mail = new Mailer($this->settings);
+            $this->captcha = new Captcha($this->settings);
+            $this->links = new EmailLinks($this->db, $this->mail, $this->auth);
             $this->markdown = new Markdown();
             $files = new WorldFiles($this->dataDir);
             $this->images = new ImageStore($this->db, $files);

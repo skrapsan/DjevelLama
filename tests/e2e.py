@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """End-to-end test against a FRESH, not yet installed site.
 
-    python3 tests/e2e.py http://localhost:8080 [db-host]
+    python3 tests/e2e.py http://localhost:8080 [db-host] [mail-folder]
+
+The site must keep its emails as files in the mail folder, as the one in compose.yaml does.
 
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import http.cookiejar, re, struct, sys, urllib.error, urllib.parse, urllib.request, zlib
+import base64, email, glob, hashlib, http.cookiejar, json, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
+MAIL = sys.argv[3] if len(sys.argv) > 3 else 'data/mail'
 failures = 0
 
 def check(name, ok):
@@ -495,6 +498,99 @@ except urllib.error.HTTPError as err:
 check('the visual editor is served', Browser().go('/assets/editor.js').status == 200)
 check('styles are served', Browser().go('/assets/app.css').status == 200)
 check('old /public addresses still work', gm.go('/public' + C).path == C and gm.go('/public').path == '/')
+
+# Email, and new passwords for those who forgot theirs
+def mails():
+    return sorted(glob.glob(MAIL + '/*.eml'))
+def new_mail(before):
+    """The one email sent since then, as (to, subject, text), or None."""
+    new = [f for f in mails() if f not in before]
+    if len(new) != 1:
+        return None
+    m = email.message_from_file(open(new[0]))
+    return m['To'], str(email.header.make_header(email.header.decode_header(m['Subject']))), m.get_payload(decode=True).decode()
+def token(text, kind):
+    m = re.search(rf'^{re.escape(BASE)}(/{kind}/[a-f0-9]{{48}})$', text, re.M)
+    return m and m[1]
+def solve(b):
+    """Does the work a browser does for the bot check."""
+    c = json.loads(b.go('/captcha').text)
+    p = c['parameters']
+    n = 0
+    while True:
+        key = hashlib.pbkdf2_hmac('sha256', bytes.fromhex(p['nonce']) + struct.pack('>I', n), bytes.fromhex(p['salt']), p['cost'], p['keyLength']).hex()
+        if key.startswith(p['keyPrefix']):
+            return base64.b64encode(json.dumps({'challenge': c, 'solution': {'counter': n, 'derivedKey': key, 'time': 1}}).encode()).decode()
+        n += 1
+
+check('without email there is no reset form', Browser().go('/forgot').status == 404 and 'administrator' in Browser().go('/login').text and 'name="email"' not in alice.go('/account').text)
+check('only administrators change the email settings', try_post(alice, '/admin/email', **{'from': 'a@b.example', 'to': 'a@b.example'}) == 404)
+for bad in ('x', 'a b@c.example', '"-X/tmp/x"@c.example', '-oQ/tmp@c.example', 'a@c.example\nBcc: d@e.example'):
+    gm.post('/admin/email', '/admin', **{'from': bad, 'to': 'gunnar@example.com'})
+check('strange senders are refused', Browser().go('/forgot').status == 404 and not mails())
+gm.post('/admin/email', '/admin', **{'from': 'noreply@example.com', 'to': 'gunnar@example.com'})
+test = new_mail([])
+check('test email arrives', test and test[0] == 'gunnar@example.com' and BASE + '/' in test[2] and 'From: DjevelLama <noreply@example.com>' in open(mails()[0]).read())
+
+seen = mails()
+alice.post('/account/email', '/account', email='Alice@Example.com', current='wrong')
+check('email needs the password', mails() == seen and 'not right' in alice.text)
+alice.post('/account/email', '/account', email='Alice@Example.com', current=PW)
+sent = new_mail(seen)
+link = sent and token(sent[2], 'email')
+check('a link to confirm is sent', bool(link) and sent[0] == 'alice@example.com' and 'Alice' in sent[2])
+check('not saved before it is confirmed', '<strong>alice@example.com' not in alice.go('/account').text)
+Browser().go(link); Browser().go(link)
+check('opening the link changes nothing', '<strong>alice@example.com' not in alice.go('/account').text)
+Browser().post(link)
+check('the button confirms, also in another browser', '<strong>alice@example.com' in alice.go('/account').text and Browser().go(link).status == 404)
+check('administrators see it, others do not', 'alice@example.com' in gm.go('/admin').text and 'alice@example.com' not in gm.go(C + '/settings').text)
+seen = mails()
+gm.post('/account/email', '/account', email='alice@example.com', current=PW)
+taken = new_mail(seen)
+check('an address in use is not given away', taken and token(taken[2], 'email') is None and 'on its way to alice@example.com' in gm.text)
+check('log in with the email address', Browser().post('/login', username='ALICE@example.com', password=PW).path.startswith('/?login'))
+
+x = Browser()
+seen = mails()
+check('no bot check, no email', x.post('/forgot', email='alice@example.com').status == 422 and x.post('/forgot', email='alice@example.com', altcha='e30=').status == 422 and mails() == seen)
+stolen = solve(Browser())
+check('work done for another visitor does not count', x.post('/forgot', email='alice@example.com', altcha=stolen).status == 422 and mails() == seen)
+done = solve(x)
+start = time.time()
+x.go('/forgot', {'email': 'alice@example.com', 'altcha': done, '_csrf': re.search(r'name="_csrf" value="(\w+)"', x.go('/forgot').text)[1]}, {'Host': 'evil.example'})
+known = time.time() - start
+answer = x.text.replace('alice@', '')
+sent = new_mail(seen)
+link = sent and token(sent[2], 'reset')
+# The request was made with a faked address, which must not end up in the link.
+check('reset link is sent, and leads to this site', bool(link) and 'evil' not in sent[2] and sent[0] == 'alice@example.com' and 'Alice' in sent[2] and x.path == '/login')
+seen = mails()
+for _ in range(3):
+    x.go('/forgot', {'email': 'alice@example.com', 'altcha': solve(x), '_csrf': re.search(r'name="_csrf" value="(\w+)"', x.go('/forgot').text)[1]})
+check('nobody can flood an inbox', len(mails()) - len(seen) <= 1 and x.path == '/login')
+seen = mails()
+check('the same work counts once', x.post('/forgot', email='alice@example.com', altcha=done).status == 422 and mails() == seen)
+y = Browser()
+done = solve(y)
+page = y.go('/forgot').text
+start = time.time()
+y.go('/forgot', {'email': 'nobody@example.com', 'altcha': done, '_csrf': re.search(r'name="_csrf" value="(\w+)"', page)[1]})
+clean = lambda t: re.sub(r'value="\w{48}"', '', t)
+check('the answer does not tell who has an account', clean(y.text.replace('nobody@', '')) == clean(answer) and mails() == seen and abs(time.time() - start - known) < .4)
+check('a confirm link is not a reset link', Browser().go(link.replace('/reset/', '/email/')).status == 404)
+check('short password refused, link still works', Browser().post(link, password='short').status == 422 and Browser().go(link).status == 200)
+seen = mails()
+check('new password chosen', Browser().post(link, password='a whole new password').path == '/login')
+told = new_mail(seen)
+check('and it is told by email', told and told[0] == 'alice@example.com' and 'new password' in told[2] and 'a whole new' not in told[2])
+check('the link works once, and everyone is logged out', Browser().go(link).status == 404 and alice.go('/account').path == '/login')
+check('old password is gone, new one works', alice.post('/login', username='Alice', password=PW).status == 422 and alice.post('/login', username='Alice', password='a whole new password').path.startswith('/?login'))
+seen = mails()
+alice.post('/account/email', '/account', email='', current='a whole new password', action='remove')
+check('address removed, and the old one is told', '<strong>alice@' not in alice.go('/account').text and new_mail(seen)[0] == 'alice@example.com')
+gm.post('/admin/email', '/admin', action='off')
+check('email can be turned off', Browser().go('/forgot').status == 404)
 
 x = Browser()
 for _ in range(11):

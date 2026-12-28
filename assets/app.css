@@ -94,6 +94,7 @@ li > a:hover + .handle, .handle:hover, .handle:focus-visible { opacity: 1; }
 .viewas option { color: #1d2338; background: #fff; }
 .viewas button { justify-self: start; background: transparent; border-color: #ffffff66; }
 .narrow { max-width: 34rem; }
+form.stack + form.stack { margin-top: 3rem; }
 body:not(.has-rail) .narrow:only-of-type { margin-inline: auto; }
 .head { display: flex; gap: 1.5rem; justify-content: space-between; align-items: start; margin-bottom: 1.2rem; }
 .head h1, .head p { margin: 0; }

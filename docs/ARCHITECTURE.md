@@ -34,6 +34,14 @@ The early specification ZIP in this repository describes XML as the source of tr
 
 Any new feature that shows note content must filter through `Viewer` and get a leak test in `tests/e2e.py`.
 
+## Accounts and email
+
+- `EmailLinks` sends links that work once and are stored only as hashes. Opening one changes nothing, because mail programs open links by themselves; only the button on the page does.
+- An address is saved to the account only after it is confirmed. A new password ends every login and every other reset link.
+- Links are built from the address saved with the email settings, never from the request, which can be faked.
+- The form for forgotten passwords gives the same answer after the same time, whether or not the address has an account. Keep it that way.
+- `Auth::allows()` limits how often something can be done in 15 minutes. `Captcha` guards forms that people can send without logging in. Each solution counts once, and only for the visitor who got the challenge.
+
 ## Code
 
 The project folder is the web root, because simple hosting plans allow nothing outside it. `.htaccess` sends every address except `assets/` to `index.php`, and each private folder also refuses visitors by itself. `src/WebRoot.php` restores these files if an upload leaves them out.
@@ -42,4 +50,4 @@ Plain PHP without a framework. `index.php` starts `src/App.php`, which holds the
 
 `editor/` is the source of the visual editor, built on ProseMirror. The result, `assets/editor.js`, is committed, and `assets/app.js` loads it only for those who turn it on. The text box stays in the page and always holds the Markdown that is saved. In `editor/src/markdown.js` every block remembers the lines it came from, and those lines are written back unless the block was changed. A block that would not look the same after being written anew is shown as Markdown instead. Before saving, `Source.text()` checks that everything is still inside the same secrets, and refuses if not. Its rules for links, pictures and secrets must follow `WikiLinks.php`, `ImageEmbeds.php` and `Secrets.php`.
 
-`vendor/` is committed on purpose, so the project can be uploaded without Composer. It holds only league/commonmark, symfony/yaml and what they need. Database changes go in a new numbered file in `migrations/`; never edit one that has been released.
+`vendor/` is committed on purpose, so the project can be uploaded without Composer. It holds only league/commonmark, symfony/yaml, altcha-org/altcha and what they need. Database changes go in a new numbered file in `migrations/`; never edit one that has been released.
