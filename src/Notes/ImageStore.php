@@ -93,6 +93,28 @@ final class ImageStore
         });
     }
 
+    /**
+     * Puts a picture from the trash back in its folder.
+     *
+     * @param array $item from Trash
+     * @return string its name, with a number if another picture has taken the old one
+     */
+    public function restore(array $c, array $item): string
+    {
+        return $this->files->locked($c, function () use ($c, $item): string {
+            $info = @getimagesize($item['file']) ?: throw new NoteException('This is no longer in the trash.');
+            $dir = $this->files->dir($c);
+            ['filename' => $base, 'extension' => $ext] = pathinfo($item['title']);
+            for ($i = 1, $name = $item['title']; file_exists("$dir/{$item['folder']}$name")
+                || $this->db->value('SELECT 1 FROM {images} WHERE world_id = ? AND name_key = ?', [$c['world_id'], WikiLinks::key($name)]); $name = "$base " . ++$i . ".$ext");
+            WorldFiles::ensureDir("$dir/{$item['folder']}");
+            rename($item['file'], "$dir/{$item['folder']}$name");
+            $this->index((int) $c['world_id'], str_starts_with($item['folder'], 'campaigns/') ? (int) $c['id'] : null, $item['folder'] . $name, $info);
+            WorldFiles::removeFolder(dirname($item['file']), $item['file']);
+            return $name;
+        });
+    }
+
     /** Pictures used by a note the whole world shares must be there for its other campaigns too. The caller holds the lock. */
     public function shareWithWorld(array $c, array $nameKeys): void
     {

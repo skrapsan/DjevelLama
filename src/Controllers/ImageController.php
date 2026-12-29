@@ -24,21 +24,7 @@ final class ImageController extends Controller
         if (!is_file($file)) {
             throw App::notFound();
         }
-        session_write_close(); // lets the browser fetch several pictures at once
-        // The browser may keep a copy, but must ask every time, so hiding it again takes effect.
-        $tag = '"' . $uid . '-' . filemtime($file) . '-' . filesize($file) . '"';
-        header('Cache-Control: private, no-cache');
-        header_remove('Pragma');
-        header_remove('Expires');
-        header("ETag: $tag");
-        if (str_contains($_SERVER['HTTP_IF_NONE_MATCH'] ?? '', trim($tag, '"'))) {
-            http_response_code(304);
-            return;
-        }
-        header('Content-Type: ' . $image['mime']);
-        header('Content-Length: ' . filesize($file));
-        header('Content-Disposition: inline');
-        readfile($file);
+        $this->sendImage($file, $image['mime'], $uid);
     }
 
     public function upload(string $slug): void
@@ -75,7 +61,7 @@ final class ImageController extends Controller
         $c = $this->campaignAsGm($slug);
         $image = $this->app->images->find($c, $uid) ?? throw App::notFound();
         $this->app->images->delete($c, $image);
-        App::flash("Deleted {$image['name']}. The file is kept in the world's .trash folder.");
+        App::flash("Deleted {$image['name']}. You can restore it from the trash.");
         throw new Redirect("/c/$slug/images");
     }
 

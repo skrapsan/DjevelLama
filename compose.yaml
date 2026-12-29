@@ -7,9 +7,12 @@ services:
         FROM php:${PHP_VERSION:-8.5}-apache
         RUN docker-php-ext-install pdo_mysql
         RUN php -m | grep -q mbstring || (docker-php-ext-configure mbstring --disable-mbregex && docker-php-ext-install mbstring)
+        RUN printf '#!/bin/sh\nmkdir -p /var/www/html/data/mail; cat > /var/www/html/data/mail/$$(date +%%s%%N).eml\n' > /usr/local/bin/keep-mail && chmod +x /usr/local/bin/keep-mail && echo 'sendmail_path=/usr/local/bin/keep-mail' > /usr/local/etc/php/conf.d/mail.ini
         RUN a2enmod rewrite && sed -i 's/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
     ports: ["8080:80"]
     volumes: [".:/var/www/html"]
+    environment: { DJEVELLAMA_TEST_PROVIDER: "http://host.docker.internal:9000" } # tests/e2e.py plays the part of Google and Discord
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: [db]
   db:
     image: mariadb:10.11

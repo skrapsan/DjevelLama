@@ -9,4 +9,10 @@
 <symbol id="item" viewBox="0 0 20 20"><path d="M2.5 9V7.5A3.5 3.5 0 0 1 6 4h8a3.5 3.5 0 0 1 3.5 3.5V9zM2.5 9v7h15V9M8.5 9v3h3V9"/></symbol>
 <symbol id="ability" viewBox="0 0 20 20"><path d="M10 2l1.8 6.2L18 10l-6.2 1.8L10 18l-1.8-6.2L2 10l6.2-1.8z"/></symbol>
 <symbol id="session" viewBox="0 0 20 20"><path d="M3 4.5h14v12H3zM3 8.5h14M7 2.5v4M13 2.5v4M7 12.5l2 2 4-4"/></symbol>
+<symbol id="calendar" viewBox="0 0 20 20"><path d="M16.5 12.2A7 7 0 1 1 8.6 3.4a5.6 5.6 0 0 0 7.9 8.8zM14.5 3v4M12.5 5h4"/></symbol>
+<symbol id="event" viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0 1 10 0v5l1.8 1.5H3.2zM8.3 17.8h3.4M10 4V2.2"/></symbol>
+<symbol id="moon-full" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="var(--lit, #ffe9a8)"/></symbol>
+<symbol id="moon-new" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="#3a3358"/></symbol>
+<symbol id="moon-first" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="var(--lit, #ffe9a8)"/><path fill="#3a3358" d="M10 2.5a7.5 7.5 0 0 0 0 15z"/></symbol>
+<symbol id="moon-last" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="var(--lit, #ffe9a8)"/><path fill="#3a3358" d="M10 2.5a7.5 7.5 0 0 1 0 15z"/></symbol>
 </svg>

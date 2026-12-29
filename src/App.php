@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CampaignController, ImageController, InstallController, MapController, NoteController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{ImageStore, Markdown, NoteStore, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, Trash, WorldFiles};
 
 final class App
 {
@@ -14,8 +14,18 @@ final class App
 
     public Db $db;
     public Auth $auth;
+    public Settings $settings;
+    public Mailer $mail;
+    public Captcha $captcha;
+    public EmailLinks $links;
+    public Providers $providers;
+    public Identities $identities;
+    public SignUps $signUps;
     public NoteStore $notes;
+    public Trash $trash;
     public ImageStore $images;
+    public Templates $templates;
+    public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
 
@@ -26,7 +36,32 @@ final class App
         ['POST', '/logout', AccountController::class, 'logout'],
         ['GET', '/account', AccountController::class, 'account'],
         ['POST', '/account', AccountController::class, 'changePassword'],
+        ['POST', '/account/email', EmailController::class, 'change'],
+        ['GET', '/email/([a-f0-9]{48})', EmailController::class, 'confirmForm'],
+        ['POST', '/email/([a-f0-9]{48})', EmailController::class, 'confirm'],
+        ['GET', '/forgot', EmailController::class, 'forgotForm'],
+        ['POST', '/forgot', EmailController::class, 'forgot'],
+        ['GET', '/reset/([a-f0-9]{48})', EmailController::class, 'resetForm'],
+        ['POST', '/reset/([a-f0-9]{48})', EmailController::class, 'reset'],
+        ['GET', '/sign-up', SignUpController::class, 'form'],
+        ['POST', '/sign-up', SignUpController::class, 'ask'],
+        ['GET', '/sign-up/([a-f0-9]{48})', SignUpController::class, 'confirmForm'],
+        ['POST', '/sign-up/([a-f0-9]{48})', SignUpController::class, 'confirm'],
+        ['POST', '/admin/sign-up', SignUpController::class, 'switch'],
+        ['POST', '/admin/sign-up/(\d+)', SignUpController::class, 'decide'],
+        ['GET', '/login/(google|discord)', ProviderController::class, 'start'],
+        ['GET', '/login/(google|discord)/back', ProviderController::class, 'back'],
+        ['GET', '/welcome', ProviderController::class, 'welcomeForm'],
+        ['POST', '/welcome', ProviderController::class, 'welcome'],
+        ['POST', '/account/login/(google|discord)', ProviderController::class, 'change'],
+        ['POST', '/admin/login/(google|discord)', ProviderController::class, 'keys'],
+        ['GET', '/captcha', EmailController::class, 'captcha'],
+        ['POST', '/admin/email', EmailController::class, 'settings'],
+        ['GET', '/picture/([a-f0-9]{24})', PictureController::class, 'show'],
+        ['POST', '/account/picture', PictureController::class, 'change'],
+        ['POST', '/admin/users/(\d+)/picture', PictureController::class, 'remove'],
         ['POST', '/navigation', AccountController::class, 'navigation'],
+        ['POST', '/visual-editor', AccountController::class, 'editor'],
         ['GET', '/invite/([a-f0-9]{48})', AccountController::class, 'inviteForm'],
         ['POST', '/invite/([a-f0-9]{48})', AccountController::class, 'acceptInvite'],
         ['GET', '/admin', AdminController::class, 'index'],
@@ -39,8 +74,16 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
         ['POST', '/c/([a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
         ['POST', '/c/([a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
+        ['GET', '/c/([a-z0-9-]+)/trash', TrashController::class, 'index'],
+        ['POST', '/c/([a-z0-9-]+)/trash', TrashController::class, 'empty'],
+        ['GET', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})', TrashController::class, 'picture'],
+        ['POST', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})/restore', TrashController::class, 'restore'],
+        ['POST', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})/remove', TrashController::class, 'remove'],
         ['POST', '/c/([a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
         ['POST', '/c/([a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
+        ['GET', '/c/([a-z0-9-]+)/templates', TemplateController::class, 'index'],
+        ['GET', '/c/([a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'form'],
+        ['POST', '/c/([a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'save'],
         ['GET', '/c/([a-z0-9-]+)/search', NoteController::class, 'search'],
         ['GET', '/c/([a-z0-9-]+)/images', ImageController::class, 'index'],
         ['POST', '/c/([a-z0-9-]+)/images', ImageController::class, 'upload'],
@@ -62,6 +105,14 @@ final class App
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'form'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'save'],
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})/delete', MapController::class, 'delete'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar', CalendarController::class, 'form'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar', CalendarController::class, 'save'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar/start', CalendarController::class, 'start'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/date', CalendarController::class, 'setDate'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/link', CalendarController::class, 'linkForm'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/link', CalendarController::class, 'link'],
+        ['GET', '/c/([a-z0-9-]+)/timeline', CalendarController::class, 'timeline'],
+        ['POST', '/c/([a-z0-9-]+)/date', CalendarController::class, 'moveDate'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
     ];
@@ -109,13 +160,23 @@ final class App
             $this->db = new Db($config['db']);
             (new Migrator($this->db, $this->dataDir))->migrateIfNeeded();
             $this->auth = new Auth($this->db);
+            $this->settings = new Settings($this->db);
+            $this->mail = new Mailer($this->settings);
+            $this->captcha = new Captcha($this->settings);
+            $this->links = new EmailLinks($this->db, $this->mail, $this->auth);
+            $this->providers = new Providers($this->settings);
+            $this->identities = new Identities($this->db, $this->links);
+            $this->signUps = new SignUps($this->db, $this->settings, $this->mail, $this->auth, $this->identities);
             $this->markdown = new Markdown();
             $files = new WorldFiles($this->dataDir);
             $this->images = new ImageStore($this->db, $files);
+            $this->templates = new Templates($files);
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
+            $this->trash = new Trash($this->db, $files, $this->notes);
+            $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
         } catch (Redirect $r) {
-            header('Location: ' . self::$base . $r->path, true, 303);
+            header('Location: ' . ($r->external ? '' : self::$base) . $r->path, true, 303);
         } catch (HttpError $err) {
             http_response_code($err->status);
             $this->render('error', ['title' => $err->status === 404 ? 'Page not found' : 'That did not work', 'message' => $err->getMessage()]);
@@ -185,10 +246,16 @@ final class App
 
     private function sendHeaders(): void
     {
-        header("Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        self::allowForms([]);
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: same-origin');
         header('Cache-Control: private, no-store');
+    }
+
+    /** @param list<string> $origins other sites that forms on this page may lead to */
+    public static function allowForms(array $origins): void
+    {
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action " . implode(' ', ["'self'", ...$origins]) . "; frame-ancestors 'none'");
     }
 
     // ---- Helpers for controllers ----------------------------------------

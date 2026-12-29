@@ -50,6 +50,39 @@ final class Document
         return array_values(array_unique(array_filter($v, fn ($x) => $x !== '')));
     }
 
+    /** The properties as people write them, one "Name: value" per line. */
+    public function propertyLines(): string
+    {
+        $lines = '';
+        foreach ($this->properties() as $k => $v) {
+            $lines .= "$k: " . preg_replace('/\s*\R\s*/', ' ', $v) . "\n";
+        }
+        return $lines;
+    }
+
+    /** @return array<string,string> */
+    public static function readProperties(string $lines): array
+    {
+        $props = [];
+        foreach (preg_split('/\R/', $lines, -1, PREG_SPLIT_NO_EMPTY) as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+            if (!str_contains($line, ':')) {
+                throw new NoteException("Write each property as “Name: value”. This line has no colon: {$line}");
+            }
+            [$k, $v] = array_map('trim', explode(':', $line, 2));
+            $props[$k] = $v;
+        }
+        return $props;
+    }
+
+    /** @return array<string,string> the properties readers see, without those that still hold a hint */
+    public function shownProperties(): array
+    {
+        return array_filter($this->properties(), fn ($v) => !Hints::in($v));
+    }
+
     /** @return array<string,string> */
     public function properties(): array
     {

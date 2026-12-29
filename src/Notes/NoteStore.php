@@ -205,6 +205,10 @@ final class NoteStore
             if ($in['type'] === 'map') {
                 $doc->meta['image'] = $in['image'] === '' ? [] : $in['image'];
             }
+            if (array_key_exists('game_date', $in)) {
+                $doc->meta['game_date'] = $in['game_date']?->toArray() ?? [];
+                $doc->meta['played'] = $in['played'] ?: [];
+            }
             $doc->meta['parent'] = $parent ?? [];
             $doc->meta = array_filter($doc->meta, fn ($v) => $v !== []);
             $doc->body = Secrets::ensureKeys($in['body']);
@@ -309,20 +313,125 @@ final class NoteStore
         });
     }
 
-    /** Child notes move up to the deleted note's own parent. */
+    /** Replaces some of the properties at the top of a note's file, or removes those set to [], if nobody has changed the file since it was read. */
+    public function changeMeta(array $c, array $note, string $baseHash, array $meta): void
+    {
+        $this->files->locked($c, function () use ($c, $note, $baseHash, $meta): void {
+            [$doc, $hash] = $this->read($c, $note);
+            if (!hash_equals($hash, $baseHash)) {
+                throw new NoteException('Someone else changed this note while you were editing. Open it again in another tab, and make your changes there.');
+            }
+            $doc->meta = array_filter(array_merge($doc->meta, $meta), fn ($v) => $v !== []);
+            WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
+            $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
+        });
+    }
+
+    /**
+     * Follows months to their new place after a calendar has changed, in every note with a date in it and every link between calendars.
+     *
+     * @param array<int,int> $moved old month number => new one. A month that is not listed is gone.
+     */
+    public function monthsMoved(array $c, string $calendarUid, array $moved): void
+    {
+        $this->files->locked($c, function () use ($c, $calendarUid, $moved): void {
+            $rows = $this->db->all("SELECT n.* FROM {notes} n LEFT JOIN {note_dates} d ON d.note_id = n.id WHERE n.world_id = ? AND (d.calendar_uid = ? OR n.type = 'calendar')", [$c['world_id'], $calendarUid]);
+            foreach ($rows as $note) {
+                try {
+                    [$doc] = $this->read($c, $note);
+                } catch (NoteException) {
+                    continue; // its own page explains what is wrong
+                }
+                $before = $doc->meta;
+                $date = NoteDate::read($before);
+                if ($date?->calendar === $calendarUid) {
+                    $doc->meta['game_date'] = $date->monthsMoved($moved)->toArray();
+                }
+                if ($note['type'] === 'calendar' && ($link = SameDay::read($before))) {
+                    $doc->meta['same_day'] = $link->monthsMoved($note['uid'], $calendarUid, $moved)->toArray();
+                }
+                if ($doc->meta != $before) {
+                    WorldFiles::write($this->files->dir($c) . '/' . $note['path'], $doc->toString());
+                    $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
+                }
+            }
+        });
+    }
+
+    /** Child notes move up to the deleted note's own parent. Reveals are kept until it is removed from the trash. */
     public function delete(array $c, array $note): void
     {
         $this->files->locked($c, function () use ($c, $note): void {
             $dir = $this->files->dir($c);
-            foreach ($this->db->all('SELECT * FROM {notes} WHERE world_id = ? AND parent_uid = ?', [$c['world_id'], $note['uid']]) as $child) {
+            $children = $this->db->all('SELECT * FROM {notes} WHERE world_id = ? AND parent_uid = ?', [$c['world_id'], $note['uid']]);
+            foreach ($children as $child) {
                 $this->place($c, $child, $note['parent_uid'], null);
             }
-            WorldFiles::trash($dir, $note['path']);
-            $this->db->transaction(function () use ($note): void {
-                $this->db->run('DELETE FROM {notes} WHERE id = ?', [$note['id']]);
-                $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$note['uid']]);
-            });
+            WorldFiles::trash($dir, $note['path'], array_column($children, 'sort_order', 'uid'));
+            $this->db->run('DELETE FROM {notes} WHERE id = ?', [$note['id']]);
         });
+    }
+
+    /**
+     * Puts a note from the trash back in its folder, and under it the child notes that nobody has moved since.
+     *
+     * @param array $item from Trash
+     * @return array the note's row. Its title has a number if another note has taken the old one.
+     */
+    public function restore(array $c, array $item): array
+    {
+        return $this->files->locked($c, function () use ($c, $item): array {
+            if (!is_file($item['file'])) {
+                throw new NoteException('This is no longer in the trash.');
+            }
+            $dir = $this->files->dir($c);
+            $doc = Document::parse((string) file_get_contents($item['file']));
+            $campaignId = str_starts_with($item['folder'], 'campaigns/') ? (int) $c['id'] : null;
+            $uid = $doc->meta['id'] ?? '';
+            if (!is_string($uid) || !preg_match('/^[a-z0-9]{12}$/D', $uid) || $this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid])) {
+                $uid = $this->newUid();
+            }
+            for ($i = 1, $title = $item['title']; ; $title = mb_substr($item['title'], 0, 140) . ' ' . ++$i) {
+                $path = $item['folder'] . WorldFiles::name($title) . '.md';
+                if (!file_exists("$dir/$path") && !$this->db->value('SELECT 1 FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
+                    WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ?', [WikiLinks::key($title), $c['world_id'], $campaignId])) {
+                    break;
+                }
+            }
+            $doc->meta = ['id' => $uid, 'title' => $title, 'type' => $item['type']] + $doc->meta;
+            $parent = $doc->meta['parent'] ?? '';
+            try {
+                $parent = $this->checkParent($c, is_string($parent) ? $parent : '', null, $campaignId);
+            } catch (NoteException) {
+                $parent = null;
+            }
+            if ($parent === null) {
+                unset($doc->meta['parent'], $doc->meta['order']);
+            }
+            $doc->body = Secrets::ensureKeys($doc->body);
+            WorldFiles::write("$dir/$path", $doc->toString());
+            $images = $this->index((int) $c['world_id'], $campaignId, $path, $doc);
+            if ($campaignId === null) {
+                $this->images->shareWithWorld($c, $images);
+            }
+            foreach ($item['children'] as $child => $order) {
+                $row = $this->db->one('SELECT * FROM {notes} WHERE uid = ? AND world_id = ? AND parent_uid <=> ?', [$child, $c['world_id'], $parent]);
+                if ($row && ($campaignId === null || (int) $row['campaign_id'] === $campaignId)) {
+                    $this->place($c, $row, $uid, $order);
+                }
+            }
+            WorldFiles::removeFolder(dirname($item['file']), $item['file']);
+            return $this->find($c, $uid);
+        });
+    }
+
+    /** Forgets everything about a note that was removed from the trash. */
+    public function forget(array $c, string $uid): void
+    {
+        if (preg_match('/^[a-z0-9]{12}$/D', $uid) && !$this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid])) {
+            $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$uid]);
+            WorldFiles::removeFolder($this->files->dir($c) . "/.history/$uid");
+        }
     }
 
     /** @return list<array{id:string,time:\DateTimeImmutable}> newest first */
@@ -425,7 +534,7 @@ final class NoteStore
         $chunks = ['' => implode("\n", array_filter([
             $title,
             implode(' ', array_map(fn ($t) => "#$t", $doc->list('tags'))),
-            implode("\n", array_map(fn ($k, $v) => ImageEmbeds::strip("$k: $v"), array_keys($doc->properties()), $doc->properties())),
+            implode("\n", array_map(fn ($k, $v) => ImageEmbeds::strip("$k: $v"), array_keys($doc->shownProperties()), $doc->shownProperties())),
         ]))];
         $links = [];
         $images = [];
@@ -438,8 +547,16 @@ final class NoteStore
                 $images["$path|$name"] = [$name, $path];
             }
         };
-        foreach ($doc->properties() as $value) {
+        foreach ($doc->shownProperties() as $value) {
             $addLinks($value, '');
+        }
+        if ($doc->meta['type'] === 'calendar') {
+            try {
+                $calendar = CampaignDate::calendar($doc);
+                $chunks[''] .= "\n" . implode("\n", [...array_column($calendar?->months ?? [], 'name'), ...$calendar?->weekdays ?? [], ...array_column($calendar?->moons ?? [], 'name')]);
+            } catch (NoteException) {
+                // Its own page explains what is wrong.
+            }
         }
         if ($doc->meta['type'] === 'map') {
             if (is_string($doc->meta['image'] ?? null)) {
@@ -459,9 +576,10 @@ final class NoteStore
             }
         }
         Secrets::walk(Secrets::parse($doc->body), function (array $node, string $path) use (&$chunks, $addLinks): void {
-            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ImageEmbeds::strip($node['text'] ?? $node['title']));
+            $text = Hints::strip($node['text'] ?? $node['title']);
+            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ImageEmbeds::strip($text));
             if (isset($node['text'])) {
-                $addLinks($node['text'], $path);
+                $addLinks($text, $path);
             }
         });
         $this->db->transaction(function () use ($uid, $title, $parent, $order, $worldId, $campaignId, $path, $doc, $chunks, $links, $images): void {
@@ -469,8 +587,11 @@ final class NoteStore
                 ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), sort_order = VALUES(sort_order), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
                 [$uid, $worldId, $campaignId, $parent, $order, $doc->meta['type'], $title, $path]);
             $id = (int) $this->db->value('SELECT id FROM {notes} WHERE uid = ?', [$uid]);
-            foreach (['note_names', 'note_links', 'note_images', 'note_chunks'] as $t) {
+            foreach (['note_names', 'note_links', 'note_images', 'note_chunks', 'note_dates'] as $t) {
                 $this->db->run("DELETE FROM {{$t}} WHERE note_id = ?", [$id]);
+            }
+            if ($date = NoteDate::read($doc->meta)) {
+                $this->db->run('INSERT INTO {note_dates} VALUES (?,?,?,?,?,?,?,?,?)', [$id, $date->calendar, ...$date->start, ...$date->end, (int) $date->yearly]);
             }
             $names = [WikiLinks::key($title) => 0];
             foreach ([basename($path, '.md'), ...$doc->list('aliases')] as $alias) {

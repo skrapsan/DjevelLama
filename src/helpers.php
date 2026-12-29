@@ -13,6 +13,15 @@ function icon(string $type, bool $named = false): string
     return '<svg class="icon" ' . $label . '><use href="' . asset('icons.svg') . '#' . e($type) . '"/></svg>';
 }
 
+/** Someone's picture, or their first letter. Their name must be beside it. $user needs id, username and picture. */
+function face(array $user, string $size = ''): string
+{
+    if ($user['picture'] !== null) {
+        return '<img class="face ' . $size . '" src="' . url("/picture/{$user['picture']}") . '" alt="" loading="lazy">';
+    }
+    return '<span class="face face-' . $user['id'] % 6 . " $size\" aria-hidden=\"true\">" . e(mb_strtoupper(mb_substr($user['username'], 0, 1))) . '</span>';
+}
+
 /** Absolute path to a page or asset, wherever the app is installed. */
 function url(string $path): string
 {

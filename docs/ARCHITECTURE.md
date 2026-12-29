@@ -7,12 +7,12 @@ data/worlds/<world>/Locations/Harbour Inn.md            shared by every campaign
 data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaign
 data/worlds/<world>/images/…                             pictures; campaigns have their own images folder too
 data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
-data/worlds/<world>/.trash/…                            deleted notes
+data/worlds/<world>/.trash/<time>-<random>/…            a deleted note or picture, and info.json with its old path
 ```
 
 Each note is Markdown with YAML properties at the top. File names match titles, so a world folder also opens as an Obsidian vault. After changing files outside DjevelLama, use **Rebuild index**.
 
-The tables `notes`, `note_names`, `note_links`, `note_images`, `note_chunks` and `images` can be rebuilt from the files. Accounts, memberships, invites and reveals exist only in the database.
+The tables `notes`, `note_names`, `note_links`, `note_images`, `note_chunks`, `note_dates` and `images` can be rebuilt from the files. Accounts, memberships, invites, reveals and each campaign's current date exist only in the database.
 
 The early specification ZIP in this repository describes XML as the source of truth. That was replaced by Markdown.
 
@@ -23,19 +23,35 @@ The early specification ZIP in this repository describes XML as the source of tr
 - A secret is visible only if its note, and every secret around it, is visible too.
 - `src/Notes/Secrets.php` hides more when markup is unclear. An unclosed secret runs to the end of the note.
 - Links and searchable text are stored per secret, so backlinks and search obey the same rules.
+- `src/Notes/Hints.php` removes unfilled template lines. Use it before showing or indexing the text of a note.
 - `src/Notes/ImageStore.php` opens a picture for a player only if a passage they can see shows it. Addresses use a random id, since file names can be spoilers.
 - `src/Notes/Pins.php` reads a map's pins from its file. A pin that names a note is left out for players who cannot see that note, label included. A pin marked `hidden` also needs a row in `reveals`, with the pin's id as the secret.
+- `src/Notes/CampaignDate.php` gives a campaign's current date only to those who can see the calendar's note. The same goes for the date of a note, `src/Notes/NoteDate.php`, which also needs the note itself to be visible. `src/Notes/SameDay.php` converts between calendars, and `CampaignDate::linked()` leaves out those the viewer cannot see. `src/Notes/Calendar.php` does the arithmetic.
 - A hidden note and a missing note give players the same page.
 - `src/Notes/Tree.php` places a note at the top level when its parent is hidden, rather than under a visible grandparent.
-- Observers see what the whole party knows. Administrators manage accounts but cannot read campaigns they are not in.
+- Observers see what the whole party knows. Administrators manage accounts, and see the name, world and game master of every campaign, but cannot read campaigns they are not in.
 - Every game master and co-game master in a world can read and edit that world's shared notes. Someone who runs one campaign and plays in another in the same world can therefore read them. Put anything private to one campaign in that campaign.
 
 Any new feature that shows note content must filter through `Viewer` and get a leak test in `tests/e2e.py`.
+
+## Accounts and email
+
+- `EmailLinks` sends links that work once and are stored only as hashes. Opening one changes nothing, because mail programs open links by themselves; only the button on the page does.
+- An address is saved to the account only after it is confirmed. A new password ends every login and every other reset link.
+- Links are built from the address saved with the email settings, never from the request, which can be faked.
+- The form for forgotten passwords gives the same answer after the same time, whether or not the address has an account. Keep it that way.
+- `SignUps` keeps requests for an account in `sign_ups`, apart from `users`, until an administrator approves them. Only the owner of an address is told that it is in use, by email. What a stranger writes is never sent to the address they typed, so the form cannot be used to send spam.
+- `Providers` asks Google or Discord who someone is, and `Identities` keeps which of their accounts belong to whom, by the id that never changes. An account is never connected because the email address is the same. The owner connects it with the password, so nobody can take over an account with an address they got hold of elsewhere.
+- Someone who only uses Google or Discord has an empty `password_hash`. `Auth::mustConfirm()` then asks for a fresh login instead of the password. Use it before every change to an account.
+- Pictures of users are in `data/pictures`, named by a random id that is new for every picture. Only people in a campaign together, and administrators, can open them.
+- `Auth::allows()` limits how often something can be done in 15 minutes. `Captcha` guards forms that people can send without logging in. Each solution counts once, and only for the visitor who got the challenge.
 
 ## Code
 
 The project folder is the web root, because simple hosting plans allow nothing outside it. `.htaccess` sends every address except `assets/` to `index.php`, and each private folder also refuses visitors by itself. `src/WebRoot.php` restores these files if an upload leaves them out.
 
-Plain PHP without a framework. `index.php` starts `src/App.php`, which holds the route table. Controllers are in `src/Controllers`, HTML in `templates`. Always print values with `e()`. JavaScript is optional everywhere.
+Plain PHP without a framework. `index.php` starts `src/App.php`, which holds the route table. Controllers are in `src/Controllers`, HTML in `templates`. Always print values with `e()`. An id may be made of digits only, and PHP turns such an array key into a number, so write `(string)` before you use a key as an id. JavaScript is optional everywhere.
 
-`vendor/` is committed on purpose, so the project can be uploaded without Composer. It holds only league/commonmark, symfony/yaml and what they need. Database changes go in a new numbered file in `migrations/`; never edit one that has been released.
+`editor/` is the source of the visual editor, built on ProseMirror. The result, `assets/editor.js`, is committed, and `assets/app.js` loads it only for those who turn it on. The text box stays in the page and always holds the Markdown that is saved. In `editor/src/markdown.js` every block remembers the lines it came from, and those lines are written back unless the block was changed. A block that would not look the same after being written anew is shown as Markdown instead. Before saving, `Source.text()` checks that everything is still inside the same secrets, and refuses if not. Its rules for links, pictures and secrets must follow `WikiLinks.php`, `ImageEmbeds.php` and `Secrets.php`.
+
+`vendor/` is committed on purpose, so the project can be uploaded without Composer. It holds only league/commonmark, symfony/yaml, altcha-org/altcha and what they need. Database changes go in a new numbered file in `migrations/`; never edit one that has been released.

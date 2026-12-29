@@ -6,7 +6,7 @@
 <?php endif ?>
 <h2>Members</h2>
 <div class="scroll"><table><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody>
-<?php foreach ($ctx['members'] as $m): ?><tr><td><?= e($m['username']) ?></td><td>
+<?php foreach ($ctx['members'] as $m): ?><tr><td><?= face($m) ?> <?= e($m['username']) ?></td><td>
 <?php if ($owner): ?><form method="post" class="actions" action="<?= url("/c/{$ctx['slug']}/members/{$m['id']}") ?>"><?= csrf() ?>
 <select name="role" aria-label="Role for <?= e($m['username']) ?>"><?php foreach (Controller::ROLES as $k => $r): ?><option value="<?= $k ?>"<?= $k === $m['role'] ? ' selected' : '' ?>><?= e($r) ?></option><?php endforeach ?><option value="remove">Remove from campaign</option></select>
 <button class="second">Update</button></form><?php else: ?><?= e(Controller::ROLES[$m['role']]) ?><?php endif ?></td></tr><?php endforeach ?>
@@ -26,6 +26,8 @@
   <button>Save settings</button>
 </form>
 <?php endif ?>
+<section><h2>Templates</h2>
+  <p>Choose what a new note of each type starts with. <a href="<?= url("/c/{$ctx['slug']}/templates") ?>">Change templates</a></p></section>
 <form method="post" class="stack" action="<?= url("/c/{$ctx['slug']}/reindex") ?>"><?= csrf() ?>
   <h2>Files on disk</h2>
   <p>If you have added or changed Markdown files over FTP, or edited them in Obsidian, rebuild the index so links and search are up to date. The files for this world are in <code>data/worlds/<?= e($ctx['world_slug']) ?></code>.</p>

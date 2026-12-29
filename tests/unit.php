@@ -63,7 +63,16 @@ $check('tree: a branch can be left out', count($tree->flat('9')) === 4);
 $pic = fn (string $s): string => $md->html($s, fn ($n) => null, fn ($n) => $n === 'gone.png' ? null : ['/i/1', 400, 200]);
 $check('picture with a width and a description', str_contains($pic('![[a b.png|A "tavern"|100]]'), '<img width="100" height="50" loading="lazy" src="/i/1" alt="A &quot;tavern&quot;" />'));
 $check('missing picture shows nothing', $pic('x![[gone.png]]') === "<p>x</p>\n");
-$check('picture names stay out of search', DjevelLama\Notes\ImageEmbeds::strip('a ![[Traitor Duke.PNG|A man|300]] b') === 'a |A man|300 b');
+$check('picture names stay out of search', DjevelLama\Notes\ImageEmbeds::strip('a ![[Traitor Duke.PNG|A man|300]] b') === 'a |A man b');
+$check('picture placement', str_contains($pic('![[a.png|Right|100|A man]]'), '<a class="picture is-right" href="/i/1"><img width="100" height="50" loading="lazy" src="/i/1" alt="A man" /></a>') && str_contains($pic('![[a.png|centre]]'), 'is-center') && !str_contains($pic('![[a.png|left hand]]'), 'is-'));
+use DjevelLama\Notes\Hints;
+$check('hints: lines and headings under construction are left out', preg_replace('/\n{2,}/', "\n\n", Hints::strip("A\n\n## Goals\n- {{one}}\n- Two\n\n## People\n### Boss\n{{who}}\n\n### Rest\n\n## End\n")) === "A\n\n## Goals\n- Two\n\n## End\n");
+$check('hints: code and empty headings stay', Hints::strip($code = "## A\n```\n{{x}}\n```\n## B\n{{}} { {c} }") === $code && Hints::count("{{a}}\n# B\n1. {{b}} {{c}}") === 2);
+foreach (DjevelLama\Notes\Types::ALL as $type => $t) {
+    $left = '';
+    DjevelLama\Notes\Secrets::walk(DjevelLama\Notes\Secrets::parse($t[3]), function ($n) use (&$left) { $left .= Hints::strip($n['text'] ?? ''); });
+    $check("built-in template for $type shows no hints", !str_contains($left, '{{') && !str_contains(str_replace(['3 x {{[[Name]]}}'], '', $left), '**'));
+}
 
 $seg = fn (int $marker, string $d): string => "\xFF" . chr($marker) . pack('n', strlen($d) + 2) . $d;
 $tiff = "II*\0" . pack('V', 8) . pack('v', 2) . pack('vvVV', 0x0112, 3, 1, 6) . pack('vvVV', 0x8825, 4, 1, 38) . pack('V', 0) . 'GPSDATA';
@@ -76,6 +85,67 @@ $check('pins: hand-written ones get an id, bad ones are left out', count($pins) 
 $hid = fn (string $v): bool => array_first(DjevelLama\Notes\Pins::read(DjevelLama\Notes\Document::parse("---\npins: [{x: 1, y: 1, label: a, hidden: $v}]\n---\n")->meta))['hidden'];
 $check('pins: only a clear false shows a pin marked hidden', $hid('true') && $hid('no idea') && $hid('') && $hid('0') && !$hid('false'));
 $check('pins: written and read back unchanged', DjevelLama\Notes\Pins::read(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['pins' => DjevelLama\Notes\Pins::write($pins)], ''))->toString())->meta) === $pins);
+use DjevelLama\Notes\Calendar;
+$own = Calendar::preset('own');
+$bad = [];
+foreach (['-0300-03-01', '0000-02-29', '0001-01-01', '1582-06-03', '1900-02-28', '2000-02-29', '2024-12-31', '2026-12-27'] as $day) {
+    $at = new DateTimeImmutable("$day 00:00 UTC");
+    $want = array_map('intval', [$at->format('Y'), $at->format('n'), $at->format('j')]);
+    $number = intdiv($at->getTimestamp() - new DateTimeImmutable('0001-01-01 00:00 UTC')->getTimestamp(), 86400);
+    if ($own->number($want) !== $number || $own->date($number) !== $want || $own->weekday($want) !== (int) $at->format('N') - 1) {
+        $bad[] = $day;
+    }
+}
+$check('calendar: ours agrees with PHP, also before year 1' . implode(' ', $bad), !$bad);
+$check('calendar: real full moons', $own->moons([1999, 12, 22])[0]['mark'] === 'full' && $own->moons([2024, 2, 24])[0]['mark'] === 'full');
+$check('calendar: 29 February only in leap years', $own->valid([2024, 2, 29]) && !$own->valid([2023, 2, 29]) && !$own->valid([1900, 2, 29]) && !$own->valid([2024, 13, 1]) && !$own->valid([2024, 1, 0]));
+$odd = Calendar::create(['months' => [['name' => 'Yearstart', 'days' => 1, 'festival' => true], ['name' => 'Hammer', 'days' => 30], ['name' => 'Midwinter', 'days' => 1, 'festival' => true],
+    ['name' => 'Shieldmeet', 'days' => 0, 'leap' => 1, 'festival' => true], ['name' => 'Alturiak', 'days' => 30]], 'weekdays' => range('a', 'j'), 'leap' => ['every' => 4],
+    'moons' => [['name' => 'Selune', 'cycle' => 30.4375, 'full' => [1, 2, 1]]], 'suffix' => 'DR']);
+$check('calendar: every day has one number', array_all(range(-3000, 3000), fn ($n) => $odd->number($odd->date($n)) === $n && $odd->valid($odd->date($n))));
+$check('calendar: festival days are outside the week', $odd->weekday([1, 3, 1]) === null && $odd->weekday([1, 2, 1]) === 0 && $odd->weekday([1, 5, 1]) === 0 && $odd->weekday([4, 5, 1]) === 0);
+$check('calendar: festival in leap years only', $odd->add([4, 3, 1], 1) === [4, 4, 1] && $odd->add([5, 3, 1], 1) === [5, 5, 1] && $odd->add([5, 5, 1], -1) === [5, 3, 1]);
+$check('calendar: written out', $odd->format([1492, 3, 1], true) === 'Midwinter 1492 DR' && $odd->format([1492, 2, 3], true) === 'c, 3 Hammer 1492 DR');
+$check('calendar: festival days are on the page of the month before', $odd->page(4, 4) === ['month' => 2, 'before' => [1], 'after' => [3, 4]] && $odd->page(5, 5) === ['month' => 5, 'before' => [], 'after' => []] && $odd->turn(4, 5, 1) === [5, 2] && $odd->turn(4, 2, -1) === [3, 5]);
+$full = array_sum(array_map(fn ($n) => (int) ($odd->moons($odd->date($n))[0]['mark'] === 'full'), range(0, 30437)));
+$check('calendar: one full moon per cycle', abs($full - 1000) <= 1);
+$check('calendar: written and read back unchanged', Calendar::create(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['calendar' => $odd->toArray()], ''))->toString())->meta['calendar']) == $odd);
+$refused = function (array $in): bool {
+    try {
+        Calendar::create($in);
+        return false;
+    } catch (DjevelLama\Notes\NoteException) {
+        return true;
+    }
+};
+$ok = ['name' => 'A', 'days' => 30];
+$check('calendar: impossible rules are refused', $refused([]) && $refused(['months' => [['name' => 'A', 'days' => 0]]]) && $refused(['months' => [$ok + ['festival' => true]]]) && $refused(['months' => [$ok, ['name' => 'B', 'days' => 'x']]])
+    && $refused(['months' => [$ok], 'moons' => [['name' => 'M', 'cycle' => 0]]]) && $refused(['months' => [$ok], 'moons' => [['name' => 'M', 'cycle' => 28, 'full' => [1, 2, 1]]]]) && !$refused(['months' => [$ok]]));
+use DjevelLama\Notes\{CampaignDate, NoteDate};
+$at = fn (array $start, ?array $end = null, bool $yearly = false) => new NoteDate('abcdefghijkl', $start, $end ?? $start, $yearly);
+$n = $odd->number(...);
+$check('dates: written out', $at([1492, 2, 3], [1492, 2, 7])->format($odd) === '3–7 Hammer 1492 DR, 5 days' && $at([1492, 2, 28], [1492, 5, 3])->format($odd) === '28 Hammer – 3 Alturiak 1492 DR, 8 days'
+    && $at([1492, 5, 30], [1493, 1, 1])->format($odd) === '30 Alturiak 1492 DR – Yearstart 1493 DR, 2 days' && $at([1492, 2, 3])->format($odd) === 'c, 3 Hammer 1492 DR');
+$check('dates: across a new year, found from both sides', $at([3, 5, 29], [4, 2, 2])->between($odd, $n([4, 2, 2]), $n([4, 2, 9])) === [[$n([3, 5, 29]), $n([4, 2, 2])]] && $at([3, 5, 29], [4, 2, 2])->between($odd, $n([4, 2, 3]), $n([4, 2, 9])) === []);
+$check('dates: every year, but not before the first', count($at([3, 5, 29], [4, 2, 2], true)->between($odd, $n([1, 1, 1]), $n([9, 1, 1]))) === 6 && $at([3, 2, 1], null, true)->between($odd, $n([2, 2, 1]), $n([2, 2, 1])) === []);
+$check('dates: every leap year', count($at([4, 4, 1], null, true)->between($odd, $n([4, 1, 1]), $n([12, 5, 30]))) === 3);
+$check('dates: last day follows the calendar in leap years', $at([2023, 2, 20], [2023, 3, 3], true)->between($own, $own->number([2024, 3, 3]), $own->number([2024, 3, 9])) === [[$own->number([2024, 2, 20]), $own->number([2024, 3, 3])]]);
+$check('dates: days that are gone are nowhere', !$at([2023, 2, 29])->fits($own) && !$at([2023, 0, 1])->fits($own) && !$at([2023, 2, 9], [2023, 2, 8])->fits($own) && $at([2023, 0, 1])->between($own, 0, 999999) === []);
+$round = fn (NoteDate $d) => NoteDate::read(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['game_date' => $d->toArray()], ''))->toString())->meta) == $d;
+$check('dates: written and read back unchanged', $round($at([-5, 2, 3])) && $round($at([5, 2, 3], [6, 1, 1], true)));
+$check('dates: nonsense is not a date', array_all(['2024-01-01', [], ['calendar' => 'abcdefghijkl', 'start' => [1, 2]], ['calendar' => '../../../etc', 'start' => [1, 2, 3]], ['calendar' => 'abcdefghijkl', 'start' => [1, 'x', 3]]], fn ($d) => NoteDate::read(['game_date' => $d]) === null));
+use DjevelLama\Notes\SameDay;
+$simple = Calendar::preset('simple');
+$net = ['own' => ['calendar' => $own, 'same' => null], 'simple' => ['calendar' => $simple, 'same' => new SameDay([1, 1, 1], 'own', [2026, 1, 1])], 'odd' => ['calendar' => $odd, 'same' => new SameDay([1492, 2, 1], 'simple', [1, 2, 1])],
+    'alone' => ['calendar' => $simple, 'same' => new SameDay([1, 1, 31], 'own', [1, 1, 1])]];
+$off = SameDay::offsets($net, 'own');
+$check('links: from calendar to calendar, through another', $own->date($simple->number([1, 12, 30]) + $off['simple']) === [2026, 12, 26] && $own->date($odd->number([1492, 2, 2]) + $off['odd']) === [2026, 2, 1]);
+$check('links: the same both ways, and only with days that exist', SameDay::offsets($net, 'odd')['own'] === -$off['odd'] && array_keys($off) === ['own', 'simple', 'odd'] && SameDay::offsets($net, 'alone') === ['alone' => 0]);
+$link = new SameDay([5, 2, 3], 'abcdefghijkl', [-7, 1, 9]);
+$check('links: written, read and moved', SameDay::read(DjevelLama\Notes\Document::parse((new DjevelLama\Notes\Document(['same_day' => $link->toArray()], ''))->toString())->meta) == $link && SameDay::read(['same_day' => 'x']) === null
+    && $link->monthsMoved('own', 'abcdefghijkl', [1 => 4])->toArray() === ['date' => [5, 2, 3], 'calendar' => 'abcdefghijkl', 'other' => [-7, 4, 9]] && $link->monthsMoved('own', 'own', [])->date === [5, 0, 3]);
+$e = fn (int $a, int $b) => ['first' => $a, 'last' => $b];
+$check('dates: overlapping events get their own lines', CampaignDate::lines([$e(1, 5), $e(1, 2), $e(3, 3), $e(5, 6), $e(6, 7)]) === [[$e(1, 5), $e(6, 7)], [$e(1, 2), $e(3, 3), $e(5, 6)]]);
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
 echo $fail ? "$fail failed\n" : "All passed\n";

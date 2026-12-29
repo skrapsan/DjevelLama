@@ -2,19 +2,29 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 2 of 7.** The wiki, accounts, roles, reveals, pictures and maps work. Calendars, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: milestone 4 of 10.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline and the visual editor work. Custom fields, player journals, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
 - Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
-- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, and sessions
-- Pictures in notes, which players can open only when the text showing them is revealed
+- Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, events, and sessions
+- Templates for each entry type, with hints that only show in the editor
+- A visual editor, if you would rather not write Markdown
+- Email addresses for accounts, so people can choose a new password when they forget theirs
+- Pictures in notes, beside the text or on their own, which players can open only when the text showing them is revealed
 - Maps you can zoom and move around, with pins that link to notes
+- Your own calendars, with months, weekdays, leap years, festival days and moons, and a current date for each campaign
+- Events and sessions on the calendar, over one or several days, or every year
+- A timeline of everything with a date, and dates converted between calendars
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Four roles per campaign: game master, co-game master, player and observer
+- A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
+- Sign-up for people without an invite, if you open it, where an administrator approves each one
+- Login with Google and Discord, if you add their keys
+- Pictures of the people in a campaign
 - Invite links, account administration and a web installer
 
 ## Installing on a web host
@@ -31,15 +41,49 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 
 **Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
 
-**Backup:** you need both `data/worlds` (your notes) and a database export (accounts, roles and what has been revealed).
+**Backup:** you need `data/worlds` (your notes), `data/pictures` (pictures of users) and a database export (accounts, roles and what has been revealed).
+
+## Email
+
+Email is off until an administrator turns it on under **Administration**. Write an address at the site's own domain to send from, such as `noreply@example.com`, and an address that gets a test. Many web hosts must be told which addresses a site may send from, so do that first in your host's control panel. Everything goes through the host's own mail server.
+
+With email on, people can add an address on their account page and confirm it with a link. They can then log in with it, and choose a new password when they forget theirs. If you move the site to another address, save the email settings again, because links in emails lead to the address the site had when you saved.
+
+## Sign-up without an invite
+
+Sign-up is closed until an administrator opens it under **Administration**, and it needs email. People then find **ask for an account** on the login page. They confirm their email address, and can write who they are. Administrators get an email if their own account has an address, and approve or decline each request under **Administration**. Invite links work as before and need no approval.
+
+The forms for forgotten passwords and sign-up have a bot check, [ALTCHA](https://altcha.org/). It gives the visitor's browser a second or two of work instead of a puzzle. It runs on your own site, sets no cookies and contacts nobody else.
+
+## Login with Google and Discord
+
+Follow the [guide](docs/LOGIN.md) to get the keys, and add them under **Administration**. Each button appears when its keys are in place. New people still need an invite or your approval. This needs the PHP extension `curl`, which most web hosts have.
+
+## The visual editor
+
+Turn it on or off with the **Visual editor** button above the text of a note. Your choice is remembered for you alone, on all your devices. Notes are still saved as Markdown, so people who write in different ways can work on the same note.
+
+- Type `[[` to link to a note, or select some words and choose **Link**. Click a link to change it.
+- Secrets are boxes with a title. Text cannot slip out of one: only **Stop hiding** removes the box and keeps its text.
+- Typing `## `, `- `, `1. `, `> ` or `**bold**` works too, and pasted Markdown is understood.
+- Things it cannot show without changing them, such as task lists, code and HTML, are in a dashed box with an **Edit as Markdown** button.
+- Parts of the note you do not touch are saved exactly as they were.
 
 ## Pictures
 
-In the editor, use **Add image**, paste a picture, or drop one on the text. It is shown by a code such as `![[tavern.jpg]]`; `![[tavern.jpg|300]]` sets the width and `![[tavern.jpg|The tavern at night]]` describes it for people who cannot see it.
+In the editor, use **Add image**, paste a picture, or drop one on the text. It is shown by a code such as `![[tavern.jpg]]`; `![[tavern.jpg|300]]` sets the width and `![[tavern.jpg|The tavern at night]]` describes it for people who cannot see it. Add `|left` or `|right` to put it at the side with the text around it, or `|center` to centre it: `![[tavern.jpg|right|300]]`. With the cursor on the picture's code, the buttons **Left**, **Centre** and **Right** do the same. On a phone, pictures get a line of their own. JPG, PNG, GIF and WebP work.
 
 Players can open a picture only when they can read text that shows it, so a picture inside a secret stays secret until you reveal that passage. The page never shows players the file name. Hidden details in photos, such as where they were taken, are removed on upload.
 
 The files are in `images` folders in `data/worlds`. You can also upload pictures there over FTP and choose **Rebuild index**, but then those hidden details are not removed.
+
+## Templates
+
+A new note starts with the template for its type. Change them under **Members and settings**, **Change templates**. All campaigns in the world share them, and notes you already have stay as they are.
+
+A template can hold hints, such as `1. {{What could draw the players here?}}`. A line with a hint is seen only in the editor, and is not found by search. Replace the hint with your own words and the line shows up. A heading with nothing but hints under it stays out of sight too. This works in every note, so do not write `{{ }}` around something readers should see.
+
+The files are in `data/worlds/<world>/.templates`, one for each type, named like the type's folder.
 
 ## Maps
 
@@ -51,6 +95,38 @@ Create a note of the type **Maps** and choose or upload its picture. On the save
 - A pin can link to another map. The smaller map then has a **Zoom out to** link back to that place on the larger one. Other pinned notes have **Show on map**. Players get these links only when they can see the pin.
 
 For game masters, red pins are hidden from players and green ones are revealed. The pins are stored as `pins` in the map's file. Earlier versions of a note bring back its text, not its pins.
+
+## Calendars
+
+Create a note of the type **Calendars**, and start from our own calendar, from 12 months of 30 days, or from an empty one. **Change months, weekdays and moons** opens the setup.
+
+- **Festival days** are listed among the months, where they fall in the year, but have no weekday. One that only happens in leap years has 0 days, and 1 in leap years.
+- **Moons** need the number of days between full moons, such as 29.53, and one day with a full moon. The month view marks full, new and half moons.
+- **The current date** belongs to one campaign, also when several share the calendar. Choose a day and then **Make this the current date**. Move it from the calendar or the campaign's front page.
+
+Players see the calendar and the current date once you reveal the calendar's note. If you move or rename a month, the current date follows it. If you remove the month, you are asked to set the date again.
+
+The rules are stored as `calendar` in the note's file, and the current date in the database. Earlier versions of a note bring back its text, not its calendar.
+
+## Events and sessions
+
+Any note can have a date in the game world. Open **Date** in the editor and write the first day, and a last day if it lasts longer. **Repeats every year** suits festivals and birthdays. To add an event straight from the calendar, choose a day and then **Add an event on this day**.
+
+A **session** starts on the campaign's current date, and also has the date you played. Tick the box under the date to move the current date to the session's last day when you save.
+
+The calendar shows a note on all its days. Players see it there only when the note is revealed to them, and see dates only when the calendar is revealed too. Moving the current date never reveals anything. For game masters, a dashed outline marks notes that nobody else can see.
+
+When you change a calendar, dates follow their months. If a day or month is removed, the calendar lists the notes whose dates no longer exist.
+
+## Timeline and several calendars
+
+**Timeline** in the sidebar lists every note with a date, in order. Choose a type or a tag to see less. Players see only what is revealed to them.
+
+A world can have several calendars. Open one and choose **Link to another calendar**, and then write one day as it is called in both. From then on, dates are shown in both calendars, and the month view and the timeline include the events of both. With three or more, link each one to any of the others.
+
+Players see a converted date only when both calendars are revealed to them. The campaign's front page keeps to one calendar. To change which, open the other one and choose **Use this calendar for the campaign**.
+
+The link is stored as `same_day` in the file of the calendar you started from. A note's date is stored as `game_date` in its file: the calendar's `id`, and `start` and `end` as year, month number and day. The real date of a session is `played`.
 
 ## Arranging notes
 
@@ -89,11 +165,18 @@ php tests/unit.php
 ```
 
 ```bash
-python3 tests/e2e.py http://localhost:8080 db
+python3 tests/e2e.py http://localhost:8080 db data/mail
 ```
 
-The second one needs a fresh site that has not been installed yet. How it all fits together is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The second one needs a fresh site that has not been installed yet. The test server sends no email, but keeps it as files in `data/mail`. The tests also play the part of Google and Discord, on port 9000 of your computer.
+
+`assets/editor.js` is built from the `editor` folder. Running DjevelLama never needs Node.js, but changing the visual editor does:
+
+```bash
+cd editor && npm ci && npm test && npm run build
+```
+ How it all fits together is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Licence
 
-DjevelLama is free software under the [GNU AGPL, version 3 or later](LICENSE). If you host a changed version for others, you must offer them its source. The licence does not cover the notes you write. Libraries in `vendor/` and the Alegreya fonts (SIL Open Font License) keep their own licences.
+DjevelLama is free software under the [GNU AGPL, version 3 or later](LICENSE). If you host a changed version for others, you must offer them its source. The licence does not cover the notes you write. Libraries in `vendor/`, those built into the visual editor ([list](editor/LICENSES.txt)), the bot check in `assets/altcha-3.9.2`, and the Alegreya fonts (SIL Open Font License) keep their own licences.

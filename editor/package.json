@@ -1,0 +1,26 @@
+{
+  "name": "djevellama-editor",
+  "private": true,
+  "description": "Source of assets/editor.js. Only needed to change the visual editor, never to run DjevelLama.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --minify --format=esm --target=es2022 --legal-comments=none --banner:js=\"/*! DjevelLama's visual editor. Source: editor/. Includes ProseMirror and markdown-it, MIT licence: see editor/LICENSES.txt */\" --outfile=../assets/editor.js",
+    "test": "node test.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "markdown-it": "^15.2.2",
+    "prosemirror-commands": "^1.7.3",
+    "prosemirror-dropcursor": "^1.8.4",
+    "prosemirror-gapcursor": "^1.4.1",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-inputrules": "^1.7.0",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-transform": "^1.14.0",
+    "prosemirror-view": "^1.46.0"
+  }
+}

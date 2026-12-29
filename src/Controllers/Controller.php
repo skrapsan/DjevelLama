@@ -28,7 +28,7 @@ abstract class Controller
             throw App::notFound();
         }
         $c['is_gm'] = in_array($c['role'], ['gm', 'cogm'], true);
-        $c['members'] = $this->app->db->all('SELECT u.id, u.username, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
+        $c['members'] = $this->app->db->all('SELECT u.id, u.username, u.picture, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
         $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
         $c['view_as'] = null;
         $c['viewer'] = Viewer::forRole($this->app->db, (int) $c['id'], $c['role'], (int) $user['id']);
@@ -63,5 +63,51 @@ abstract class Controller
             throw new HttpError(403, 'Only the game master can change this.');
         }
         return $c;
+    }
+
+    protected function invite(string $token): array
+    {
+        return $this->app->db->one('SELECT i.*, c.name, c.slug FROM {invites} i JOIN {campaigns} c ON c.id = i.campaign_id WHERE i.token_hash = ? AND i.expires_at > UTC_TIMESTAMP()', [hash('sha256', $token)])
+            ?? throw new HttpError(404, 'This invite link has expired or been withdrawn. Ask your game master for a new one.');
+    }
+
+    /** The address the site is open at right now, for administrators to save. */
+    protected function siteUrl(): string
+    {
+        $url = (App::isHttps() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '') . App::$base;
+        if (!preg_match('#^https?://[a-z0-9.-]+(:\d+)?(/[^\s<>"]*)?$#iD', $url)) {
+            throw new HttpError(400, 'Open this page with the normal address of the site and try again.');
+        }
+        return $url;
+    }
+
+    /** What someone who asks for an account writes about themselves. */
+    protected static function message(): string
+    {
+        return trim(str_replace("\r\n", "\n", App::post('message')));
+    }
+
+    protected static function waitUntil(float $time): void
+    {
+        usleep(max(0, (int) (($time - microtime(true)) * 1e6)));
+    }
+
+    protected function sendImage(string $file, string $mime, string $id): void
+    {
+        session_write_close(); // lets the browser fetch several pictures at once
+        // The browser may keep a copy, but must ask every time, so hiding it again takes effect.
+        $tag = '"' . $id . '-' . filemtime($file) . '-' . filesize($file) . '"';
+        header('Cache-Control: private, no-cache');
+        header_remove('Pragma');
+        header_remove('Expires');
+        header("ETag: $tag");
+        if (str_contains($_SERVER['HTTP_IF_NONE_MATCH'] ?? '', trim($tag, '"'))) {
+            http_response_code(304);
+            return;
+        }
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . filesize($file));
+        header('Content-Disposition: inline');
+        readfile($file);
     }
 }

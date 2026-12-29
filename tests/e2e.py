@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """End-to-end test against a FRESH, not yet installed site.
 
-    python3 tests/e2e.py http://localhost:8080 [db-host]
+    python3 tests/e2e.py http://localhost:8080 [db-host] [mail-folder] [port]
+
+The site must keep its emails as files in the mail folder, as the one in compose.yaml does.
+
+It must have DJEVELLAMA_TEST_PROVIDER set to this computer and the port (9000 unless given), where
+the test plays the part of Google and Discord.
 
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import http.cookiejar, re, struct, sys, urllib.error, urllib.parse, urllib.request, zlib
+import base64, email, glob, hashlib, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
+MAIL = sys.argv[3] if len(sys.argv) > 3 else 'data/mail'
+PORT = int(sys.argv[4]) if len(sys.argv) > 4 else 9000
 failures = 0
 
 def check(name, ok):
@@ -16,9 +23,13 @@ def check(name, ok):
     failures += not ok
     print('  ok  ' if ok else '  FAIL', name)
 
+class StayHere(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, url):
+        return super().redirect_request(req, fp, code, msg, headers, url) if url.startswith(BASE) else None
+
 class Browser:
     def __init__(self):
-        self.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), StayHere())
         self.status, self.text, self.path = 0, '', ''
     def go(self, path, data=None, headers={}):
         url = path if path.startswith('http') else BASE + path
@@ -36,8 +47,8 @@ class Browser:
         self.go(page or path)
         data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1]
         return self.go(path, data)
-    def upload(self, path, name, content, **data):
-        self.go(path)
+    def upload(self, path, name, content, page=None, **data):
+        self.go(page or path)
         data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1] if 'name="_csrf"' in self.text else ''
         parts = [f'--XX\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in data.items()]
         parts.append(f'--XX\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\nContent-Type: image/png\r\n\r\n'.encode() + content + b'\r\n--XX--\r\n')
@@ -96,6 +107,24 @@ def try_post(b, path, **d):
 check('player cannot reveal', try_post(alice, inn + '/reveal', secret='', **{'to[]': '0'}) == 404)
 check('player cannot edit', try_post(alice, inn + '/edit', title='x', type='location', body='x') == 404)
 check('player cannot delete', try_post(alice, inn + '/delete') == 404)
+check('players cannot open templates', alice.go(C + '/templates').status == 404 and alice.go(C + '/templates/item').status == 404 and try_post(alice, C + '/templates/item', body='x') == 404)
+check('templates start as the built-in ones', 'Built in' in gm.go(C + '/templates').text and '{{What it looks like}}' in gm.go(C + '/new?type=item').text)
+T = C + '/templates/item'
+old = gm.go(T).field('hash')
+gm.post(T, body='# Look\n{{HINTLOOK [[Cult of Hel]]}}\n\nSeen.\n\n# HINTHEAD\n{{HINTMORE}}', properties='Weight: {{HINTWEIGHT}}\nPrice: 5', tags='loot', hash=old)
+check('a template can be changed', gm.path == C + '/templates' and 'Your own' in gm.text)
+check('two people cannot overwrite each other', gm.post(T, body='LOST', properties='', tags='', hash=old).status == 422 and 'LOST' in gm.text and 'LOST' not in gm.go(T).text)
+check('a bad property is refused', gm.post(T, body='', properties='nonsense', tags='', hash=gm.field('hash')).status == 422)
+gm.go(C + '/new?type=item')
+check('new notes start with it', 'HINTMORE' in gm.text and 'Price: 5' in gm.text and gm.field('tags') == 'loot')
+lamp = note('Lamp', '# Look\n{{HINTLOOK [[Cult of Hel]]}}\n\nSeen.\n\n# HINTHEAD\n{{HINTMORE}}', 'item', properties='Weight: {{HINTWEIGHT}}\nPrice: 5')
+check('hints are not shown, only counted', 'HINT' not in gm.go(lamp).text and 'Weight' not in gm.text and 'Seen.' in gm.text and '3 hints' in gm.text and 'HINTMORE' in gm.go(lamp + '/edit').text)
+check('nor found by search or as links', 'Lamp</a>' not in gm.go(C + '/search?q=HINTMORE').text.split('<main')[1] and 'Lamp</a>' not in gm.go(cult).text.split('<aside')[1])
+gm.post(lamp + '/reveal', lamp, **{'secret': '', 'to[]': '0'})
+check('players see no trace of hints', 'Seen.' in alice.go(lamp).text and not re.search('HINT|hints? ', alice.text))
+gm.go(T); gm.post(T, hash=gm.field('hash'), action='reset')
+check('the built-in template can come back', 'Your own' not in gm.go(C + '/templates').text and '{{What it looks like}}' in gm.go(T).text)
+gm.post(lamp + '/delete', lamp + '/edit')
 check('player cannot preview', try_post(alice, C + '/preview', body='[[x]]') == 404)
 check('player cannot invite', try_post(alice, C + '/invites', role='cogm') == 403)
 check('player cannot administer', alice.go('/admin').status == 404)
@@ -185,6 +214,10 @@ gm.post('/navigation', low, mode='type', back=low)
 check('switch to by type', gm.path == low and '/type/faction' in rail(gm) and 'Topnote' not in rail(gm))
 gm.post('/navigation', low, mode='tree', back='//evil.example')
 check('switch back, and only to this site', gm.path == '/' and 'Topnote' in rail(gm.go(C)))
+gm.post('/visual-editor', low, visual='1')
+check('the visual editor is remembered', ' data-visual>' in gm.go(C + '/new?type=item').text or ' data-visual ' in gm.text)
+gm.post('/visual-editor', low, visual='0')
+check('and can be turned off', ' data-visual ' not in gm.go(C + '/new?type=item').text and ' data-visual>' not in gm.text)
 gm.post(mid + '/delete', mid + '/edit')
 check('children move up when the parent is deleted', re.search(r'class="path".*Topnote', gm.go(low).text, re.S))
 gm.post(C + '/reindex', C + '/settings')
@@ -201,7 +234,7 @@ check('type is judged by content', 'Added fake.png' in gm.upload(I, 'fake.php', 
 check('script is refused', 'Only JPEG' in gm.upload(I, 'x.png', b'<?php echo 1;', scope='world').text)
 check('damaged picture is refused', 'damaged' in gm.upload(I, 'x.png', png((1, 1, 1))[:-30], scope='world').text)
 check('path in the name is ignored', 'Added evil.png' in gm.upload(I, '../../../evil.png', png((9, 9, 9)), scope='world').text)
-pic = note('Gallery', 'Open: ![[traitor dúke.png|A portrait|40]]\n\n:::secret Hidden\n![[Traitor Dúke 2.png]]\n:::\n\n![[nope.png]] `![[fake.png]]`', scope='campaign')
+pic = note('Gallery', 'Open: ![[traitor dúke.png|A portrait|right|40]]\n\n:::secret Hidden\n![[Traitor Dúke 2.png]]\n:::\n\n![[nope.png]] `![[fake.png]]`', scope='campaign')
 srcs = re.findall(r'<img[^>]* src="([^"]+)"', gm.text)
 srcs = [s[s.index('/c/'):] for s in srcs]
 check('two pictures shown, one missing', len(srcs) == 2 and 'Missing picture: nope.png' in gm.text and 'width="40" height="40"' in gm.text)
@@ -310,8 +343,134 @@ gm.post(f'{chart}/pin/{pid}/delete', f'{chart}/pin/{pid}')
 check('pin is removed', gm.path == chart and 'PIRATELABEL' not in gm.text and gm.text.count('class="pin ') == 3)
 check('only maps have pins', gm.go(cove + '/pin').status == 404)
 
+cal = note('Harptos', 'About the calendar.', 'calendar')
+check('a new calendar asks what to start from', '12 months of 30 days' in gm.text and gm.go(cal + '/calendar').path == cal)
+gm.post(cal + '/calendar/start', cal, start='own')
+check('it can start from our own', gm.path == cal + '/calendar' and 'value="February"' in gm.text)
+def rows(name, *rs):
+    return {f'{name}[{i}][{k}]': v for i, r in enumerate(rs) for k, v in r.items()}
+def setup(months, page=None, **kw):
+    gm.go(cal + '/calendar')
+    return gm.post(cal + '/calendar', hash=kw.pop('hash', gm.field('hash')), **{'suffix': 'DR', 'weekdays': 'Firstday\nMidday\nLastday', 'first_weekday': '1', **months, **kw})
+hammer, feast, alturiak = ({'name': 'HAMMERMONTH', 'days': '30', 'was': '1'}, {'name': 'Midwinter', 'days': '1', 'kind': 'festival', 'was': '2'}, {'name': 'Alturiak', 'days': '30', 'was': '3'})
+moon = rows('moons', {'name': 'SELUNEMOON', 'cycle': '30,5', 'year': '1', 'month': '1', 'day': '1'})
+old = gm.field('hash')
+check('a bad month is explained and nothing is lost', setup(rows('months', hammer, {'name': 'Odd', 'days': 'many'})).status == 422 and 'Days in “Odd”' in gm.text and 'value="HAMMERMONTH"' in gm.text)
+setup({**rows('months', hammer, feast, alturiak), **moon})
+check('calendar is saved and shown', gm.path == cal and 'HAMMERMONTH 1 DR' in gm.text and 'Midwinter' in gm.text and 'SELUNEMOON: full moon' in gm.text)
+check('someone else\'s changes are not overwritten', setup(rows('months', alturiak), hash=old).status == 422 and 'Someone else changed' in gm.text)
+date = lambda y, m, d: gm.post(cal + '/date', cal, year=y, month=m, day=d)
+date('1492', '1', '30')
+check('current date is set', '30 HAMMERMONTH 1492 DR' in gm.go(C).text and 'Next week' in gm.text)
+gm.post(C + '/date', C, by='1', back=C)
+check('the next day can be a festival', gm.path == C and '>Midwinter 1492 DR<' in gm.text)
+gm.post(C + '/date', C, days='-31', back=C)
+check('days can go back into another year', '30 Alturiak 1491 DR' in gm.text)
+check('impossible dates are refused', 'does not exist' in date('1492', '2', '2').text and '30 Alturiak 1491' in gm.go(C).text)
+gm.post(C + '/date', C, days='99999999999', back=C)
+check('so are dates too far away', 'too far away' in gm.text and '30 Alturiak 1491' in gm.text)
+gm.go(cal + '?year=x&month=99&day=-5'); far = gm.status
+check('odd addresses still show a month', far == 200 and gm.go(cal + '?year=99999999&month=1').status == 200 and gm.go(cal + '?year=-5&month=2&day=1').status == 200)
+leak = r'Current date|Alturiak|\b1491\b|HAMMERMONTH|SELUNEMOON|Harptos'
+check('players do not see a hidden calendar or its date', alice.go(cal).status == 404 and not re.search(leak, alice.go(C).text) and 'No notes' in alice.go(C + '/search?q=SELUNEMOON').text)
+reveal(cal, '', ids['Alice'])
+check('a revealed calendar shows the date, to Alice only', '30 Alturiak 1491 DR' in alice.go(C).text and 'SELUNEMOON' in alice.go(cal).text and not re.search(leak, bob.go(C).text) and bob.go(cal).status == 404)
+check('without the tools to change it', not re.search('Next day|Make this|Change months|/date"', alice.go(cal + '?year=1491&month=1&day=3').text) and 'Next day' not in alice.go(C).text)
+check('players cannot change calendars or dates', all(x == 404 for x in (try_post(alice, C + '/date', by='1'), try_post(alice, cal + '/date', year='1', month='1', day='1'), try_post(alice, cal + '/calendar', hash='x'), try_post(alice, cal + '/calendar/start', start='own'))) and alice.go(cal + '/calendar').status == 404 and '30 Alturiak 1491' in alice.go(C).text)
+def day(w, d='', m='', y=''):
+    return {w + '_day': d, w + '_month': m and f'{cal[-12:]}:{m}', w + '_year': y}
+def shown(b, query, cal=cal):  # the calendar alone, without the sidebar
+    m = re.search(r'<section class="calendar".*?</section>', b.go(cal + '?' + query).text, re.S)
+    return m[0] if m else ''
+war = note('WARNOTE', 'The siege.', 'event', **day('first', '29', '1', '1491'), **day('last', '2', '3'))
+check('an event can last several days', '29 HAMMERMONTH – 2 Alturiak 1491 DR, 5 days' in gm.text and 'Players see this date once you reveal' not in gm.text)
+feasting = note('FEASTNOTE', 'Food.', 'event', **day('first', '', '2', '1480'), yearly='1')
+check('the month shows both, also on festival days', re.search('class="event-bar is-event span-[12] goes-on is-secret"[^>]*title="WARNOTE"', shown(gm, 'year=1491&month=1')) and re.search('class="during is-secret"[^>]*>.*?FEASTNOTE', gm.text) and re.search('class="event-bar is-event span-[12] goes-back', shown(gm, 'year=1491&month=3')) and 'WARNOTE' not in shown(gm, 'year=1492&month=1') and 'FEASTNOTE' in shown(gm, 'year=1492&month=1'))
+check('but not before the first year', 'FEASTNOTE' not in shown(gm, 'year=1479&month=1') and 'FEASTNOTE' in shown(gm, 'year=1480&month=1'))
+bad = lambda **kw: gm.post(C + '/new', title='Bad date', body='KEEPME', type='event', scope='world', tags='', aliases='', properties='', hash='', **kw)
+check('a last day before the first is explained', bad(**day('first', '5', '1', '1491'), **day('last', '4')).status == 422 and 'The last day is before' in gm.text and 'KEEPME' in gm.text and re.search(r'name="first_day" value="5"', gm.text))
+check('so are days that do not exist', all(bad(**day('first', *d)).status == 422 for d in (('31', '1', '1491'), ('x', '1', '1'), ('1', '', '1'), ('1', '9', '1'), ('1', '1', ''))) and bad(first_day='1', first_month='nonsense', first_year='1').status == 422)
+check('nor can something longer than a year repeat', bad(**day('first', '1', '1', '1491'), **day('last', '1', '1', '1492'), yearly='1').status == 422)
+gm.go(f'{C}/new?type=event&calendar={cal[-12:]}&date=1491-3-7')
+check('adding an event on a day fills in the date', 'name="first_day" value="7"' in gm.text and f'value="{cal[-12:]}:3" selected' in gm.text)
+gm.go(C + '/new?type=session')
+check('a new session starts on the current date', 'name="first_day" value="30"' in gm.text and 'name="first_year" value="1491"' in gm.text)
+game = note('GAMENOTE', 'We fought.', 'session', 'campaign', **day('first', '30', '3', '1491'), **day('last', '3', '1', '1492'), played='2026-12-20', move_today='1')
+check('a session has a real date, and moves the current date', 'Played 20 December 2026' in gm.text and '30 Alturiak 1491 DR – 3 HAMMERMONTH 1492 DR, 4 days' in gm.text and '3 HAMMERMONTH 1492 DR' in gm.go(C).text)
+check('what happens today is on the front page', re.search('class="on-day".*GAMENOTE', gm.text))
+check('a bad real date is refused', gm.post(C + '/new', title='Bad played', body='', type='session', scope='campaign', tags='', aliases='', properties='', hash='', played='2026-02-30').status == 422)
+events = 'WARNOTE|FEASTNOTE|GAMENOTE'
+months = lambda b: ''.join(b.go(cal + f'?year={y}&month={m}&day=1').text for y in (1491, 1492) for m in (1, 2, 3)) + b.go(C).text
+check('players do not see hidden events', not re.search(events, months(alice)) and 'is-secret' not in alice.text)
+reveal(war, '', ids['Alice']); reveal(game, '', ids['Bob'])
+seen_by = months(alice)
+check('Alice sees the revealed event only', 'WARNOTE' in shown(alice, 'year=1491&month=1') and not re.search('FEASTNOTE|GAMENOTE|is-secret|Add an event', seen_by) and '29 HAMMERMONTH – 2 Alturiak' in alice.go(war).text)
+check('without the calendar, Bob does not see its date', 'Played 20 December 2026' in bob.go(game).text and not re.search(r'HAMMERMONTH|Alturiak|\b149[12]\b|' + cal, bob.text))
+gm.go('/campaigns/new'); w1 = re.search(r'name="world_id" value="([1-9]\d*)"> Midgård', gm.text)[1]
+gm.post('/campaigns/new', name='Third', summary='', world_name='', world_id=w1)
+check('another campaign sees shared events, not our sessions', 'WARNOTE' in shown(gm, 'year=1491&month=1', '/c/third' + cal[len(C):]) and 'GAMENOTE' not in shown(gm, 'year=1491&month=3&day=30', '/c/third' + cal[len(C):]) and 'GAMENOTE' in shown(gm, 'year=1491&month=3'))
+private = note('Private calendar', '', 'calendar', 'campaign')
+gm.post(private + '/calendar/start', private, start='simple')
+check('a shared note cannot use a private calendar', bad(first_day='1', first_month=private[-12:] + ':1', first_year='1').status == 422 and 'this campaign only' in gm.text)
+check('both days must be in one calendar', bad(**day('first', '1', '1', '1'), last_day='2', last_month=private[-12:] + ':1', last_year='1').status == 422 and 'same calendar' in gm.text)
+secret_war = note('Private event', '', 'event', 'campaign', first_day='4', first_month=private[-12:] + ':2', first_year='7')
+gm.post(private + '/delete', private + '/edit')
+def edit(n, title, type, scope='world', **kw):
+    gm.go(n + '/edit')
+    old = {f'{w}_{k}': gm.field(f'{w}_{k}') for w in ('first', 'last') for k in ('day', 'year')} | {f'{w}_month': (re.search(rf'name="{w}_month".*?</select>', gm.text)[0].split(' selected')[0].split('value="')[-1].split('"')[0] if ' selected' in re.search(rf'name="{w}_month".*?</select>', gm.text)[0] else '') for w in ('first', 'last')} if 'name="first_day"' in gm.text else {}
+    return gm.post(n + '/edit', **{'title': title, 'type': type, 'scope': scope, 'tags': '', 'aliases': '', 'properties': '', 'body': 'Edited', 'hash': gm.field('hash'), **old, **kw})
+check('a date in a deleted calendar is kept', 'was deleted or cannot be read' in gm.go(secret_war + '/edit').text and edit(secret_war, 'Private event', 'event', 'campaign').status == 200 and 'was deleted or cannot be read' in gm.go(secret_war + '/edit').text)
+edit(war, 'WARNOTE', 'event')
+check('editing the text keeps the date', '29 HAMMERMONTH – 2 Alturiak 1491 DR, 5 days' in gm.text and 'Edited' in gm.text)
+def line(b, query=''):  # the timeline alone, without the sidebar
+    return b.go(C + '/timeline?' + query).text.split('<main')[1]
+t = line(gm)
+check('the timeline is in order, with the current date', t.index('FEASTNOTE') < t.index('WARNOTE') < t.index('GAMENOTE') < t.index('id="now"') and 'Every year' in t and 'Still going on, played 20 December 2026' in t and t.index('1480 DR') < t.index('1491 DR'))
+check('it can be filtered', 'WARNOTE' in line(gm, 'type=event') and 'GAMENOTE' not in gm.text.split('<main')[1])
+t = line(alice)
+check('Alice sees only what is revealed there', 'WARNOTE' in t and not re.search(r'FEASTNOTE|GAMENOTE|Hidden|\b1480\b|New event|value="session"', t))
+check('Bob sees nothing without the calendar', not re.search(events + r'|\b1491\b|HAMMERMONTH|Harptos', line(bob)) and 'Nothing here has been revealed' in bob.text)
+elf = note('ELFCAL', '', 'calendar')
+gm.post(elf + '/calendar/start', elf, start='simple')
+check('calendars that are not linked are named', 'Not shown' in line(gm) and 'ELFCAL' in gm.text and 'Link to another calendar' in gm.go(elf).text)
+def link(n, to, page=None, **kw):
+    gm.go(n + '/link')
+    return gm.post(n + '/link', hash=gm.field('hash'), **{'day': '1', 'month': '1', 'year': '1', 'other_day': '1', 'other_month': to[-12:] + ':1', 'other_year': '1491', **kw})
+check('a link needs days that exist', link(elf, cal, day='31').status == 422 and 'ELFCAL' in gm.text and link(elf, cal, other_month='').status == 422 and link(elf, elf).status == 422)
+link(elf, cal)
+check('calendars are linked by a day', gm.path == elf and '1 First 1 is the same day as 1 HAMMERMONTH 1491 DR' in gm.text and '1 HAMMERMONTH 1491 DR is the same day as 1 First 1' in gm.go(cal).text and 'Link to another calendar' not in gm.text)
+check('they cannot be linked twice', link(cal, elf, other_year='1', year='1491').status == 422 and 'already linked' in gm.text)
+check('events and the current date show in both', 'WARNOTE' in shown(gm, 'year=1&month=1', elf) and re.search('<li class="on-day|4 Third 1', shown(gm, '', elf)) and '29 First – 3 Second 1' in gm.go(war).text and '4 Third 1' in shown(gm, ''))
+check('the timeline converts dates', '29 First – 3 Second 1, 5 days' in line(gm, 'calendar=' + elf[-12:]) and 'Not shown' not in gm.text)
+check('players see no trace of a hidden calendar', not re.search('ELFCAL|Second|Third|same day|' + elf[-12:], alice.go(war).text + shown(alice, 'year=1491&month=1&day=30') + line(alice, 'calendar=' + elf[-12:]) + alice.go(C).text) and alice.go(elf).status == 404 and alice.go(cal + '/link').status == 404 and try_post(alice, cal + '/link', action='remove') == 404)
+reveal(elf, '', '0')
+check('once revealed, dates are converted for them too', '29 First – 3 Second 1' in alice.go(war).text and 'WARNOTE' in shown(alice, 'year=1&month=1', elf) and not re.search('GAMENOTE|FEASTNOTE|same day as', alice.text))
+t = shown(bob, 'year=1&month=3', elf) + bob.go(game).text + line(bob)
+check('but not from a calendar they cannot see', 'Third' in t and not re.search(r'GAMENOTE</a>|HAMMERMONTH|Harptos|\b1492\b|is-today', shown(bob, 'year=1&month=3', elf) + line(bob)) and 'Third' not in bob.go(game).text)
+elf_game = note('ELFGAME', '', 'session', 'campaign', first_day='5', first_month=elf[-12:] + ':3', first_year='1', move_today='1')
+check('a session in a linked calendar moves the date in the campaign\'s own', '4 HAMMERMONTH 1492 DR' in gm.go(C).text)
+gm.post(elf_game + '/delete', elf_game + '/edit')
+date('1491', '3', '30')
+setup({**rows('months', {'name': 'Newmonth', 'days': '10', 'was': '0'}, hammer, alturiak), **moon})
+check('the current date follows its month to a new place', '30 Alturiak 1491 DR' in alice.go(C).text)
+check('and so do notes', '29 HAMMERMONTH – 2 Alturiak 1491 DR, 4 days' in gm.go(war).text)
+check('and so do links', '1 HAMMERMONTH 1491 DR is the same day as 1 First 1' in gm.go(cal).text)
+check('a note on a removed day is listed', 'FEASTNOTE' in shown(gm, '') and 'no longer exist in this calendar' in gm.text and 'Set it again' in gm.go(feasting).text and 'no longer exist' not in alice.go(cal).text)
+check('and so does the full moon', re.search(r'1</a><svg[^>]*aria-label="SELUNEMOON: full moon"', gm.go(cal + '?year=1&month=2').text))
+gm.go(cal + '/edit'); gm.post(cal + '/edit', title='Harptos', type='calendar', scope='world', tags='', aliases='', properties='', body='New words', hash=gm.field('hash'))
+gm.post(C + '/reindex', C + '/settings')
+check('dates survive a rebuild', '29 HAMMERMONTH – 2 Alturiak 1491 DR' in gm.go(war).text and 'WARNOTE' in shown(gm, 'year=1491&month=2'))
+check('editing the text and a rebuild keep the calendar', 'New words' in gm.go(cal).text and 'Newmonth' in gm.text and '30 Alturiak 1491 DR' in gm.go(C).text)
+setup(rows('months', {**hammer, 'was': '2'}))
+check('a date in a removed month has to be set again', 'set it again' in gm.text and 'Set it again there' in gm.go(C).text and 'Current date' not in alice.go(C).text)
+edit(war, 'WARNOTE', 'event', first_day='', first_month='', first_year='', last_day='', last_month='', last_year='')
+check('a date can be removed', 'class="when"' not in gm.text and 'WARNOTE' not in shown(gm, 'year=1491&month=2'))
+gm.go(elf + '/link'); gm.post(elf + '/link', hash=gm.field('hash'), action='remove')
+check('a link can be removed', gm.path == elf and 'same day as' not in gm.text and 'Link to another calendar' in gm.text)
+check('only calendars have dates', gm.go(cult + '/calendar').status == 404)
+
 s = note('Session 1', 'SESSIONTEXT', 'session', 'campaign')
-gm.go('/campaigns/new'); w = re.search(r'name="world_id" value="([1-9]\d*)"> Midgård\s*<small>Used by Æsir Rising<', gm.text)[1]
+gm.go('/campaigns/new'); w = re.search(r'name="world_id" value="([1-9]\d*)"> Midgård\s*<small>Used by Æsir Rising[,<]', gm.text)[1]
 check('others do not see my worlds', 'Midgård' not in alice.go('/campaigns/new').text)
 check('nor can they use them', try_post(alice, '/campaigns/new', name='Theft', world_id=w) == 404)
 check('a new world needs a name', gm.post('/campaigns/new', name='Second', world_name='', world_id='0').status == 422 and 'value="Second"' in gm.text)
@@ -325,10 +484,53 @@ check('non-members cannot see that a campaign exists', alice.go('/c/second').sta
 
 gm.post(C + f"/members/{ids['Bob']}", C + '/settings', role='remove')
 check('removed player loses access', bob.go(C).status == 404)
+# The trash
+T = C + '/trash'
+def in_trash(b, title, t=T):
+    m = re.search(rf'<strong>{re.escape(title)}</strong>.*?action="[^"]*?(/c/[^"]+)/restore"', b.go(t).text, re.S)
+    return m and m[1]
+def child(parent, title, **kw):
+    return note(title, title + 'TEXT', parent=parent[-12:], **kw)
+count = lambda: gm.text.count('/restore"')
+gm.go(T); start = count()
+check('the trash has what was deleted before, but no templates', start > 0 and '<strong>location' not in gm.text)
+reveal(olga, '', '0')
+kid = child(olga, 'Olga junior'); own = child(olga, 'Olga secret', scope='campaign')
+check('Olga is revealed before', alice.go(olga).status == 200)
 gm.post(olga + '/delete', olga + '/edit')
 check('deleted note is gone', gm.go(olga).status == 404 and alice.go(olga).status == 404)
+o = in_trash(gm, 'Olga')
+check('and is in the trash', bool(o) and 'Belonged to Midgård' in gm.text)
+check('players cannot open the trash', alice.go(T).status == 404 and try_post(alice, o + '/restore') == 404 and try_post(alice, o + '/remove') == 404 and 'Trash' not in alice.go(C).text)
+note('Olga', 'IMPOSTOR', 'opponent')
+taken = gm.path
+gm.post(o + '/restore', T)
+check('a taken title gets a number', gm.path == olga and 'Olga 2</h1>' in gm.text and 'Restored as' in gm.text)
+check('restored with its reveals, but not its secrets', 'Innkeeper' in alice.go(olga).text and 'POLGATRUTH' not in alice.text)
+check('child notes are back under it', all(f'value="{olga[-12:]}" selected' in gm.go(p + '/edit').text for p in (kid, own)))
+check('restored once', in_trash(gm, 'Olga') is None and gm.post(o + '/restore', T).status == 404)
+gm.post(own + '/delete', own + '/edit')
+s2 = in_trash(gm, 'Olga secret')
+check("another campaign's game master does not see it", in_trash(gm, 'Olga secret', '/c/second/trash') is None and gm.post('/c/second' + s2[len(C):] + '/remove', '/c/second/trash').status == 404)
+gm.post(taken + '/delete', taken + '/edit')
+check('but does see what belonged to the world', bool(in_trash(gm, 'Olga', '/c/second/trash')))
+gm.post(in_trash(gm, 'Olga') + '/remove', T)
+check('removed for good', 'for good' in gm.text and in_trash(gm, 'Olga') is None and in_trash(gm, 'Olga secret') == s2)
+pic = in_trash(gm, re.search(r'<strong>([^<]+\.(?:png|jpg))</strong>', gm.go(T).text)[1])
+check('deleted pictures can be seen by the game master only', gm.go(pic).headers['Content-Type'].startswith('image/') and alice.go(pic).status == 404)
+gm.post(pic + '/restore', T)
+check('a picture is restored', 'Restored' in gm.text and in_trash(gm, 'Olga secret') and count() == start)
+gm.post(kid + '/delete', kid + '/edit')
+gm.go(T); before = count()
+gm.post(T, T, ids=gm.field('ids').split()[-1])
+check('emptying spares what was not on the page', count() == before - 1 > 0)
+gm.post(T, T, ids=gm.go(T).field('ids'))
+check('the trash can be emptied', 'trash is empty' in gm.text)
+gm.post(olga + '/delete', olga + '/edit')
+gm.post(C + '/reindex', C + '/settings')
+check('a rebuild leaves the trash alone', gm.go(olga).status == 404 and bool(in_trash(gm, 'Olga 2')))
 
-for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php', '/.htaccess', '/README.md', '/compose.yaml', '/vendor/autoload.php', '/data/.gitignore', '/tests/e2e.py'):
+for p in ('/data/worlds/midgard/Factions/Cult%20of%20Hel.md', '/config/config.php', '/composer.json', '/src/App.php', '/.git/config', '/data/logs/error.log', '/migrations/001_core.sql', '/../config/config.php', '/.htaccess', '/README.md', '/compose.yaml', '/vendor/autoload.php', '/data/.gitignore', '/tests/e2e.py', '/editor/package.json'):
     b = Browser().go(p)
     check(f'not downloadable: {p}', b.status in (400, 403, 404) or (b.path == '/login' and 'CULTTEXT' not in b.text))
 HOST = re.match(r'https?://[^/]+', BASE)[0]
@@ -344,8 +546,320 @@ try:
 except urllib.error.HTTPError as err:
     check('a missing file does not start a session', err.status == 404 and 'Set-Cookie' not in err.headers)
 
+check('the visual editor is served', Browser().go('/assets/editor.js').status == 200)
 check('styles are served', Browser().go('/assets/app.css').status == 200)
 check('old /public addresses still work', gm.go('/public' + C).path == C and gm.go('/public').path == '/')
+
+# Email, and new passwords for those who forgot theirs
+def mails():
+    return sorted(glob.glob(MAIL + '/*.eml'))
+def new_mail(before):
+    """The one email sent since then, as (to, subject, text), or None."""
+    new = [f for f in mails() if f not in before]
+    if len(new) != 1:
+        return None
+    m = email.message_from_file(open(new[0]))
+    return m['To'], str(email.header.make_header(email.header.decode_header(m['Subject']))), m.get_payload(decode=True).decode()
+def token(text, kind):
+    m = re.search(rf'^{re.escape(BASE)}(/{kind}/[a-f0-9]{{48}})$', text, re.M)
+    return m and m[1]
+def solve(b):
+    """Does the work a browser does for the bot check."""
+    c = json.loads(b.go('/captcha').text)
+    p = c['parameters']
+    n = 0
+    while True:
+        key = hashlib.pbkdf2_hmac('sha256', bytes.fromhex(p['nonce']) + struct.pack('>I', n), bytes.fromhex(p['salt']), p['cost'], p['keyLength']).hex()
+        if key.startswith(p['keyPrefix']):
+            return base64.b64encode(json.dumps({'challenge': c, 'solution': {'counter': n, 'derivedKey': key, 'time': 1}}).encode()).decode()
+        n += 1
+
+check('without email there is no reset form', Browser().go('/forgot').status == 404 and 'administrator' in Browser().go('/login').text and 'name="email"' not in alice.go('/account').text)
+check('only administrators change the email settings', try_post(alice, '/admin/email', **{'from': 'a@b.example', 'to': 'a@b.example'}) == 404)
+for bad in ('x', 'a b@c.example', '"-X/tmp/x"@c.example', '-oQ/tmp@c.example', 'a@c.example\nBcc: d@e.example'):
+    gm.post('/admin/email', '/admin', **{'from': bad, 'to': 'gunnar@example.com'})
+check('strange senders are refused', Browser().go('/forgot').status == 404 and not mails())
+gm.post('/admin/email', '/admin', **{'from': 'noreply@example.com', 'to': 'gunnar@example.com'})
+test = new_mail([])
+check('test email arrives', test and test[0] == 'gunnar@example.com' and BASE + '/' in test[2] and 'From: DjevelLama <noreply@example.com>' in open(mails()[0]).read())
+
+seen = mails()
+alice.post('/account/email', '/account', email='Alice@Example.com', current='wrong')
+check('email needs the password', mails() == seen and 'not right' in alice.text)
+alice.post('/account/email', '/account', email='Alice@Example.com', current=PW)
+sent = new_mail(seen)
+link = sent and token(sent[2], 'email')
+check('a link to confirm is sent', bool(link) and sent[0] == 'alice@example.com' and 'Alice' in sent[2])
+check('not saved before it is confirmed', '<strong>alice@example.com' not in alice.go('/account').text)
+Browser().go(link); Browser().go(link)
+check('opening the link changes nothing', '<strong>alice@example.com' not in alice.go('/account').text)
+Browser().post(link)
+check('the button confirms, also in another browser', '<strong>alice@example.com' in alice.go('/account').text and Browser().go(link).status == 404)
+check('administrators see it, others do not', 'alice@example.com' in gm.go('/admin').text and 'alice@example.com' not in gm.go(C + '/settings').text)
+seen = mails()
+gm.post('/account/email', '/account', email='alice@example.com', current=PW)
+taken = new_mail(seen)
+check('an address in use is not given away', taken and token(taken[2], 'email') is None and 'on its way to alice@example.com' in gm.text)
+check('log in with the email address', Browser().post('/login', username='ALICE@example.com', password=PW).path.startswith('/?login'))
+
+x = Browser()
+seen = mails()
+check('no bot check, no email', x.post('/forgot', email='alice@example.com').status == 422 and x.post('/forgot', email='alice@example.com', altcha='e30=').status == 422 and mails() == seen)
+stolen = solve(Browser())
+check('work done for another visitor does not count', x.post('/forgot', email='alice@example.com', altcha=stolen).status == 422 and mails() == seen)
+done = solve(x)
+start = time.time()
+x.go('/forgot', {'email': 'alice@example.com', 'altcha': done, '_csrf': re.search(r'name="_csrf" value="(\w+)"', x.go('/forgot').text)[1]}, {'Host': 'evil.example'})
+known = time.time() - start
+answer = x.text.replace('alice@', '')
+sent = new_mail(seen)
+link = sent and token(sent[2], 'reset')
+# The request was made with a faked address, which must not end up in the link.
+check('reset link is sent, and leads to this site', bool(link) and 'evil' not in sent[2] and sent[0] == 'alice@example.com' and 'Alice' in sent[2] and x.path == '/login')
+seen = mails()
+for _ in range(3):
+    x.go('/forgot', {'email': 'alice@example.com', 'altcha': solve(x), '_csrf': re.search(r'name="_csrf" value="(\w+)"', x.go('/forgot').text)[1]})
+check('nobody can flood an inbox', len(mails()) - len(seen) <= 1 and x.path == '/login')
+seen = mails()
+check('the same work counts once', x.post('/forgot', email='alice@example.com', altcha=done).status == 422 and mails() == seen)
+y = Browser()
+done = solve(y)
+page = y.go('/forgot').text
+start = time.time()
+y.go('/forgot', {'email': 'nobody@example.com', 'altcha': done, '_csrf': re.search(r'name="_csrf" value="(\w+)"', page)[1]})
+clean = lambda t: re.sub(r'value="\w{48}"', '', t)
+check('the answer does not tell who has an account', clean(y.text.replace('nobody@', '')) == clean(answer) and mails() == seen and abs(time.time() - start - known) < .4)
+check('a confirm link is not a reset link', Browser().go(link.replace('/reset/', '/email/')).status == 404)
+check('short password refused, link still works', Browser().post(link, password='short').status == 422 and Browser().go(link).status == 200)
+seen = mails()
+check('new password chosen', Browser().post(link, password='a whole new password').path == '/login')
+told = new_mail(seen)
+check('and it is told by email', told and told[0] == 'alice@example.com' and 'new password' in told[2] and 'a whole new' not in told[2])
+check('the link works once, and everyone is logged out', Browser().go(link).status == 404 and alice.go('/account').path == '/login')
+check('old password is gone, new one works', alice.post('/login', username='Alice', password=PW).status == 422 and alice.post('/login', username='Alice', password='a whole new password').path.startswith('/?login'))
+seen = mails()
+alice.post('/account/email', '/account', email='', current='a whole new password', action='remove')
+check('address removed, and the old one is told', '<strong>alice@' not in alice.go('/account').text and new_mail(seen)[0] == 'alice@example.com')
+
+# Asking for an account
+def ask(b=None, **kw):
+    b = b or Browser()
+    d = {'username': 'Dagny', 'email': 'dagny@example.com', 'password': PW, 'message': 'FRIENDTEXT <b>of Alice</b>', 'altcha': solve(b), **kw}
+    return b.post('/sign-up', **d)
+def requests():
+    return dict(re.findall(r'<li><strong>([^<]+)</strong>.*?/admin/sign-up/(\d+)"', gm.go('/admin').text, re.S))
+check('sign-up is closed at first', Browser().go('/sign-up').status == 404 and 'ask for an account' not in Browser().go('/login').text)
+check('only administrators open it', try_post(alice, '/admin/sign-up', action='on') == 404)
+gm.post('/admin/sign-up', '/admin', action='on')
+check('an administrator without an address is asked for one', 'You have none yet' in gm.text)
+check('sign-up is open', 'ask for an account' in Browser().go('/login').text and Browser().go('/sign-up').status == 200)
+seen = mails()
+check('sign-up needs the bot check', ask(altcha='').status == 422 and mails() == seen)
+check('and a free username and a long password', ask(username='alice').status == 422 and 'taken' in ask(username='Alice').text and ask(password='short').status == 422 and mails() == seen)
+d = ask()
+answer = d.text
+sent = new_mail(seen)
+link = sent and token(sent[2], 'sign-up')
+check('a link is sent, without what they wrote', bool(link) and sent[0] == 'dagny@example.com' and 'FRIENDTEXT' not in sent[2] and d.path == '/login')
+check('nobody is asked before the address is confirmed', not requests() and d.post('/login', username='Dagny', password=PW).status == 422 and 'waiting' not in d.text)
+gm.post('/account/email', '/account', email='gunnar@example.com', current=PW)
+new = [f for f in mails() if f not in seen]
+gmlink = next(filter(None, (token(email.message_from_file(open(f)).get_payload(decode=True).decode(), 'email') for f in new)))
+Browser().post(gmlink)
+seen = mails()
+Browser().go(link)
+check('opening the link changes nothing', not requests() and mails() == seen)
+Browser().post(link)
+told = new_mail(seen)
+check('the administrator is told', told and told[0] == 'gunnar@example.com' and 'FRIENDTEXT' in told[2] and 'dagny@example.com' in told[2])
+check('the request waits, with what they wrote', 'Dagny' in requests() and 'FRIENDTEXT &lt;b&gt;' in gm.text and '(1 waiting)' in gm.text and Browser().go(link).status == 404)
+check('the front page tells administrators, and nobody else', '<strong>Dagny</strong> asks' in gm.go('/').text and 'Dagny' not in alice.go('/').text)
+check('login explains the wait, but only with the right password', 'waiting for an administrator' in d.post('/login', username='Dagny', password=PW).text and 'waiting' not in d.post('/login', username='Dagny', password='wrong password').text and d.go('/account').path == '/login')
+check('the name is kept for them', 'taken' in ask(username='dagny', email='other@example.com').text)
+rid = requests()['Dagny']
+check('others cannot approve', try_post(alice, f'/admin/sign-up/{rid}', action='approve') == 404)
+seen = mails()
+gm.post(f'/admin/sign-up/{rid}', '/admin', action='approve')
+ok = new_mail(seen)
+check('approved, and told by email', 'Approved Dagny' in gm.text and not requests() and ok and ok[0] == 'dagny@example.com' and 'ready' in ok[1])
+check('then the notice is gone', 'for an account' not in gm.go('/').text and 'You have none yet' not in gm.go('/admin').text)
+check('approved only once', 'already decided' in gm.post(f'/admin/sign-up/{rid}', '/admin', action='approve').text)
+check('the new account works, with its email, and is nothing special', d.post('/login', username='dagny@example.com', password=PW).path.startswith('/?login') and d.go('/admin').status == 404 and d.go(C).status == 404)
+seen = mails()
+z = ask(username='Someone', email='gunnar@example.com')
+sent = new_mail(seen)
+check('an address in use is only told to its owner', clean(z.text.replace('gunnar@', '')) == clean(answer.replace('dagny@', '')) and sent and token(sent[2], 'sign-up') is None and 'Gunnar' in sent[2])
+seen = mails()
+ask(username='Spammer', email='spam@example.com')
+Browser().post(token(new_mail(seen)[2], 'sign-up'))
+seen = mails()
+gm.post(f"/admin/sign-up/{requests()['Spammer']}", '/admin', action='decline')
+check('declined, told and forgotten', not requests() and new_mail(seen)[0] == 'spam@example.com' and Browser().post('/login', username='Spammer', password=PW).status == 422)
+seen = mails()
+ask(username='Late', email='late@example.com')
+late = token(new_mail(seen)[2], 'sign-up')
+gm.post('/admin/sign-up', '/admin', action='off')
+check('closed again, also for links already sent', Browser().go('/sign-up').status == 404 and Browser().go(late).status == 404)
+gm.post(C + '/invites', C + '/settings', role='player')
+check('invites still need no approval', Browser().post(re.search(r'value="http[^"]+(/invite/\w+)"', gm.text)[1], username='Eivor', password=PW).path == C)
+gm.post('/admin/email', '/admin', action='off')
+gm.post('/admin/sign-up', '/admin', action='on')
+check('email can be turned off, and there is no sign-up without it', Browser().go('/forgot').status == 404 and Browser().go('/sign-up').status == 404 and 'Turn on email first' in gm.text)
+
+# Pictures of people, and the list of campaigns
+def face(b, name, page):
+    m = re.search(r'<img class="face[^"]*" src="[^"]*(/picture/\w{24})"[^>]*>\s*(?:<div>)?(?:<strong>)?' + name + '<', b.go(page).text)
+    return m and m[1]
+check('without a picture there is a letter', re.search(r'<span class="face face-\d large" aria-hidden="true">A</span> <div><strong>Alice<', gm.go(C).text) and face(gm, 'Alice', C) is None)
+alice.upload('/account/picture', 'me.png', b'<script>alert(1)</script>', '/account')
+check('only pictures are accepted', 'Only JPEG' in alice.text)
+alice.upload('/account/picture', 'me.png', png((9, 9, 9)) + b'x' * 1_000_000, '/account')
+check('and only small ones', 'too large' in alice.text)
+alice.upload('/account/picture', 'me.png', png((200, 10, 10)), '/account')
+p = face(gm, 'Alice', C)
+r = gm.go(p) if p else gm
+check('others in the campaign see it', bool(p) and r.status == 200 and r.headers['Content-Type'] == 'image/png' and b'GPSDATA' not in r.raw and face(gm, 'Alice', C + '/settings') == p and alice.go(p).status == 200)
+check('strangers do not', d.go('/account').status == 200 and d.go(p).status == 404 and Browser().go(p).path == '/login')
+alice.upload('/account/picture', 'me.png', png((10, 200, 10)), '/account')
+p2 = face(gm, 'Alice', C)
+check('a new picture replaces the old one', p2 and p2 != p and gm.go(p).status == 404)
+check('only administrators remove others\' pictures', try_post(alice, f"/admin/users/{ids['Alice']}/picture") == 404 and gm.go(p2).status == 200)
+gm.post(f"/admin/users/{ids['Alice']}/picture", '/admin')
+check('an administrator can', gm.go(p2).status == 404 and face(gm, 'Alice', C) is None)
+alice.upload('/account/picture', 'me.png', png((10, 10, 200)), '/account')
+alice.post('/account/picture', '/account', action='remove')
+check('and you can remove your own', 'has been removed' in alice.text and face(gm, 'Alice', C) is None)
+d.post('/campaigns/new', name='Dagny <i>plays</i>', summary='SUMMARYTEXT', world_name='Hidden World', world_id='0')
+check('administrators see every campaign, and which are not theirs', re.search(r'<tr class="not-mine"><td>Dagny &lt;i&gt;plays&lt;/i&gt;</td>\s*<td>Hidden World</td><td>Dagny</td><td>Not part of it', gm.go('/admin').text)
+      and re.search(r'<tr><td><a href="[^"]*/c/aesir-rising">Æsir Rising</a></td>', gm.text) and 'SUMMARYTEXT' not in gm.text)
+check('but cannot open them', gm.go('/c/dagny-i-plays-i').status == 404 and d.go('/').text.count('/c/dagny') == 1)
+
+# Login with Google and Discord, played by this
+codes = {}
+class Provider(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def answer(self, status, data):
+        self.send_response(status); self.send_header('Content-Type', 'application/json'); self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+    def do_POST(self):
+        f = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers['Content-Length'])).decode()))
+        who, asked = codes.pop(f.get('code'), (None, {}))
+        proof = base64.urlsafe_b64encode(hashlib.sha256(f.get('code_verifier', '').encode()).digest()).decode().rstrip('=')
+        if who is None or f.get('client_secret') != 'the-secret' or f.get('client_id') != asked['client_id'] or f.get('redirect_uri') != asked['redirect_uri'] or proof != asked['code_challenge']:
+            return self.answer(400, {'error': 'invalid_grant'})
+        codes['token ' + f['code']] = who
+        self.answer(200, {'access_token': f['code'], 'token_type': 'Bearer'})
+    def do_GET(self):
+        self.answer(200, codes.pop('token ' + self.headers['Authorization'][7:]))
+threading.Thread(target=http.server.ThreadingHTTPServer(('', PORT), Provider).serve_forever, daemon=True).start()
+
+def google(sub, mail='', verified=True, name='Astrid Å. <Berg>'):
+    return 'google', {'sub': sub, 'email': mail, 'email_verified': verified, 'name': name}
+def discord(id, mail='', verified=True, name='astrid_b'):
+    return 'discord', {'id': id, 'email': mail, 'verified': verified, 'username': name, 'global_name': None}
+def approve(b, who, **change):
+    """What happens at the provider: the visitor says yes, and is sent back."""
+    asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(b.headers['Location']).query))
+    code = os.urandom(8).hex()
+    codes[code] = who[1], asked
+    return b.go(asked['redirect_uri'] + '?' + urllib.parse.urlencode({'code': code, 'state': asked['state'], **change}))
+def through(b, who, query=''):
+    b.go(f'/login/{who[0]}{query}')
+    return approve(b, who)
+def connect(b, who, **kw):
+    b.post(f'/account/login/{who[0]}', '/account', action='connect', **kw)
+    return approve(b, who) if b.status == 303 and 'Location' in b.headers else b
+
+gm.post('/admin/email', '/admin', **{'from': 'noreply@example.com', 'to': 'gunnar@example.com'})
+gm.post('/admin/sign-up', '/admin', action='off')
+check('no buttons without keys', 'Continue with' not in Browser().go('/login').text and Browser().go('/login/google').status == 404)
+check('only administrators add keys', try_post(alice, '/admin/login/google', client_id='the-client', client_secret='the-secret') == 404)
+gm.post('/admin/login/google', '/admin', client_id='the-client', client_secret='')
+check('both keys are needed', Browser().go('/login/google').status == 404)
+gm.post('/admin/login/google', '/admin', client_id='the-client', client_secret='the-secret')
+check('one can be on without the other', 'Continue with Google' in Browser().go('/login').text and 'Discord' not in Browser().go('/login').text and Browser().go('/login/discord').status == 404)
+gm.post('/admin/login/discord', '/admin', client_id='the-client', client_secret='the-secret')
+check('the secret is not shown', 'the-client' in gm.text and 'the-secret' not in gm.text)
+b = Browser().go('/login/google')
+away = b.headers['Location']
+check('sent to the provider, and back to this site', b.status == 303 and urllib.parse.quote(BASE + '/login/google/back', '') in away and 'state=' in away and 'S256' in away and 'the-secret' not in away)
+x = Browser().go('/login/google', headers={'Host': 'evil.example'})
+check('a faked address is not used', x.status == 400 and BASE in x.text and 'evil' not in x.text)
+check('a stranger gets nowhere', 'No account here is connected' in through(Browser(), google('g-1', 'astrid@example.com')).text and b.go('/welcome').path == '/login')
+
+G = google('g-gunnar', 'gunnar@example.com')
+check('the same email address is not enough', 'already uses gunnar@example.com' in through(b, G).text and b.go('/account').path == '/login')
+gm.post('/account/login/google', '/account', action='connect', current='wrong')
+check('connecting needs the password', gm.path == '/account' and 'not right' in gm.text)
+check('and a form from this site', gm.go('/account/login/google', {'action': 'connect', 'current': PW}).status == 400)
+check('the account page may send people on, others may not', '/login' not in gm.go('/account').headers['Content-Security-Policy'] and re.search(r"form-action 'self' http", gm.headers['Content-Security-Policy']) and "form-action 'self';" in gm.go('/').headers['Content-Security-Policy'])
+seen = mails()
+connect(gm, G, current=PW)
+told = new_mail(seen)
+check('connected, and told by email', gm.path == '/account' and 'Connected to <strong>gunnar@example.com' in gm.text and told and 'Google account' in told[2])
+check('login with Google', through(b, G).path == '/?login=done' and 'Gunnar' in b.text)
+# An attacker sends the victim a link that carries the attacker's own finished login.
+x, victim = Browser(), Browser()
+x.go('/login/google'); asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(x.headers['Location']).query))
+codes['abc'] = G[1], asked
+victim.go(asked['redirect_uri'] + '?code=abc&state=' + asked['state'])
+check('a login cannot be moved to another browser', 'started in another window' in victim.text and victim.go('/account').path == '/login')
+x.go('/login/google')
+check('a wrong state is refused', 'started in another window' in approve(x, G, state='0' * 48).text and x.go('/account').path == '/login')
+x.go('/login/google')
+check('a wrong code is refused', 'did not confirm who you are' in approve(x, G, code='nonsense').text)
+x.go('/login/google')
+check('saying no is fine', 'did not finish' in approve(x, G, code='', error='access_denied').text)
+x.go('/login/google'); loc = x.headers['Location']; approve(x, G); x.post('/logout', '/')
+x.headers = {'Location': loc}
+check('an answer works once', 'started in another window' in approve(x, G).text)
+connect(alice, G, current='a whole new password')
+check('one Google account, one account here', 'connected to another account' in alice.text and 'Not connected' in alice.text)
+
+# With an invite
+gm.post(C + '/invites', C + '/settings', role='player')
+link = re.search(r'value="http[^"]+(/invite/(\w+))"', gm.text)
+new = Browser().go(link[1])
+check('the invite has the buttons', f'/login/discord?invite={link[2]}"' in new.text)
+D = discord('d-astrid', 'gunnar2@example.com', False)
+through(new, D, '?invite=' + link[2])
+check('a new person chooses a username', new.path == '/welcome' and 'Æsir Rising' in new.text and 'value="astrid_b"' in new.text)
+check('not one that is taken', new.post('/welcome', username='alice').status == 422 and 'taken' in new.text)
+check('and is in, without approval', new.post('/welcome', username='Astrid').path == C and not requests())
+check('an unconfirmed address is not saved', 'gunnar2@' not in gm.go('/admin').text and 'gunnar2@' not in new.go('/account').text)
+check('without a password there is none to guess', Browser().post('/login', username='Astrid', password='').status == 422 and 'Choose a password' in new.go('/account').text)
+new.post('/account/login/discord', '/account', action='disconnect')
+check('the only way in cannot be removed', 'Choose a password first' in new.text)
+new.post('/account', password=PW)
+check('a password can be added', Browser().post('/login', username='Astrid', password=PW).path == '/?login=done')
+new.post('/account/login/discord', '/account', action='disconnect', current=PW)
+check('then Discord can be disconnected', 'Disconnected' in new.text and 'No account here' in through(Browser(), D).text)
+member = through(Browser(), G, '?invite=' + link[2])
+check('someone known goes on to the invite', member.path == link[1] and 'Join as Gunnar' in member.text)
+
+# With approval
+gm.post('/admin/sign-up', '/admin', action='on')
+A = google('g-1', 'astrid@example.com')
+new = Browser()
+check('an address must be confirmed at the provider', 'no confirmed email address' in through(new, google('g-2', 'x@example.com', False)).text)
+through(new, A)
+check('strangers can ask when sign-up is open', new.path == '/welcome' and 'value="Astrid Å. Berg"' in new.text and '&lt;Berg&gt;' not in new.text)
+seen = mails()
+new.post('/welcome', username='Astrid Berg', message='GOOGLETEXT')
+told = new_mail(seen)
+check('the administrator is told', told and told[0] == 'gunnar@example.com' and 'GOOGLETEXT' in told[2] and new.path == '/login' and new.go('/account').path == '/login')
+check('they must wait', 'waiting for an administrator' in through(new, A).text and new.go('/account').path == '/login' and new.post('/login', username='Astrid Berg', password='').status == 422)
+rid = requests()['Astrid Berg']
+check('the administrator sees where they come from', 'through Google' in gm.text)
+gm.post(f'/admin/sign-up/{rid}', '/admin', action='approve')
+check('approved, and in with Google', through(new, A).path == '/?login=done' and 'astrid@example.com' in new.go('/account').text and new.go(C).status == 404)
+uid = re.search(r'</span> Astrid Berg.*?/admin/users/(\d+)', gm.go('/admin').text, re.S)[1]
+gm.post(f'/admin/users/{uid}', '/admin', action='toggle_active')
+check('a disabled account stays closed', 'disabled' in through(Browser(), A).text and new.go('/account').path == '/login')
+gm.post('/admin/login/google', '/admin', client_id='the-client', client_secret='')
+check('the secret is kept when left empty', through(Browser(), G).path == '/?login=done')
+gm.post('/admin/login/google', '/admin', action='off')
+check('turned off again', Browser().go('/login/google').status == 404 and 'Continue with Google' not in Browser().go('/login').text and 'turned off on this site' in gm.go('/account').text)
 
 x = Browser()
 for _ in range(11):

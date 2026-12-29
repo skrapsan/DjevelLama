@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\Types;
+use DjevelLama\Notes\{CampaignDate, Types};
 
 final class CampaignController extends Controller
 {
@@ -17,7 +17,7 @@ final class CampaignController extends Controller
         $u = $this->app->auth->requireUser();
         $campaigns = $this->app->db->all('SELECT c.*, w.name AS world_name, m.role FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id
             JOIN {members} m ON m.campaign_id = c.id WHERE m.user_id = ? ORDER BY c.name', [$u['id']]);
-        $this->app->render('dashboard', ['title' => 'Your campaigns', 'campaigns' => $campaigns]);
+        $this->app->render('dashboard', ['title' => 'Your campaigns', 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
     }
 
     public function createForm(string $error = ''): void
@@ -68,7 +68,13 @@ final class CampaignController extends Controller
         foreach ($recent as $n) {
             $counts[$n['type']]++;
         }
-        $this->app->render('campaign', ['title' => $c['name'], 'ctx' => $c, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
+        $now = $this->app->date->get($c, $c['viewer']);
+        $events = [];
+        if ($now !== null && $now['date'] !== null) {
+            $today = $now['calendar']->number($now['date']);
+            $events = CampaignDate::between($this->app->date->dated($c, $c['viewer'], $now['note']['uid']), $today, $today);
+        }
+        $this->app->render('campaign', ['title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
     }
 
     public function settings(string $slug): void

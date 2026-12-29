@@ -226,8 +226,24 @@
   const area = form.querySelector('#body');
   let dirty = false;
   form.addEventListener('input', () => { dirty = true; });
-  form.addEventListener('submit', () => { dirty = false; });
+  form.addEventListener('submit', e => {
+    if (visual && !pull()) { e.preventDefault(); return; }
+    dirty = false;
+  });
   window.addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+
+  // The visual editor stands in for the text box, which always holds the Markdown that is saved.
+  let visual = null;
+  const status = area.closest('.field').querySelector('.upload-status');
+  /** Fills the text box from the visual editor. False if that could show something hidden. */
+  const pull = () => {
+    const { text, safe } = visual.read();
+    if (safe) area.value = text;
+    else status.textContent = 'Not saved, because the text of a secret could have ended up outside it. Look for a line with only “:::” in the boxes with Markdown, and remove it.';
+    return safe;
+  };
+  let names = null; // titles and pictures to suggest, fetched when first needed
+  const known = () => (names ??= fetch(form.dataset.names).then(r => (r.ok ? r.json() : {})).catch(() => ({})));
 
   const insert = (text, start, end) => {
     area.focus();
@@ -242,23 +258,43 @@
     let scopeChosen = form.elements.parent.value !== '';
     scope.addEventListener('change', () => { scopeChosen = true; });
     type.addEventListener('change', () => {
-      const text = area.value.trim();
-      if (text === '' || Object.values(starters).some(s => s.template.trim() === text)) area.value = starters[type.value].template;
+      if (visual && !pull()) return;
+      for (const name of ['body', 'properties', 'tags']) {
+        const field = form.elements[name], text = field.value.trim();
+        if (text === '' || Object.values(starters).some(s => s[name].trim() === text)) field.value = starters[type.value][name];
+      }
+      if (visual && visual.read().text !== area.value) visual.write(area.value);
       if (!scopeChosen) scope.value = starters[type.value].scope;
     });
   }
 
-  const wrap = form.querySelector('[data-wrap]');
-  wrap.hidden = false;
-  wrap.addEventListener('click', () => {
-    const s = area.selectionStart, e = area.selectionEnd, v = area.value;
-    const before = s > 0 && v[s - 1] !== '\n' ? '\n\n' : '';
-    const after = v[e] !== undefined && v[e] !== '\n' ? '\n' : '';
-    insert(`${before}:::secret \n${v.slice(s, e)}\n:::\n${after}`, s, e);
-    const at = s + before.length + ':::secret '.length;
-    area.setSelectionRange(at, at);
+  form.querySelectorAll('[data-wrap]').forEach(wrap => {
+    wrap.hidden = false;
+    wrap.addEventListener('mousedown', e => e.preventDefault()); // keeps the selection
+    wrap.addEventListener('click', () => {
+      if (visual) {
+        if (wrap.dataset.wrap === 'hint') visual.makeHint(); else visual.makeSecret();
+        return;
+      }
+      const s = area.selectionStart, e = area.selectionEnd, v = area.value;
+      if (wrap.dataset.wrap === 'hint') {
+        insert(`{{${v.slice(s, e)}}}`, s, e);
+        if (s === e) area.setSelectionRange(s + 2, s + 2);
+        return;
+      }
+      const before = s > 0 && v[s - 1] !== '\n' ? '\n\n' : '';
+      const after = v[e] !== undefined && v[e] !== '\n' ? '\n' : '';
+      insert(`${before}:::secret \n${v.slice(s, e)}\n:::\n${after}`, s, e);
+      const at = s + before.length + ':::secret '.length;
+      area.setSelectionRange(at, at);
+    });
   });
 
+  let addImages = null, showPlacement = () => {};
+  if (form.dataset.images) noteFields();
+  visualEditor();
+
+  function noteFields() {
   const toggle = form.querySelector('[data-toggle-preview]');
   const preview = form.querySelector('.preview');
   toggle.hidden = false;
@@ -280,11 +316,11 @@
     area.hidden = show;
     toggle.setAttribute('aria-pressed', show);
     toggle.textContent = show ? 'Write' : 'Preview';
+    showPlacement();
   });
 
   // Add pictures with the button, by pasting, or by dropping them on the text.
   const picker = form.querySelector('[data-add-image]');
-  const status = area.closest('.field').querySelector('.upload-status');
   picker.hidden = false;
   // Returns the picture's name, or null after explaining what went wrong.
   const upload = async (file, status) => {
@@ -304,10 +340,11 @@
       return null;
     }
   };
-  const addImages = async files => {
+  addImages = async files => {
     for (const file of files) {
       const name = await upload(file, status);
       if (!name) return;
+      if (visual) { await visual.addPicture(name); continue; }
       const at = area.selectionStart;
       const gap = at > 0 && area.value[at - 1] !== '\n' ? '\n\n' : '';
       insert(`${gap}![[${name}]]\n`, at, area.selectionEnd);
@@ -328,12 +365,63 @@
     if (files.length) { e.preventDefault(); addImages(files); }
   });
 
-  // The picture of a map.
+  // Place the picture whose code the cursor is in, or that was just added on the line above.
+  const placement = form.querySelector('.placement');
+  const pictureAt = () => {
+    const v = area.value, at = area.selectionStart;
+    let start = v.lastIndexOf('\n', at - 1) + 1;
+    let end = (v + '\n').indexOf('\n', at);
+    if (start === end && start > 0) {
+      end = start - 1;
+      start = v.lastIndexOf('\n', end - 1) + 1;
+    }
+    const codes = [...v.slice(start, end).matchAll(/!\[\[[^\[\]|#]+\.(?:jpe?g|png|gif|webp)((?:\|[^\[\]|]*)*)\]\]/gi)];
+    const code = codes.find(m => start + m.index <= at && at <= start + m.index + m[0].length) ?? codes[0];
+    if (!code) return null;
+    const options = code[1].split('|').slice(1);
+    const place = options.find(o => /^\s*(left|right|cent(er|re))\s*$/i.test(o));
+    return { from: start + code.index, code: code[0], options, place };
+  };
+  showPlacement = () => {
+    const chosen = visual?.placement() ?? null;
+    const picture = area.hidden ? null : pictureAt();
+    placement.hidden = !picture && chosen === null;
+    const now = chosen ?? picture?.place?.trim().toLowerCase().replace('centre', 'center');
+    placement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.place === now));
+  };
+  placement.addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (button && visual) { visual.place(button.getAttribute('aria-pressed') === 'true' ? '' : button.dataset.place); return; }
+    const picture = button && pictureAt();
+    if (!picture) return;
+    const options = picture.options.filter(o => o !== picture.place);
+    if (button.getAttribute('aria-pressed') !== 'true') options.unshift(button.dataset.place);
+    const [name] = picture.code.slice(3, -2).split('|');
+    insert(`![[${[name, ...options].join('|')}]]`, picture.from, picture.from + picture.code.length);
+    area.setSelectionRange(area.selectionStart - 2, area.selectionStart - 2);
+    showPlacement();
+  });
+  ['input', 'click', 'keyup', 'focus'].forEach(name => area.addEventListener(name, showPlacement));
+
+  // Some fields are only for some types, such as the picture of a map.
   const mapField = form.querySelector('[data-only=map]');
   const mapPicker = mapField.querySelector('[data-add-map]');
-  const showMapField = () => { mapField.hidden = form.elements.type.value !== 'map'; };
-  form.elements.type.addEventListener('change', showMapField);
-  showMapField();
+  const showFields = () => {
+    const type = form.elements.type.value;
+    form.querySelectorAll('[data-only]').forEach(f => { f.hidden = f.dataset.only !== type; });
+    form.querySelectorAll('[data-not]').forEach(f => { f.hidden = f.dataset.not === type; });
+  };
+  form.elements.type.addEventListener('change', () => {
+    showFields();
+    const type = form.elements.type.value;
+    const dates = form.querySelector('.date-fields');
+    if (type === 'event' || type === 'session') dates.open = true;
+    // A new session starts on the campaign's current date.
+    if (type === 'session' && form.dataset.starters && dates.dataset.today && form.elements.first_day.value + form.elements.first_year.value === '') {
+      Object.entries(JSON.parse(dates.dataset.today)).forEach(([name, value]) => { form.elements[name].value = value; });
+    }
+  });
+  showFields();
   mapPicker.hidden = false;
   mapPicker.querySelector('input').addEventListener('change', async e => {
     const [file] = e.target.files;
@@ -346,8 +434,55 @@
     select.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
+  }
+
+  function visualEditor() {
+    const toggle = form.querySelector('[data-visual-toggle]'), preview = form.querySelector('[data-toggle-preview]');
+    const helps = [form.querySelector('[data-markdown-help]'), form.querySelector('[data-visual-help]')];
+    const show = on => {
+      toggle.setAttribute('aria-pressed', on);
+      area.hidden = on;
+      if (preview) preview.hidden = on;
+      if (helps[1]) [helps[0].hidden, helps[1].hidden] = [on, !on];
+      showPlacement();
+    };
+    const open = async () => {
+      toggle.disabled = true;
+      try {
+        const { mount } = await import(form.dataset.editor);
+        if (area.hidden) preview?.click(); // back from the preview
+        visual = mount({ place: area, text: area.value, label: 'Text', names: known, addImages, changed: () => { dirty = true; }, moved: () => showPlacement() });
+        show(true);
+        return true;
+      } catch (e) {
+        console.error(e);
+        status.textContent = 'The visual editor could not be loaded. You can write Markdown instead.';
+        return false;
+      } finally {
+        toggle.disabled = false;
+      }
+    };
+    const close = () => {
+      const { text, safe } = visual.read();
+      area.value = text;
+      status.textContent = safe ? '' : 'Check the secrets before you save: a line with only “:::” may end one too early.';
+      visual.remove();
+      visual = null;
+      show(false);
+    };
+    toggle.hidden = false;
+    toggle.addEventListener('click', async () => {
+      if (visual) close(); else if (!await open()) return;
+      (visual ?? area).focus();
+      const data = new FormData();
+      data.set('_csrf', form.elements._csrf.value);
+      data.set('visual', visual ? '1' : '0');
+      fetch(form.dataset.choice, { method: 'POST', body: data }).catch(() => {}); // only a preference
+    });
+    if ('visual' in form.dataset) open();
+  }
+
   // Suggest note titles after [[ and pictures after ![[
-  let names = null;
   const list = document.createElement('ul');
   list.className = 'suggest';
   list.hidden = true;
@@ -381,9 +516,8 @@
   };
   area.addEventListener('input', async () => {
     if (query() === null) { picks = []; draw(); return; }
-    names ??= fetch(form.dataset.names).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
-    const known = await names;
-    const all = (wantsImage() ? known.images : known.notes) ?? [];
+    const { images, notes } = await known();
+    const all = (wantsImage() ? images : notes) ?? [];
     const q = query();
     const needle = (q ?? '').trim().toLowerCase();
     picks = q === null ? [] : all.filter(n => n.toLowerCase().includes(needle))
@@ -405,4 +539,27 @@
     e.preventDefault();
   });
   area.addEventListener('blur', () => { list.hidden = true; });
+})();
+
+// A picture of yourself is cut to a small square here, so a large photo never has to be sent.
+(() => {
+  const form = document.querySelector('form[data-square]');
+  form?.addEventListener('submit', async e => {
+    const file = form.elements.image.files[0];
+    if (!file || e.submitter?.value === 'remove') return;
+    e.preventDefault();
+    try {
+      const photo = await createImageBitmap(file);
+      const side = Math.min(photo.width, photo.height);
+      const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+      const pen = canvas.getContext('2d');
+      pen.imageSmoothingQuality = 'high';
+      pen.drawImage(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side, 0, 0, 256, 256);
+      const small = await new Promise(done => canvas.toBlob(done, 'image/webp', .88));
+      const files = new DataTransfer();
+      files.items.add(new File([small], 'picture'));
+      form.elements.image.files = files.files;
+    } catch { /* The server explains what is wrong with it. */ }
+    form.submit();
+  });
 })();

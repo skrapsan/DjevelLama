@@ -21,8 +21,8 @@
   <?php endif ?>
   <?php if ($user): ?>
   <nav aria-label="Account">
-    <?php if ($user['is_admin']): ?><a href="<?= url('/admin') ?>">Administration</a><?php endif ?>
-    <a href="<?= url('/account') ?>"><?= e($user['username']) ?></a>
+    <?php if ($user['is_admin']): $waiting = count($this->signUps->waiting()); ?><a href="<?= url('/admin') ?>">Administration<?= $waiting ? " ($waiting waiting)" : '' ?></a><?php endif ?>
+    <a class="me" href="<?= url('/account') ?>"><?= face($user) ?> <?= e($user['username']) ?></a>
     <form method="post" action="<?= url('/logout') ?>"><?= csrf() ?><button class="plain">Log out</button></form>
   </nav>
   <?php endif ?>
@@ -62,8 +62,10 @@
   <?php endif ?>
   <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/c/{$c['slug']}/new") ?>">New note</a><?php endif ?>
   </div>
+  <a href="<?= url("/c/{$c['slug']}/timeline") ?>"<?= $title === 'Timeline' && isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a>
   <?php if ($c['is_gm']): ?>
   <a href="<?= url("/c/{$c['slug']}/images") ?>">Images</a>
+  <a href="<?= url("/c/{$c['slug']}/trash") ?>"<?= $title === 'Trash' && isset($items) ? ' aria-current="page"' : '' ?>>Trash</a>
   <a href="<?= url("/c/{$c['slug']}/settings") ?>">Members and settings</a>
   <form class="viewas" method="post" action="<?= url("/c/{$c['slug']}/view-as") ?>"><?= csrf() ?>
     <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/c/<?= e($c['slug']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
