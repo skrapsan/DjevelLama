@@ -4,7 +4,7 @@
 <h2>Waiting for approval</h2>
 <ul class="waiting">
 <?php foreach ($waiting as $w): ?>
-  <li><strong><?= e($w['username']) ?></strong> <?= e($w['email']) ?>, asked <?= e((new DateTimeImmutable($w['created_at']))->format('j F Y')) ?>
+  <li><strong><?= e($w['username']) ?></strong> <?= e($w['email']) ?><?= $w['provider'] ? ', through ' . e(DjevelLama\Providers::NAMES[$w['provider']]) : '' ?>, asked <?= e((new DateTimeImmutable($w['created_at']))->format('j F Y')) ?>
     <?php if ($w['message'] !== ''): ?><blockquote><?= nl2br(e($w['message'])) ?></blockquote><?php else: ?><p class="quiet">Wrote nothing about themselves.</p><?php endif ?>
     <form method="post" class="row" action="<?= url("/admin/sign-up/{$w['id']}") ?>"><?= csrf() ?>
       <button name="action" value="approve" aria-label="Approve <?= e($w['username']) ?>">Approve</button> <button name="action" value="decline" class="second" aria-label="Decline <?= e($w['username']) ?>">Decline</button></form></li>
@@ -58,5 +58,19 @@
   <button name="action" value="on">Open sign-up</button><?php endif ?>
 
 </form>
+<section id="logins">
+<h2>Login with Google and Discord</h2>
+<?php if (!DjevelLama\Providers::possible()): ?><p>This needs the PHP extension <code>curl</code>. Ask your web host to turn it on.</p>
+<?php else: ?><p>Get a client ID and a client secret from each service you want to use, and its button appears on the login page. The <a href="https://github.com/skrapsan/DjevelLama/blob/main/docs/LOGIN.md">guide</a> shows how. New people still need an invite, or your approval if sign-up is open.</p>
+<?php foreach (DjevelLama\Providers::NAMES as $id => $name): ?>
+<form method="post" action="<?= url("/admin/login/$id") ?>" class="stack"><?= csrf() ?>
+  <h3><?= e($name) ?> is <?= $logins[$id] ? 'on' : 'off' ?></h3>
+  <label>Redirect address <input readonly value="<?= e(($logins[$id] ? $siteUrl : $here) . "/login/$id/back") ?>" data-select><small>Copy this to <?= e($name) ?> exactly as it is.</small></label>
+  <label>Client ID <input name="client_id" value="<?= e($logins[$id]) ?>" maxlength="200" required autocomplete="off"></label>
+  <label>Client secret <input name="client_secret" type="password" maxlength="200"<?= $logins[$id] ? '' : ' required' ?> autocomplete="new-password"><?php if ($logins[$id]): ?><small>Saved. Leave this empty to keep it.</small><?php endif ?></label>
+  <div class="row"><button><?= $logins[$id] ? 'Save' : 'Turn on' ?></button><?php if ($logins[$id]): ?> <button name="action" value="off" class="second" formnovalidate>Turn off and delete the keys</button><?php endif ?></div>
+</form>
+<?php endforeach; endif ?>
+</section>
 <p class="quiet">PHP <?= e(PHP_VERSION) ?>, database <?= e($database) ?></p>
 </div>

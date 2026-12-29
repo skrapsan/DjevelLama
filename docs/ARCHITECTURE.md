@@ -41,13 +41,15 @@ Any new feature that shows note content must filter through `Viewer` and get a l
 - Links are built from the address saved with the email settings, never from the request, which can be faked.
 - The form for forgotten passwords gives the same answer after the same time, whether or not the address has an account. Keep it that way.
 - `SignUps` keeps requests for an account in `sign_ups`, apart from `users`, until an administrator approves them. Only the owner of an address is told that it is in use, by email. What a stranger writes is never sent to the address they typed, so the form cannot be used to send spam.
+- `Providers` asks Google or Discord who someone is, and `Identities` keeps which of their accounts belong to whom, by the id that never changes. An account is never connected because the email address is the same. The owner connects it with the password, so nobody can take over an account with an address they got hold of elsewhere.
+- Someone who only uses Google or Discord has an empty `password_hash`. `Auth::mustConfirm()` then asks for a fresh login instead of the password. Use it before every change to an account.
 - `Auth::allows()` limits how often something can be done in 15 minutes. `Captcha` guards forms that people can send without logging in. Each solution counts once, and only for the visitor who got the challenge.
 
 ## Code
 
 The project folder is the web root, because simple hosting plans allow nothing outside it. `.htaccess` sends every address except `assets/` to `index.php`, and each private folder also refuses visitors by itself. `src/WebRoot.php` restores these files if an upload leaves them out.
 
-Plain PHP without a framework. `index.php` starts `src/App.php`, which holds the route table. Controllers are in `src/Controllers`, HTML in `templates`. Always print values with `e()`. JavaScript is optional everywhere.
+Plain PHP without a framework. `index.php` starts `src/App.php`, which holds the route table. Controllers are in `src/Controllers`, HTML in `templates`. Always print values with `e()`. An id may be made of digits only, and PHP turns such an array key into a number, so write `(string)` before you use a key as an id. JavaScript is optional everywhere.
 
 `editor/` is the source of the visual editor, built on ProseMirror. The result, `assets/editor.js`, is committed, and `assets/app.js` loads it only for those who turn it on. The text box stays in the page and always holds the Markdown that is saved. In `editor/src/markdown.js` every block remembers the lines it came from, and those lines are written back unless the block was changed. A block that would not look the same after being written anew is shown as Markdown instead. Before saving, `Source.text()` checks that everything is still inside the same secrets, and refuses if not. Its rules for links, pictures and secrets must follow `WikiLinks.php`, `ImageEmbeds.php` and `Secrets.php`.
 

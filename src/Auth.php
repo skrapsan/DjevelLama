@@ -64,7 +64,7 @@ final class Auth
         $waiting = $u ? null : $this->db->one('SELECT * FROM {sign_ups} WHERE ' . (str_contains($username, '@') ? 'email' : 'username') . ' = ? AND confirmed_at IS NOT NULL',
             [str_contains($username, '@') ? Mailer::address($username) : $username]);
         // Always verify something, and only once, so timing does not show which usernames exist.
-        $ok = password_verify($password, $u['password_hash'] ?? $waiting['password_hash'] ?? self::dummyHash());
+        $ok = password_verify($password, ($u ?? $waiting)['password_hash'] ?? '' ?: self::dummyHash());
         if ($ok && $waiting) {
             throw new NoteException('Your account is waiting for an administrator to approve it. You will get an email when it is ready.');
         }
@@ -81,8 +81,20 @@ final class Auth
     public function login(array $u): void
     {
         session_regenerate_id(true);
-        $_SESSION = ['csrf' => bin2hex(random_bytes(24)), 'user_id' => (int) $u['id'], 'auth_version' => (int) $u['auth_version']];
+        $_SESSION = ['csrf' => bin2hex(random_bytes(24)), 'user_id' => (int) $u['id'], 'auth_version' => (int) $u['auth_version'], 'login_at' => time()];
         $this->user = $u;
+    }
+
+    /** Before changes to an account: the password, or a fresh login for those who only use Google or Discord. */
+    public function mustConfirm(array $user, #[\SensitiveParameter] string $password): void
+    {
+        if ($user['password_hash'] === '') {
+            if (($_SESSION['login_at'] ?? 0) < time() - 15 * 60) {
+                throw new NoteException('Nothing was changed. To show that it is you, log out, log in again and try within 15 minutes.');
+            }
+        } elseif (!password_verify($password, $user['password_hash'])) {
+            throw new NoteException('Your password was not right, so nothing was changed.');
+        }
     }
 
     public function createUser(string $username, string $password, bool $admin = false): array
@@ -91,7 +103,7 @@ final class Auth
         return $this->addUser($username, self::hash($password), $admin);
     }
 
-    /** @param string $passwordHash from hash() */
+    /** @param string $passwordHash from hash(), or empty for someone who logs in another way */
     public function addUser(string $username, string $passwordHash, bool $admin = false, ?string $email = null): array
     {
         $id = $this->db->insert('INSERT INTO {users} (username, password_hash, is_admin, email, created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())',

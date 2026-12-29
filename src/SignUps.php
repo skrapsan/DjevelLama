@@ -10,7 +10,7 @@ final class SignUps
 {
     private const FRESH = 'confirmed_at IS NULL AND created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY';
 
-    public function __construct(private Db $db, private Settings $settings, private Mailer $mail, private Auth $auth)
+    public function __construct(private Db $db, private Settings $settings, private Mailer $mail, private Auth $auth, private Identities $identities)
     {
     }
 
@@ -24,9 +24,7 @@ final class SignUps
     {
         $username = $this->auth->checkUsername($username);
         $hash = Auth::hash($password);
-        if (mb_strlen($message) > 500) {
-            throw new NoteException('Write at most 500 characters about yourself.');
-        }
+        self::checkMessage($message);
         if (!$this->auth->allows("mail|$email", 3)) {
             return;
         }
@@ -50,6 +48,25 @@ final class SignUps
             "Someone, hopefully you, asked for the account \"$username\" on DjevelLama. Open this link to confirm your email address:\n\n$link\n\nIt works for 24 hours. After that an administrator looks at your request. If you did not ask for this, ignore this email and nothing happens.\n");
     }
 
+    /** Someone whose address Google or Discord has confirmed, so an administrator can decide at once. */
+    public function askWith(array $who, string $username, string $message): void
+    {
+        $username = $this->auth->checkUsername($username);
+        self::checkMessage($message);
+        if ($this->db->value('SELECT 1 FROM {users} WHERE email = ? UNION SELECT 1 FROM {sign_ups} WHERE email = ? AND confirmed_at IS NOT NULL', [$who['email'], $who['email']])) {
+            throw new NoteException("There is already an account, or a request for one, with the address {$who['email']}.");
+        }
+        $id = $this->db->insert('INSERT INTO {sign_ups} (token_hash, username, password_hash, email, message, provider, subject, label, created_at, confirmed_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())',
+            [bin2hex(random_bytes(32)), $username, '', $who['email'], $message, $who['provider'], $who['subject'], $who['label']]);
+        $this->db->run('DELETE FROM {sign_ups} WHERE email = ? AND id <> ?', [$who['email'], $id]);
+        $this->tellAdministrators($username, $who['email'], $message);
+    }
+
+    public function isWaiting(array $who): bool
+    {
+        return $this->db->value('SELECT 1 FROM {sign_ups} WHERE provider = ? AND subject = ?', [$who['provider'], $who['subject']]) !== null;
+    }
+
     public function find(string $token): ?array
     {
         return $this->db->one('SELECT * FROM {sign_ups} WHERE token_hash = ? AND ' . self::FRESH, [hash('sha256', $token)]);
@@ -66,13 +83,25 @@ final class SignUps
             }
             $this->db->run('DELETE FROM {sign_ups} WHERE email = ? AND id <> ?', [$request['email'], $request['id']]);
         });
+        $this->tellAdministrators($request['username'], $request['email'], $request['message']);
+    }
+
+    private static function checkMessage(string $message): void
+    {
+        if (mb_strlen($message) > 500) {
+            throw new NoteException('Write at most 500 characters about yourself.');
+        }
+    }
+
+    private function tellAdministrators(string $username, string $email, string $message): void
+    {
         if (!$this->auth->allows('sign-up notice', 10)) {
             return; // the number beside Administration still tells
         }
-        $about = $request['message'] === '' ? '' : "\n\nThey write:\n\n" . preg_replace('/^/m', '> ', $request['message']);
+        $about = $message === '' ? '' : "\n\nThey write:\n\n" . preg_replace('/^/m', '> ', $message);
         foreach ($this->db->all('SELECT email FROM {users} WHERE is_admin = 1 AND is_active = 1 AND email IS NOT NULL') as $admin) {
             $this->mail->send($admin['email'], 'Someone asks for an account',
-                "\"{$request['username']}\" ({$request['email']}) asks for an account on DjevelLama.$about\n\nApprove or decline it here:\n\n" . $this->mail->link('/admin') . "\n");
+                "\"$username\" ($email) asks for an account on DjevelLama.$about\n\nApprove or decline it here:\n\n" . $this->mail->link('/admin') . "\n");
         }
     }
 
@@ -88,13 +117,16 @@ final class SignUps
         try {
             $this->db->transaction(function () use ($request): void {
                 $this->take($request);
-                $this->auth->addUser($request['username'], $request['password_hash'], email: $request['email']);
+                $user = $this->auth->addUser($request['username'], $request['password_hash'], email: $request['email']);
+                if ($request['provider'] !== null) {
+                    $this->identities->add((int) $user['id'], $request);
+                }
             });
         } catch (\PDOException $e) {
-            throw $e->getCode() === '23000' ? new NoteException("Another account already uses {$request['email']} or the name {$request['username']}. Decline this request.") : $e;
+            throw $e->getCode() === '23000' ? new NoteException("Another account already uses {$request['email']} or the name {$request['username']}, or has the same login. Decline this request.") : $e;
         }
         return $this->mail->send($request['email'], 'Your account is ready',
-            "Your account \"{$request['username']}\" on DjevelLama has been approved. Log in with the password you chose:\n\n" . $this->mail->link('/login') . "\n");
+            "Your account \"{$request['username']}\" on DjevelLama has been approved. Log in with " . ($request['provider'] === null ? 'the password you chose' : Providers::NAMES[$request['provider']]) . ":\n\n" . $this->mail->link('/login') . "\n");
     }
 
     /** @return bool whether an email about it was sent */

@@ -17,7 +17,7 @@ final class AccountController extends Controller
         if (App::query('cookies') === 'off') {
             $error = 'Your browser did not keep you logged in. Allow cookies for this site and try again.';
         }
-        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen()]);
+        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen(), 'providers' => $this->app->providers->on()]);
     }
 
     public function login(): void
@@ -31,7 +31,7 @@ final class AccountController extends Controller
             $error = $e->getMessage();
         }
         http_response_code(422);
-        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen()]);
+        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen(), 'providers' => $this->app->providers->on()]);
     }
 
     public function logout(): void
@@ -43,18 +43,16 @@ final class AccountController extends Controller
 
     public function account(string $error = ''): void
     {
-        $this->app->auth->requireUser();
-        $this->app->render('account', ['title' => 'Your account', 'error' => $error, 'mail' => $this->app->mail->isOn()]);
+        $u = $this->app->auth->requireUser();
+        App::allowForms($this->app->providers->origins());
+        $this->app->render('account', ['connected' => $this->app->identities->of((int) $u['id']), 'providers' => $this->app->providers->on(), 'title' => 'Your account', 'error' => $error, 'mail' => $this->app->mail->isOn()]);
     }
 
     public function changePassword(): void
     {
         $u = $this->app->auth->requireUser();
-        if (!password_verify(App::post('current'), $u['password_hash'])) {
-            $this->account('Your current password was not right.');
-            return;
-        }
         try {
+            $this->app->auth->mustConfirm($u, App::post('current'));
             $this->app->auth->setPassword((int) $u['id'], App::post('password'));
         } catch (NoteException $e) {
             $this->account($e->getMessage());
@@ -82,7 +80,7 @@ final class AccountController extends Controller
 
     public function inviteForm(string $token, string $error = ''): void
     {
-        $this->app->render('invite', ['title' => 'Join a campaign', 'invite' => $this->invite($token), 'token' => $token, 'error' => $error]);
+        $this->app->render('invite', ['title' => 'Join a campaign', 'invite' => $this->invite($token), 'token' => $token, 'error' => $error, 'providers' => $this->app->providers->on()]);
     }
 
     public function acceptInvite(string $token): void
@@ -106,11 +104,5 @@ final class AccountController extends Controller
             return;
         }
         throw new Redirect('/c/' . $invite['slug']);
-    }
-
-    private function invite(string $token): array
-    {
-        return $this->app->db->one('SELECT i.*, c.name, c.slug FROM {invites} i JOIN {campaigns} c ON c.id = i.campaign_id WHERE i.token_hash = ? AND i.expires_at > UTC_TIMESTAMP()', [hash('sha256', $token)])
-            ?? throw new HttpError(404, 'This invite link has expired or been withdrawn. Ask your game master for a new one.');
     }
 }

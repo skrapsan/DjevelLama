@@ -11,6 +11,8 @@ services:
         RUN a2enmod rewrite && sed -i 's/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
     ports: ["8080:80"]
     volumes: [".:/var/www/html"]
+    environment: { DJEVELLAMA_TEST_PROVIDER: "http://host.docker.internal:9000" } # tests/e2e.py plays the part of Google and Discord
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: [db]
   db:
     image: mariadb:10.11

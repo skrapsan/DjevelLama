@@ -19,8 +19,10 @@ final class EmailController extends Controller
         if (!$this->app->auth->allows("password|{$u['id']}", 10)) {
             throw new HttpError(429, 'Too many attempts. Wait 15 minutes and try again.');
         }
-        if (!password_verify(App::post('current'), $u['password_hash'])) {
-            throw $this->toAccount('Your password was not right, so your email address was not changed.');
+        try {
+            $this->app->auth->mustConfirm($u, App::post('current'));
+        } catch (NoteException $e) {
+            throw $this->toAccount($e->getMessage());
         }
         if (App::post('action') === 'remove') {
             if ($u['email'] !== null) {
@@ -136,10 +138,7 @@ final class EmailController extends Controller
             App::flash('Write one address to send from and one to send the test to.');
             throw new Redirect('/admin');
         }
-        $url = (App::isHttps() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '') . App::$base;
-        if (!preg_match('#^https?://[a-z0-9.-]+(:\d+)?(/[^\s<>"]*)?$#iD', $url)) {
-            throw new HttpError(400, 'Open this page with the normal address of the site and try again.');
-        }
+        $url = $this->siteUrl();
         $before = $settings->get('mail_from');
         $settings->set('mail_from', $from);
         $settings->set('site_url', $url);

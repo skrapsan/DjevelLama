@@ -9,7 +9,7 @@ Each milestone ends with something you can use at the table.
 5. **Accounts.**
    1. Email addresses, choosing a new password by email, and a bot check on public forms that runs on the site itself (done).
    2. Sign-up without an invite, where an administrator approves each new account. Invites still work and need no approval (done).
-   3. Login with Google and Discord, for sites that add their keys.
+   3. Login with Google and Discord, for sites that add their keys (done).
    4. Pictures of users shown in their campaigns. Administrators see the name, world and game master of every campaign, with those they are not part of in another colour.
    5. Two-factor login.
 6. **Public wiki.** Notes and secrets can be revealed to anyone, without login. One wiki for each world, with a section for each campaign, linked from the landing page and the campaign overview.

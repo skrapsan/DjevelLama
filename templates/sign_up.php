@@ -3,6 +3,7 @@
 <h1>Ask for an account</h1>
 <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif ?>
 <p>First you confirm your email address. Then an administrator looks at your request, and you get an email when it has been approved. If you have an invite link from a game master, open that instead, and you can start right away.</p>
+<?php require __DIR__ . '/providers.php' ?>
 <form method="post" action="<?= url('/sign-up') ?>" class="stack"><?= csrf() ?>
   <label>Username <input name="username" value="<?= e(App::post('username')) ?>" maxlength="40" required autocomplete="username"><small>The people you play with see this.</small></label>
   <label>Email address <input name="email" type="email" value="<?= e(App::post('email')) ?>" maxlength="254" required autocomplete="email"><small>Only administrators see this.</small></label>

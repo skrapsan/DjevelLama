@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """End-to-end test against a FRESH, not yet installed site.
 
-    python3 tests/e2e.py http://localhost:8080 [db-host] [mail-folder]
+    python3 tests/e2e.py http://localhost:8080 [db-host] [mail-folder] [port]
 
 The site must keep its emails as files in the mail folder, as the one in compose.yaml does.
 
+It must have DJEVELLAMA_TEST_PROVIDER set to this computer and the port (9000 unless given), where
+the test plays the part of Google and Discord.
+
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import base64, email, glob, hashlib, http.cookiejar, json, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request, zlib
+import base64, email, glob, hashlib, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
 MAIL = sys.argv[3] if len(sys.argv) > 3 else 'data/mail'
+PORT = int(sys.argv[4]) if len(sys.argv) > 4 else 9000
 failures = 0
 
 def check(name, ok):
@@ -19,9 +23,13 @@ def check(name, ok):
     failures += not ok
     print('  ok  ' if ok else '  FAIL', name)
 
+class StayHere(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, url):
+        return super().redirect_request(req, fp, code, msg, headers, url) if url.startswith(BASE) else None
+
 class Browser:
     def __init__(self):
-        self.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), StayHere())
         self.status, self.text, self.path = 0, '', ''
     def go(self, path, data=None, headers={}):
         url = path if path.startswith('http') else BASE + path
@@ -697,6 +705,133 @@ check('invites still need no approval', Browser().post(re.search(r'value="http[^
 gm.post('/admin/email', '/admin', action='off')
 gm.post('/admin/sign-up', '/admin', action='on')
 check('email can be turned off, and there is no sign-up without it', Browser().go('/forgot').status == 404 and Browser().go('/sign-up').status == 404 and 'Turn on email first' in gm.text)
+
+# Login with Google and Discord, played by this
+codes = {}
+class Provider(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def answer(self, status, data):
+        self.send_response(status); self.send_header('Content-Type', 'application/json'); self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+    def do_POST(self):
+        f = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers['Content-Length'])).decode()))
+        who, asked = codes.pop(f.get('code'), (None, {}))
+        proof = base64.urlsafe_b64encode(hashlib.sha256(f.get('code_verifier', '').encode()).digest()).decode().rstrip('=')
+        if who is None or f.get('client_secret') != 'the-secret' or f.get('client_id') != asked['client_id'] or f.get('redirect_uri') != asked['redirect_uri'] or proof != asked['code_challenge']:
+            return self.answer(400, {'error': 'invalid_grant'})
+        codes['token ' + f['code']] = who
+        self.answer(200, {'access_token': f['code'], 'token_type': 'Bearer'})
+    def do_GET(self):
+        self.answer(200, codes.pop('token ' + self.headers['Authorization'][7:]))
+threading.Thread(target=http.server.ThreadingHTTPServer(('', PORT), Provider).serve_forever, daemon=True).start()
+
+def google(sub, mail='', verified=True, name='Astrid Å. <Berg>'):
+    return 'google', {'sub': sub, 'email': mail, 'email_verified': verified, 'name': name}
+def discord(id, mail='', verified=True, name='astrid_b'):
+    return 'discord', {'id': id, 'email': mail, 'verified': verified, 'username': name, 'global_name': None}
+def approve(b, who, **change):
+    """What happens at the provider: the visitor says yes, and is sent back."""
+    asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(b.headers['Location']).query))
+    code = os.urandom(8).hex()
+    codes[code] = who[1], asked
+    return b.go(asked['redirect_uri'] + '?' + urllib.parse.urlencode({'code': code, 'state': asked['state'], **change}))
+def through(b, who, query=''):
+    b.go(f'/login/{who[0]}{query}')
+    return approve(b, who)
+def connect(b, who, **kw):
+    b.post(f'/account/login/{who[0]}', '/account', action='connect', **kw)
+    return approve(b, who) if b.status == 303 and 'Location' in b.headers else b
+
+gm.post('/admin/email', '/admin', **{'from': 'noreply@example.com', 'to': 'gunnar@example.com'})
+gm.post('/admin/sign-up', '/admin', action='off')
+check('no buttons without keys', 'Continue with' not in Browser().go('/login').text and Browser().go('/login/google').status == 404)
+check('only administrators add keys', try_post(alice, '/admin/login/google', client_id='the-client', client_secret='the-secret') == 404)
+gm.post('/admin/login/google', '/admin', client_id='the-client', client_secret='')
+check('both keys are needed', Browser().go('/login/google').status == 404)
+gm.post('/admin/login/google', '/admin', client_id='the-client', client_secret='the-secret')
+check('one can be on without the other', 'Continue with Google' in Browser().go('/login').text and 'Discord' not in Browser().go('/login').text and Browser().go('/login/discord').status == 404)
+gm.post('/admin/login/discord', '/admin', client_id='the-client', client_secret='the-secret')
+check('the secret is not shown', 'the-client' in gm.text and 'the-secret' not in gm.text)
+b = Browser().go('/login/google')
+away = b.headers['Location']
+check('sent to the provider, and back to this site', b.status == 303 and urllib.parse.quote(BASE + '/login/google/back', '') in away and 'state=' in away and 'S256' in away and 'the-secret' not in away)
+x = Browser().go('/login/google', headers={'Host': 'evil.example'})
+check('a faked address is not used', x.status == 400 and BASE in x.text and 'evil' not in x.text)
+check('a stranger gets nowhere', 'No account here is connected' in through(Browser(), google('g-1', 'astrid@example.com')).text and b.go('/welcome').path == '/login')
+
+G = google('g-gunnar', 'gunnar@example.com')
+check('the same email address is not enough', 'already uses gunnar@example.com' in through(b, G).text and b.go('/account').path == '/login')
+gm.post('/account/login/google', '/account', action='connect', current='wrong')
+check('connecting needs the password', gm.path == '/account' and 'not right' in gm.text)
+check('and a form from this site', gm.go('/account/login/google', {'action': 'connect', 'current': PW}).status == 400)
+check('the account page may send people on, others may not', '/login' not in gm.go('/account').headers['Content-Security-Policy'] and re.search(r"form-action 'self' http", gm.headers['Content-Security-Policy']) and "form-action 'self';" in gm.go('/').headers['Content-Security-Policy'])
+seen = mails()
+connect(gm, G, current=PW)
+told = new_mail(seen)
+check('connected, and told by email', gm.path == '/account' and 'Connected to <strong>gunnar@example.com' in gm.text and told and 'Google account' in told[2])
+check('login with Google', through(b, G).path == '/?login=done' and 'Gunnar' in b.text)
+# An attacker sends the victim a link that carries the attacker's own finished login.
+x, victim = Browser(), Browser()
+x.go('/login/google'); asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(x.headers['Location']).query))
+codes['abc'] = G[1], asked
+victim.go(asked['redirect_uri'] + '?code=abc&state=' + asked['state'])
+check('a login cannot be moved to another browser', 'started in another window' in victim.text and victim.go('/account').path == '/login')
+x.go('/login/google')
+check('a wrong state is refused', 'started in another window' in approve(x, G, state='0' * 48).text and x.go('/account').path == '/login')
+x.go('/login/google')
+check('a wrong code is refused', 'did not confirm who you are' in approve(x, G, code='nonsense').text)
+x.go('/login/google')
+check('saying no is fine', 'did not finish' in approve(x, G, code='', error='access_denied').text)
+x.go('/login/google'); loc = x.headers['Location']; approve(x, G); x.post('/logout', '/')
+x.headers = {'Location': loc}
+check('an answer works once', 'started in another window' in approve(x, G).text)
+connect(alice, G, current='a whole new password')
+check('one Google account, one account here', 'connected to another account' in alice.text and 'Not connected' in alice.text)
+
+# With an invite
+gm.post(C + '/invites', C + '/settings', role='player')
+link = re.search(r'value="http[^"]+(/invite/(\w+))"', gm.text)
+new = Browser().go(link[1])
+check('the invite has the buttons', f'/login/discord?invite={link[2]}"' in new.text)
+D = discord('d-astrid', 'gunnar2@example.com', False)
+through(new, D, '?invite=' + link[2])
+check('a new person chooses a username', new.path == '/welcome' and 'Æsir Rising' in new.text and 'value="astrid_b"' in new.text)
+check('not one that is taken', new.post('/welcome', username='alice').status == 422 and 'taken' in new.text)
+check('and is in, without approval', new.post('/welcome', username='Astrid').path == C and not requests())
+check('an unconfirmed address is not saved', 'gunnar2@' not in gm.go('/admin').text and 'gunnar2@' not in new.go('/account').text)
+check('without a password there is none to guess', Browser().post('/login', username='Astrid', password='').status == 422 and 'Choose a password' in new.go('/account').text)
+new.post('/account/login/discord', '/account', action='disconnect')
+check('the only way in cannot be removed', 'Choose a password first' in new.text)
+new.post('/account', password=PW)
+check('a password can be added', Browser().post('/login', username='Astrid', password=PW).path == '/?login=done')
+new.post('/account/login/discord', '/account', action='disconnect', current=PW)
+check('then Discord can be disconnected', 'Disconnected' in new.text and 'No account here' in through(Browser(), D).text)
+member = through(Browser(), G, '?invite=' + link[2])
+check('someone known goes on to the invite', member.path == link[1] and 'Join as Gunnar' in member.text)
+
+# With approval
+gm.post('/admin/sign-up', '/admin', action='on')
+A = google('g-1', 'astrid@example.com')
+new = Browser()
+check('an address must be confirmed at the provider', 'no confirmed email address' in through(new, google('g-2', 'x@example.com', False)).text)
+through(new, A)
+check('strangers can ask when sign-up is open', new.path == '/welcome' and 'value="Astrid Å. Berg"' in new.text and '&lt;Berg&gt;' not in new.text)
+seen = mails()
+new.post('/welcome', username='Astrid Berg', message='GOOGLETEXT')
+told = new_mail(seen)
+check('the administrator is told', told and told[0] == 'gunnar@example.com' and 'GOOGLETEXT' in told[2] and new.path == '/login' and new.go('/account').path == '/login')
+check('they must wait', 'waiting for an administrator' in through(new, A).text and new.go('/account').path == '/login' and new.post('/login', username='Astrid Berg', password='').status == 422)
+rid = requests()['Astrid Berg']
+check('the administrator sees where they come from', 'through Google' in gm.text)
+gm.post(f'/admin/sign-up/{rid}', '/admin', action='approve')
+check('approved, and in with Google', through(new, A).path == '/?login=done' and 'astrid@example.com' in new.go('/account').text and new.go(C).status == 404)
+uid = re.search(r'<td>Astrid Berg.*?/admin/users/(\d+)', gm.go('/admin').text, re.S)[1]
+gm.post(f'/admin/users/{uid}', '/admin', action='toggle_active')
+check('a disabled account stays closed', 'disabled' in through(Browser(), A).text and new.go('/account').path == '/login')
+gm.post('/admin/login/google', '/admin', client_id='the-client', client_secret='')
+check('the secret is kept when left empty', through(Browser(), G).path == '/?login=done')
+gm.post('/admin/login/google', '/admin', action='off')
+check('turned off again', Browser().go('/login/google').status == 404 and 'Continue with Google' not in Browser().go('/login').text and 'turned off on this site' in gm.go('/account').text)
 
 x = Browser()
 for _ in range(11):

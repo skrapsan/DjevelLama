@@ -16,7 +16,7 @@ final class SignUpController extends Controller
         if ($this->app->auth->user()) {
             throw new Redirect('/');
         }
-        $this->app->render('sign_up', ['title' => 'Ask for an account', 'error' => $error, 'captcha' => $this->app->captcha->isOn()]);
+        $this->app->render('sign_up', ['title' => 'Ask for an account', 'error' => $error, 'captcha' => $this->app->captcha->isOn(), 'providers' => $this->app->providers->on()]);
     }
 
     public function ask(): void
@@ -34,7 +34,7 @@ final class SignUpController extends Controller
             if (!$this->app->auth->allows("sign up|{$_SERVER['REMOTE_ADDR']}", 10)) {
                 throw new HttpError(429, 'Too many attempts. Wait 15 minutes and try again.');
             }
-            $this->app->signUps->ask(App::post('username'), App::post('password'), $email, trim(str_replace("\r\n", "\n", App::post('message'))));
+            $this->app->signUps->ask(App::post('username'), App::post('password'), $email, self::message());
         } catch (NoteException $e) {
             http_response_code(422);
             $this->form($e->getMessage());

@@ -65,6 +65,28 @@ abstract class Controller
         return $c;
     }
 
+    protected function invite(string $token): array
+    {
+        return $this->app->db->one('SELECT i.*, c.name, c.slug FROM {invites} i JOIN {campaigns} c ON c.id = i.campaign_id WHERE i.token_hash = ? AND i.expires_at > UTC_TIMESTAMP()', [hash('sha256', $token)])
+            ?? throw new HttpError(404, 'This invite link has expired or been withdrawn. Ask your game master for a new one.');
+    }
+
+    /** The address the site is open at right now, for administrators to save. */
+    protected function siteUrl(): string
+    {
+        $url = (App::isHttps() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '') . App::$base;
+        if (!preg_match('#^https?://[a-z0-9.-]+(:\d+)?(/[^\s<>"]*)?$#iD', $url)) {
+            throw new HttpError(400, 'Open this page with the normal address of the site and try again.');
+        }
+        return $url;
+    }
+
+    /** What someone who asks for an account writes about themselves. */
+    protected static function message(): string
+    {
+        return trim(str_replace("\r\n", "\n", App::post('message')));
+    }
+
     protected static function waitUntil(float $time): void
     {
         usleep(max(0, (int) (($time - microtime(true)) * 1e6)));

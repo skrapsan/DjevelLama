@@ -23,6 +23,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
 - Sign-up for people without an invite, if you open it, where an administrator approves each one
+- Login with Google and Discord, if you add their keys
 - Invite links, account administration and a web installer
 
 ## Installing on a web host
@@ -52,6 +53,10 @@ With email on, people can add an address on their account page and confirm it wi
 Sign-up is closed until an administrator opens it under **Administration**, and it needs email. People then find **ask for an account** on the login page. They confirm their email address, and can write who they are. Administrators get an email if their own account has an address, and approve or decline each request under **Administration**. Invite links work as before and need no approval.
 
 The forms for forgotten passwords and sign-up have a bot check, [ALTCHA](https://altcha.org/). It gives the visitor's browser a second or two of work instead of a puzzle. It runs on your own site, sets no cookies and contacts nobody else.
+
+## Login with Google and Discord
+
+Follow the [guide](docs/LOGIN.md) to get the keys, and add them under **Administration**. Each button appears when its keys are in place. New people still need an invite or your approval. This needs the PHP extension `curl`, which most web hosts have.
 
 ## The visual editor
 
@@ -162,7 +167,7 @@ php tests/unit.php
 python3 tests/e2e.py http://localhost:8080 db data/mail
 ```
 
-The second one needs a fresh site that has not been installed yet. The test server sends no email, but keeps it as files in `data/mail`.
+The second one needs a fresh site that has not been installed yet. The test server sends no email, but keeps it as files in `data/mail`. The tests also play the part of Google and Discord, on port 9000 of your computer.
 
 `assets/editor.js` is built from the `editor` folder. Running DjevelLama never needs Node.js, but changing the visual editor does:
 

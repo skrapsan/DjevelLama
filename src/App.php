@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, SignUpController, TemplateController, TrashController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, ProviderController, SignUpController, TemplateController, TrashController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, Trash, WorldFiles};
 
@@ -18,6 +18,8 @@ final class App
     public Mailer $mail;
     public Captcha $captcha;
     public EmailLinks $links;
+    public Providers $providers;
+    public Identities $identities;
     public SignUps $signUps;
     public NoteStore $notes;
     public Trash $trash;
@@ -47,6 +49,12 @@ final class App
         ['POST', '/sign-up/([a-f0-9]{48})', SignUpController::class, 'confirm'],
         ['POST', '/admin/sign-up', SignUpController::class, 'switch'],
         ['POST', '/admin/sign-up/(\d+)', SignUpController::class, 'decide'],
+        ['GET', '/login/(google|discord)', ProviderController::class, 'start'],
+        ['GET', '/login/(google|discord)/back', ProviderController::class, 'back'],
+        ['GET', '/welcome', ProviderController::class, 'welcomeForm'],
+        ['POST', '/welcome', ProviderController::class, 'welcome'],
+        ['POST', '/account/login/(google|discord)', ProviderController::class, 'change'],
+        ['POST', '/admin/login/(google|discord)', ProviderController::class, 'keys'],
         ['GET', '/captcha', EmailController::class, 'captcha'],
         ['POST', '/admin/email', EmailController::class, 'settings'],
         ['POST', '/navigation', AccountController::class, 'navigation'],
@@ -153,7 +161,9 @@ final class App
             $this->mail = new Mailer($this->settings);
             $this->captcha = new Captcha($this->settings);
             $this->links = new EmailLinks($this->db, $this->mail, $this->auth);
-            $this->signUps = new SignUps($this->db, $this->settings, $this->mail, $this->auth);
+            $this->providers = new Providers($this->settings);
+            $this->identities = new Identities($this->db, $this->links);
+            $this->signUps = new SignUps($this->db, $this->settings, $this->mail, $this->auth, $this->identities);
             $this->markdown = new Markdown();
             $files = new WorldFiles($this->dataDir);
             $this->images = new ImageStore($this->db, $files);
@@ -163,7 +173,7 @@ final class App
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
         } catch (Redirect $r) {
-            header('Location: ' . self::$base . $r->path, true, 303);
+            header('Location: ' . ($r->external ? '' : self::$base) . $r->path, true, 303);
         } catch (HttpError $err) {
             http_response_code($err->status);
             $this->render('error', ['title' => $err->status === 404 ? 'Page not found' : 'That did not work', 'message' => $err->getMessage()]);
@@ -233,10 +243,16 @@ final class App
 
     private function sendHeaders(): void
     {
-        header("Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        self::allowForms([]);
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: same-origin');
         header('Cache-Control: private, no-store');
+    }
+
+    /** @param list<string> $origins other sites that forms on this page may lead to */
+    public static function allowForms(array $origins): void
+    {
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action " . implode(' ', ["'self'", ...$origins]) . "; frame-ancestors 'none'");
     }
 
     // ---- Helpers for controllers ----------------------------------------
