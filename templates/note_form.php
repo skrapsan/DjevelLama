@@ -17,6 +17,7 @@
     <label class="button second" data-add-map hidden>Upload a picture<input type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
     <p class="upload-status" role="status"></p>
     <small>Only used by maps. Upload it here or under <a href="<?= url("/c/{$ctx['slug']}/images") ?>">Images</a>. Save the note, and then add pins on the map itself.</small>
+    <small>Need a map? Make one with <a href="https://watabou.itch.io/" target="_blank" rel="noopener">watabou's free map generators</a> (opens in a new tab), save it as a PNG picture and upload it here.</small>
   </div>
   <?php $dateOpen = in_array($in['type'], ['event', 'session'], true) || $in['first_day'] . $in['first_month'] . $in['first_year'] !== '' || $lostCalendar; ?>
   <details class="date-fields"<?= $dateOpen ? ' open' : '' ?><?php if ($today): ?> data-today="<?= e(json_encode(array_filter($today, 'strlen'))) ?>"<?php endif ?>><summary>Date</summary>

@@ -254,6 +254,7 @@ check('secret picture opens for Alice only', alice.go(srcs[1]).status == 200 and
 gm.post(C + '/view-as', C, **{'as': ids['Bob'], 'back': ''})
 check('view as Bob covers pictures', gm.go(srcs[1]).status == 404 and gm.go(srcs[0]).status == 200)
 gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+check('the form for maps links to map generators', re.search(r'<div class="field" data-only="map">(?:(?!</div>).)*href="https://watabou.itch.io/" target="_blank" rel="noopener"', gm.go(C + '/new?type=map').text, re.S))
 unused = re.search(r'/image/(\w{12})"><img[^>]*></a>\s*<input readonly value="!\[\[fake', gm.go(I).text)[1]
 check('unused picture is closed to players', alice.go(C + '/image/' + unused).status == 404)
 gm.post(C + '/reindex', C + '/settings')
