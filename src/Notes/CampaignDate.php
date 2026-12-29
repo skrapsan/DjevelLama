@@ -65,6 +65,7 @@ final class CampaignDate
         $all = $this->calendars($c, new Viewer($this->db, (int) $c['id'], true, 0));
         $found = [];
         foreach (isset($all[$uid]) ? SameDay::offsets($all, $uid) : [] as $other => $offset) {
+            $other = (string) $other; // PHP makes a number of a key with only digits
             if ($v->canSee($other)) {
                 $found[$other] = ['note' => $all[$other]['note'], 'calendar' => $all[$other]['calendar'], 'offset' => $offset];
             }
@@ -83,6 +84,7 @@ final class CampaignDate
         $own = $linked[$uid]['calendar'] ?? null;
         $found = [];
         foreach ($own === null ? [] : $linked as $other => ['note' => $note, 'calendar' => $cal, 'offset' => $offset]) {
+            $other = (string) $other; // PHP makes a number of a key with only digits
             [$a, $b] = [$cal->date($own->number($start) - $offset), $cal->date($own->number($end) - $offset)];
             if ($other !== $uid && $cal->valid($a) && $cal->valid($b)) {
                 $found[] = ['note' => $note, 'text' => $cal->formatRange($a, $b), 'start' => $a];
@@ -128,6 +130,7 @@ final class CampaignDate
         $found = [];
         $date = fn (array $r, string $w): array => [(int) $r["{$w}_year"], (int) $r["{$w}_month"], (int) $r["{$w}_day"]];
         foreach ($this->linked($c, $v, $uid) as $of => ['calendar' => $calendar, 'offset' => $offset]) {
+            $of = (string) $of; // PHP makes a number of a key with only digits
             $rows = $this->db->all('SELECT n.*, d.* FROM {note_dates} d JOIN {notes} n ON n.id = d.note_id
                 WHERE d.calendar_uid = ? AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title', [$of, $c['world_id'], $c['id']]);
             foreach ($rows as $r) {

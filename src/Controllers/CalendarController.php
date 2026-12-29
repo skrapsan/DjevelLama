@@ -189,6 +189,7 @@ final class CalendarController extends Controller
         $uid = isset($calendars[App::query('calendar')]) ? App::query('calendar') : ($now['note']['uid'] ?? array_key_first($calendars));
         $data = ['title' => 'Timeline', 'ctx' => $c, 'calendars' => $calendars, 'uid' => $uid, 'years' => [], 'types' => [], 'tags' => [], 'type' => '', 'tag' => '', 'apart' => [], 'today' => null];
         if ($uid !== null) {
+            $uid = $data['uid'] = (string) $uid;
             $calendar = $calendars[$uid]['calendar'];
             $dated = $this->app->date->dated($c, $v, $uid);
             $entries = [];
@@ -277,6 +278,7 @@ final class CalendarController extends Controller
     {
         $found = [];
         foreach ($calendars as $a => ['calendar' => $cal, 'same' => $same, 'note' => $note]) {
+            $a = (string) $a; // PHP makes a number of a key with only digits
             if ($same === null || !isset($calendars[$same->calendar], $calendars[$uid]) || ($a !== $uid && $same->calendar !== $uid)) {
                 continue;
             }

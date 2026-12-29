@@ -10,7 +10,7 @@ $filtered = $type !== '' || $tag !== '';
 <p><?php if ($ctx['can_edit']): ?>The timeline shows every note with a date in the game world. First <a href="<?= url("/c/{$ctx['slug']}/new?type=calendar") ?>">create a calendar</a>.<?php else: ?>Nothing here has been revealed yet.<?php endif ?></p>
 <?php return; endif ?>
 <form class="filters">
-  <?php if (count($calendars) > 1): ?><label>Calendar <select name="calendar"><?php foreach ($calendars as $k => $x): ?><option value="<?= e($k) ?>"<?= $k === $uid ? ' selected' : '' ?>><?= e($x['note']['title']) ?></option><?php endforeach ?></select></label><?php endif ?>
+  <?php if (count($calendars) > 1): ?><label>Calendar <select name="calendar"><?php foreach ($calendars as $k => $x): ?><option value="<?= e($k) ?>"<?= (string) $k === $uid ? ' selected' : '' ?>><?= e($x['note']['title']) ?></option><?php endforeach ?></select></label><?php endif ?>
   <?php if (count($types) > 1): ?><label>Type <select name="type"><option value="">All</option><?php foreach ($types as $k => $t): ?><option value="<?= e($k) ?>"<?= $k === $type ? ' selected' : '' ?>><?= e($t[0]) ?></option><?php endforeach ?></select></label><?php endif ?>
   <?php if ($tags): ?><label>Tag <select name="tag"><option value="">All</option><?php foreach ($tags as $t): ?><option<?= $t === $tag ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach ?></select></label><?php endif ?>
   <?php if (count($calendars) > 1 || count($types) > 1 || $tags): ?><button class="second">Show</button><?php endif ?>

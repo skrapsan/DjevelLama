@@ -48,6 +48,7 @@ final class SameDay
     {
         $edges = [];
         foreach ($calendars as $a => ['calendar' => $cal, 'same' => $same]) {
+            $a = (string) $a; // PHP makes a number of a key with only digits
             $b = $same?->calendar;
             if ($b === null || $b === $a || !isset($calendars[$b]) || !$cal->valid($same->date) || !$calendars[$b]['calendar']->valid($same->other)) {
                 continue;
