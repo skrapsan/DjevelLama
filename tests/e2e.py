@@ -47,8 +47,8 @@ class Browser:
         self.go(page or path)
         data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1]
         return self.go(path, data)
-    def upload(self, path, name, content, **data):
-        self.go(path)
+    def upload(self, path, name, content, page=None, **data):
+        self.go(page or path)
         data['_csrf'] = re.search(r'name="_csrf" value="(\w+)"', self.text)[1] if 'name="_csrf"' in self.text else ''
         parts = [f'--XX\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in data.items()]
         parts.append(f'--XX\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\nContent-Type: image/png\r\n\r\n'.encode() + content + b'\r\n--XX--\r\n')
@@ -706,6 +706,34 @@ gm.post('/admin/email', '/admin', action='off')
 gm.post('/admin/sign-up', '/admin', action='on')
 check('email can be turned off, and there is no sign-up without it', Browser().go('/forgot').status == 404 and Browser().go('/sign-up').status == 404 and 'Turn on email first' in gm.text)
 
+# Pictures of people, and the list of campaigns
+def face(b, name, page):
+    m = re.search(r'<img class="face[^"]*" src="[^"]*(/picture/\w{24})"[^>]*>\s*(?:<div>)?(?:<strong>)?' + name + '<', b.go(page).text)
+    return m and m[1]
+check('without a picture there is a letter', re.search(r'<span class="face face-\d large" aria-hidden="true">A</span> <div><strong>Alice<', gm.go(C).text) and face(gm, 'Alice', C) is None)
+alice.upload('/account/picture', 'me.png', b'<script>alert(1)</script>', '/account')
+check('only pictures are accepted', 'Only JPEG' in alice.text)
+alice.upload('/account/picture', 'me.png', png((9, 9, 9)) + b'x' * 1_000_000, '/account')
+check('and only small ones', 'too large' in alice.text)
+alice.upload('/account/picture', 'me.png', png((200, 10, 10)), '/account')
+p = face(gm, 'Alice', C)
+r = gm.go(p) if p else gm
+check('others in the campaign see it', bool(p) and r.status == 200 and r.headers['Content-Type'] == 'image/png' and b'GPSDATA' not in r.raw and face(gm, 'Alice', C + '/settings') == p and alice.go(p).status == 200)
+check('strangers do not', d.go('/account').status == 200 and d.go(p).status == 404 and Browser().go(p).path == '/login')
+alice.upload('/account/picture', 'me.png', png((10, 200, 10)), '/account')
+p2 = face(gm, 'Alice', C)
+check('a new picture replaces the old one', p2 and p2 != p and gm.go(p).status == 404)
+check('only administrators remove others\' pictures', try_post(alice, f"/admin/users/{ids['Alice']}/picture") == 404 and gm.go(p2).status == 200)
+gm.post(f"/admin/users/{ids['Alice']}/picture", '/admin')
+check('an administrator can', gm.go(p2).status == 404 and face(gm, 'Alice', C) is None)
+alice.upload('/account/picture', 'me.png', png((10, 10, 200)), '/account')
+alice.post('/account/picture', '/account', action='remove')
+check('and you can remove your own', 'has been removed' in alice.text and face(gm, 'Alice', C) is None)
+d.post('/campaigns/new', name='Dagny <i>plays</i>', summary='SUMMARYTEXT', world_name='Hidden World', world_id='0')
+check('administrators see every campaign, and which are not theirs', re.search(r'<tr class="not-mine"><td>Dagny &lt;i&gt;plays&lt;/i&gt;</td>\s*<td>Hidden World</td><td>Dagny</td><td>Not part of it', gm.go('/admin').text)
+      and re.search(r'<tr><td><a href="[^"]*/c/aesir-rising">Æsir Rising</a></td>', gm.text) and 'SUMMARYTEXT' not in gm.text)
+check('but cannot open them', gm.go('/c/dagny-i-plays-i').status == 404 and d.go('/').text.count('/c/dagny') == 1)
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):
@@ -825,7 +853,7 @@ rid = requests()['Astrid Berg']
 check('the administrator sees where they come from', 'through Google' in gm.text)
 gm.post(f'/admin/sign-up/{rid}', '/admin', action='approve')
 check('approved, and in with Google', through(new, A).path == '/?login=done' and 'astrid@example.com' in new.go('/account').text and new.go(C).status == 404)
-uid = re.search(r'<td>Astrid Berg.*?/admin/users/(\d+)', gm.go('/admin').text, re.S)[1]
+uid = re.search(r'</span> Astrid Berg.*?/admin/users/(\d+)', gm.go('/admin').text, re.S)[1]
 gm.post(f'/admin/users/{uid}', '/admin', action='toggle_active')
 check('a disabled account stays closed', 'disabled' in through(Browser(), A).text and new.go('/account').path == '/login')
 gm.post('/admin/login/google', '/admin', client_id='the-client', client_secret='')

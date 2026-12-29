@@ -24,6 +24,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - "See the campaign as" any player, to check what they can read
 - Sign-up for people without an invite, if you open it, where an administrator approves each one
 - Login with Google and Discord, if you add their keys
+- Pictures of the people in a campaign
 - Invite links, account administration and a web installer
 
 ## Installing on a web host
@@ -40,7 +41,7 @@ You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one Mar
 
 **Upgrading:** back up first, then upload the new files over the old ones. Leave `data/` and `config/` alone. Database changes are applied on the next visit.
 
-**Backup:** you need both `data/worlds` (your notes) and a database export (accounts, roles and what has been revealed).
+**Backup:** you need `data/worlds` (your notes), `data/pictures` (pictures of users) and a database export (accounts, roles and what has been revealed).
 
 ## Email
 

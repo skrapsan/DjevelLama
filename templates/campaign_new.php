@@ -17,6 +17,7 @@
       <small><?= $w['campaigns'] === null ? 'No campaigns yet' : 'Used by ' . e($w['campaigns']) ?></small></label>
     <?php endforeach ?>
   </fieldset>
+  <p class="quiet">Only members can read a campaign. Administrators of this site can see its name, its world and who runs it.</p>
   <button>Create campaign</button>
 </form>
 </div>

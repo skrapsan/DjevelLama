@@ -22,7 +22,7 @@
   <?php if ($user): ?>
   <nav aria-label="Account">
     <?php if ($user['is_admin']): $waiting = count($this->signUps->waiting()); ?><a href="<?= url('/admin') ?>">Administration<?= $waiting ? " ($waiting waiting)" : '' ?></a><?php endif ?>
-    <a href="<?= url('/account') ?>"><?= e($user['username']) ?></a>
+    <a class="me" href="<?= url('/account') ?>"><?= face($user) ?> <?= e($user['username']) ?></a>
     <form method="post" action="<?= url('/logout') ?>"><?= csrf() ?><button class="plain">Log out</button></form>
   </nav>
   <?php endif ?>

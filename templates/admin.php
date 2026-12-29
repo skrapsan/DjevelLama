@@ -1,5 +1,5 @@
 <h1>Administration</h1>
-<p>Administrators manage accounts. They do not get to read campaigns they are not part of, so an administrator can safely be a player.</p>
+<p>Administrators manage accounts, and see the name, world and game master of every campaign. They do not get to read campaigns they are not part of, so an administrator can safely be a player.</p>
 <?php if ($waiting): ?>
 <h2>Waiting for approval</h2>
 <ul class="waiting">
@@ -17,7 +17,7 @@
 <tbody>
 <?php foreach ($users as $u): ?>
 <tr>
-  <td><?= e($u['username']) ?><?php if ($u['email']): ?><br><small><?= e($u['email']) ?></small><?php endif ?></td><td><?= (int) $u['campaigns'] ?></td>
+  <td><?= face($u) ?> <?= e($u['username']) ?><?php if ($u['email']): ?><br><small><?= e($u['email']) ?></small><?php endif ?></td><td><?= (int) $u['campaigns'] ?></td>
   <td><?= $u['is_active'] ? ($u['is_admin'] ? 'Administrator' : 'Active') : 'Disabled' ?></td>
   <td><div class="actions">
     <?php if ($u['id'] !== $user['id']): ?>
@@ -31,10 +31,24 @@
         <button name="action" value="password">Set password</button>
       </form></details>
     <?php endif ?>
+    <?php if ($u['picture'] !== null): ?><form method="post" action="<?= url("/admin/users/{$u['id']}/picture") ?>"><?= csrf() ?><button class="second">Remove picture</button></form><?php endif ?>
   </div></td>
 </tr>
 <?php endforeach ?>
 </tbody></table></div>
+<section id="campaigns">
+<h2>All campaigns</h2>
+<?php if (!$campaigns): ?><p>There are no campaigns yet.</p><?php else: ?>
+<div class="scroll"><table class="all-campaigns">
+<thead><tr><th>Campaign</th><th>World</th><th>Game master</th><th>Your role</th></tr></thead>
+<tbody>
+<?php foreach ($campaigns as $c): ?>
+<tr<?= $c['my_role'] === null ? ' class="not-mine"' : '' ?>><td><?php if ($c['my_role'] === null): ?><?= e($c['name']) ?><?php else: ?><a href="<?= url("/c/{$c['slug']}") ?>"><?= e($c['name']) ?></a><?php endif ?></td>
+  <td><?= e($c['world_name']) ?></td><td><?= e($c['gms'] ?? 'None') ?></td><td><?= $c['my_role'] === null ? 'Not part of it' : e(DjevelLama\Controllers\Controller::ROLES[$c['my_role']]) ?></td></tr>
+<?php endforeach ?>
+</tbody></table></div>
+<?php endif ?>
+</section>
 <div class="narrow">
 <form method="post" action="<?= url('/admin/users') ?>" class="stack"><?= csrf() ?>
   <h2>Add an account</h2>

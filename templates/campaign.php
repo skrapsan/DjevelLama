@@ -2,6 +2,9 @@
 <div class="head"><h1><?= e($ctx['name']) ?></h1>
 <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/c/{$ctx['slug']}/new") ?>">New note</a><?php endif ?></div>
 <?php if ($ctx['summary']): ?><p class="lead"><?= nl2br(e($ctx['summary'])) ?></p><?php endif ?>
+<ul class="members" aria-label="Members">
+<?php foreach ($ctx['members'] as $m): ?><li><?= face($m, 'large') ?> <div><strong><?= e($m['username']) ?></strong><span><?= e(DjevelLama\Controllers\Controller::ROLES[$m['role']]) ?></span></div></li>
+<?php endforeach ?></ul>
 <?php if ($now && ($now['date'] || $ctx['can_edit'])): $back = "/c/{$ctx['slug']}"; ?>
 <section class="today"><h2>Current date</h2>
 <?php if ($now['date']): ?><p><a href="<?= url("/c/{$ctx['slug']}/note/{$now['note']['uid']}") ?>"><?= e($now['calendar']->format($now['date'], true)) ?></a></p>

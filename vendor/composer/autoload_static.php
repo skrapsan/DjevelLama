@@ -153,6 +153,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Controllers\\InstallController' => __DIR__ . '/../..' . '/src/Controllers/InstallController.php',
         'DjevelLama\\Controllers\\MapController' => __DIR__ . '/../..' . '/src/Controllers/MapController.php',
         'DjevelLama\\Controllers\\NoteController' => __DIR__ . '/../..' . '/src/Controllers/NoteController.php',
+        'DjevelLama\\Controllers\\PictureController' => __DIR__ . '/../..' . '/src/Controllers/PictureController.php',
         'DjevelLama\\Controllers\\ProviderController' => __DIR__ . '/../..' . '/src/Controllers/ProviderController.php',
         'DjevelLama\\Controllers\\SignUpController' => __DIR__ . '/../..' . '/src/Controllers/SignUpController.php',
         'DjevelLama\\Controllers\\TemplateController' => __DIR__ . '/../..' . '/src/Controllers/TemplateController.php',

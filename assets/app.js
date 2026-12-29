@@ -540,3 +540,26 @@
   });
   area.addEventListener('blur', () => { list.hidden = true; });
 })();
+
+// A picture of yourself is cut to a small square here, so a large photo never has to be sent.
+(() => {
+  const form = document.querySelector('form[data-square]');
+  form?.addEventListener('submit', async e => {
+    const file = form.elements.image.files[0];
+    if (!file || e.submitter?.value === 'remove') return;
+    e.preventDefault();
+    try {
+      const photo = await createImageBitmap(file);
+      const side = Math.min(photo.width, photo.height);
+      const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+      const pen = canvas.getContext('2d');
+      pen.imageSmoothingQuality = 'high';
+      pen.drawImage(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side, 0, 0, 256, 256);
+      const small = await new Promise(done => canvas.toBlob(done, 'image/webp', .88));
+      const files = new DataTransfer();
+      files.items.add(new File([small], 'picture'));
+      form.elements.image.files = files.files;
+    } catch { /* The server explains what is wrong with it. */ }
+    form.submit();
+  });
+})();

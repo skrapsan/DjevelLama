@@ -210,6 +210,25 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 
 .providers { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1.5rem 0; }
 
+/* People */
+.face { display: inline-grid; place-items: center; vertical-align: middle; width: 1.8rem; height: 1.8rem; border-radius: 50%; object-fit: cover; color: #fff; font: 700 .95rem/1 var(--sans); }
+.face.large { width: 2.8rem; height: 2.8rem; font-size: 1.4rem; }
+.face.huge { width: 6rem; height: 6rem; font-size: 3rem; flex: none; }
+.face-0 { background: #7a3e9d; }
+.face-1 { background: #0c665b; }
+.face-2 { background: #93214b; }
+.face-3 { background: #2b4a9b; }
+.face-4 { background: #8a4b08; }
+.face-5 { background: #4a5a1f; }
+.members { list-style: none; padding: 0; margin: 1.2rem 0 1.8rem; display: flex; flex-wrap: wrap; gap: .8rem 1.8rem; }
+.members li { display: flex; align-items: center; gap: .6rem; }
+.members strong, .members span:not(.face) { display: block; line-height: 1.25; }
+.members span:not(.face) { color: var(--quiet); }
+.picture { display: flex; align-items: center; gap: 1.2rem; }
+.me { display: inline-flex; align-items: center; gap: .4rem; }
+#campaigns { margin-bottom: 2.5rem; }
+.all-campaigns .not-mine td { color: var(--hidden); background: color-mix(in srgb, var(--hidden) 9%, transparent); }
+
 /* Maps */
 .map-area { grid-column: 1 / -1; margin: 0 0 1.8rem; }
 .map { position: relative; background: var(--line); border-radius: 4px; overflow: clip; }

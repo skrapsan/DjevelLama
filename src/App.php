@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, ProviderController, SignUpController, TemplateController, TrashController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, Trash, WorldFiles};
 
@@ -57,6 +57,9 @@ final class App
         ['POST', '/admin/login/(google|discord)', ProviderController::class, 'keys'],
         ['GET', '/captcha', EmailController::class, 'captcha'],
         ['POST', '/admin/email', EmailController::class, 'settings'],
+        ['GET', '/picture/([a-f0-9]{24})', PictureController::class, 'show'],
+        ['POST', '/account/picture', PictureController::class, 'change'],
+        ['POST', '/admin/users/(\d+)/picture', PictureController::class, 'remove'],
         ['POST', '/navigation', AccountController::class, 'navigation'],
         ['POST', '/visual-editor', AccountController::class, 'editor'],
         ['GET', '/invite/([a-f0-9]{48})', AccountController::class, 'inviteForm'],

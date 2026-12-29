@@ -70,6 +70,7 @@ return array(
     'DjevelLama\\Controllers\\InstallController' => $baseDir . '/src/Controllers/InstallController.php',
     'DjevelLama\\Controllers\\MapController' => $baseDir . '/src/Controllers/MapController.php',
     'DjevelLama\\Controllers\\NoteController' => $baseDir . '/src/Controllers/NoteController.php',
+    'DjevelLama\\Controllers\\PictureController' => $baseDir . '/src/Controllers/PictureController.php',
     'DjevelLama\\Controllers\\ProviderController' => $baseDir . '/src/Controllers/ProviderController.php',
     'DjevelLama\\Controllers\\SignUpController' => $baseDir . '/src/Controllers/SignUpController.php',
     'DjevelLama\\Controllers\\TemplateController' => $baseDir . '/src/Controllers/TemplateController.php',

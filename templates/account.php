@@ -1,6 +1,13 @@
 <div class="narrow">
 <h1>Your account</h1>
 <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif ?>
+<form method="post" action="<?= url('/account/picture') ?>" enctype="multipart/form-data" class="stack" data-square><?= csrf() ?>
+  <h2>Your picture</h2>
+  <div class="picture"><?= face($user, 'huge') ?><p><?= $user['picture'] === null ? 'The people you play with see your first letter until you add a picture.' : 'The people you play with see this, and so do the administrators of this site.' ?></p></div>
+  <label><?= $user['picture'] === null ? 'Picture' : 'New picture' ?> <input type="file" name="image" accept="image/jpeg,image/png,image/webp" required><small>The middle of it is used, as a square. JPEG, PNG or WebP.</small></label>
+  <noscript><p>Without JavaScript, the picture can be up to 1 MB.</p></noscript>
+  <div class="row"><button><?= $user['picture'] === null ? 'Add picture' : 'Change picture' ?></button><?php if ($user['picture'] !== null): ?> <button name="action" value="remove" class="second" formnovalidate>Remove picture</button><?php endif ?></div>
+</form>
 <form method="post" class="stack"><?= csrf() ?>
   <h2><?= $user['password_hash'] === '' ? 'Choose a password' : 'Change password' ?></h2>
   <?php if ($user['password_hash'] === ''): ?><p>You have no password yet. With one, you can also log in with your username.</p><?php else: ?><label>Current password <input name="current" type="password" required autocomplete="current-password"></label><?php endif ?>

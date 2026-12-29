@@ -28,7 +28,7 @@ abstract class Controller
             throw App::notFound();
         }
         $c['is_gm'] = in_array($c['role'], ['gm', 'cogm'], true);
-        $c['members'] = $this->app->db->all('SELECT u.id, u.username, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
+        $c['members'] = $this->app->db->all('SELECT u.id, u.username, u.picture, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
         $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
         $c['view_as'] = null;
         $c['viewer'] = Viewer::forRole($this->app->db, (int) $c['id'], $c['role'], (int) $user['id']);
