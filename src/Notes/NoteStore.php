@@ -327,6 +327,26 @@ final class NoteStore
         });
     }
 
+    /** Changes the text or properties of a note, if nobody has changed the file since it was read. The old version is kept. */
+    public function changeText(array $c, array $note, string $baseHash, callable $change): void
+    {
+        $this->files->locked($c, function () use ($c, $note, $baseHash, $change): void {
+            [$doc, $hash] = $this->read($c, $note);
+            if (!hash_equals($hash, $baseHash)) {
+                throw new NoteException('Someone else has changed this note.');
+            }
+            $before = [$doc->meta, $doc->body];
+            $change($doc);
+            if ($before === [$doc->meta, $doc->body]) {
+                return;
+            }
+            $dir = $this->files->dir($c);
+            $this->keepRevision($dir, $note['uid'], "$dir/{$note['path']}");
+            WorldFiles::write("$dir/{$note['path']}", $doc->toString());
+            $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
+        });
+    }
+
     /**
      * Follows months to their new place after a calendar has changed, in every note with a date in it and every link between calendars.
      *

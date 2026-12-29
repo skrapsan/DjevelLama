@@ -22,6 +22,7 @@ The early specification ZIP in this repository describes XML as the source of tr
 
 - A secret is visible only if its note, and every secret around it, is visible too.
 - `src/Notes/Secrets.php` hides more when markup is unclear. An unclosed secret runs to the end of the note.
+- `Mentions` finds text that could be a link. It only offers a place if the note looks the same to readers with the link in it, so code, web addresses and other links are left alone.
 - Links and searchable text are stored per secret, so backlinks and search obey the same rules.
 - `src/Notes/Hints.php` removes unfilled template lines. Use it before showing or indexing the text of a note.
 - `src/Notes/ImageStore.php` opens a picture for a player only if a passage they can see shows it. Addresses use a random id, since file names can be spoilers.

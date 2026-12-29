@@ -210,6 +210,14 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 
 .providers { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1.5rem 0; }
 
+/* Missing links */
+.mentions { list-style: none; padding: 0; margin: 1.5rem 0; max-width: 52rem; }
+.mentions li { padding: .9rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.mentions h3 { margin: 0 0 .3rem; font-size: 1.2rem; }
+.mentions label { display: flex; gap: .7rem; align-items: baseline; padding: .3rem 0; font-weight: 400; }
+.mentions input { flex: none; }
+.mentions mark { background: color-mix(in srgb, var(--marigold) 40%, transparent); color: inherit; font-weight: 700; padding: 0 .15em; border-radius: .15em; }
+
 /* People */
 .face { display: inline-grid; place-items: center; vertical-align: middle; width: 1.8rem; height: 1.8rem; border-radius: 50%; object-fit: cover; color: #fff; font: 700 .95rem/1 var(--sans); }
 .face.large { width: 2.8rem; height: 2.8rem; font-size: 1.4rem; }

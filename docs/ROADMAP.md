@@ -18,8 +18,4 @@ Each milestone ends with something you can use at the table.
 9. **Player side.** Player journals, private notes to the game master, comments, and a "new since last time" list after reveals.
 10. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.
 
-An idea to work out, not yet placed in a milestone:
-
-- **Find missing links.** On a note, list the other notes that mention its title or one of its aliases without linking to it, and let the game master choose which to turn into links. Looks possible: titles, aliases and the text of every note are already in the database. To decide: how to treat short or common names. It must leave existing links, code and picture names alone, and only change notes the person may edit.
-
-Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), renaming worlds, archiving campaigns, a graph of links.
+Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), renaming worlds, archiving campaigns, a graph of links. Finding places in other notes that could link to a note is done.

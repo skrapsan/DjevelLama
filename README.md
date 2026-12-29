@@ -6,7 +6,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 
 ## What works today
 
-- Wiki links with autocomplete, backlinks, tags, properties, search and earlier versions
+- Wiki links with autocomplete, backlinks, a search for places that could be links, tags, properties, search and earlier versions
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
 - Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, events, and sessions
 - Templates for each entry type, with hints that only show in the editor

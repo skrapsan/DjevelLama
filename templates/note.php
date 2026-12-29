@@ -47,7 +47,8 @@
     <?php endif ?>
     <section><h2>Linked from</h2>
     <?php if ($backlinks): ?><ul><?php foreach ($backlinks as $b): ?><li><a href="<?= url("/c/{$ctx['slug']}/note/{$b['uid']}") ?>"><?= icon($b['type'], true) ?> <?= e($b['title']) ?></a></li><?php endforeach ?></ul>
-    <?php else: ?><p class="quiet">No other notes link here<?= $ctx['can_edit'] ? '' : ' that you know of' ?>.</p><?php endif ?></section>
+    <?php else: ?><p class="quiet">No other notes link here<?= $ctx['can_edit'] ? '' : ' that you know of' ?>.</p><?php endif ?>
+    <?php if ($ctx['can_edit']): ?><a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/mentions") ?>">Find missing links</a><?php endif ?></section>
     <?php if ($ctx['can_edit']): ?><section><a href="<?= url("/c/{$ctx['slug']}/note/{$note['uid']}/history") ?>">Earlier versions</a></section><?php endif ?>
   </aside>
 </article>

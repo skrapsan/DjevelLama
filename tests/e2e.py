@@ -10,7 +10,7 @@ the test plays the part of Google and Discord.
 
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import base64, email, glob, hashlib, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
+import base64, email, glob, hashlib, html, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
@@ -706,6 +706,34 @@ check('invites still need no approval', Browser().post(re.search(r'value="http[^
 gm.post('/admin/email', '/admin', action='off')
 gm.post('/admin/sign-up', '/admin', action='on')
 check('email can be turned off, and there is no sign-up without it', Browser().go('/forgot').status == 404 and Browser().go('/sign-up').status == 404 and 'Turn on email first' in gm.text)
+
+# Places in other notes that could be links
+castle = note('Black Ice Castle', 'Cold.', aliases='Frostkeep')
+road = note('Mention Road', 'It leads to Black Ice Castle and Frostkeep.\n\n:::secret Tunnel\nUnder black ice castle.\n:::', properties='Ends at: Black Ice Castle', scope='campaign')
+tale = note('Mention Tale', 'See [[Black Ice Castle]]. Frostkeep <b>&fell</b>.')
+note('Mention Not', 'Black Ice Castles and `Black Ice Castle`')
+M = castle + '/mentions'
+def boxes(): return [(html.unescape(re.sub('<[^>]+>', '', t)).strip(), bool(c), v) for v, c, t in re.findall(r'name="link\[\]" value="([^"]+)"( checked)?> <span>(.*?)</span>', gm.go(M).text)]
+b0 = boxes()
+check('mentions are found by title and other names', [b[0] for b in b0] == ['It leads to Black Ice Castle and Frostkeep.', 'It leads to Black Ice Castle and Frostkeep.', 'Under black ice castle.', 'Ends at: Black Ice Castle', 'See Black Ice Castle. Frostkeep <b>&fell</b>.'])
+check('the first in each note without a link is ticked', [b[1] for b in b0] == [True, False, False, False, False] and 'One note has a link already' in gm.text and 'Mention Not' not in gm.text.split('<main')[1])
+check('the note links to the search', M in gm.go(castle).text and 'mentions' not in alice.go(road).text)
+check('players cannot search or change', alice.go(M).status == 404 and try_post(alice, M, **{'link[]': b0[0][2]}) == 404 and d.go(M).status == 404)
+def tick(*v):
+    csrf = gm.go(M).field('_csrf')
+    return gm.go(M, [('_csrf', csrf), *[('link[]', x) for x in v]]).text
+check('nothing ticked, nothing done', 'Tick the places' in tick() and 'No links were made' in tick(b0[0][2][:-2] + '99999'))
+check('chosen places become links', 'Made 3 links in one note.' in tick(b0[0][2], b0[2][2], b0[3][2]) and len(boxes()) == 2)
+gm.go(road + '/edit')
+check('only those are changed', 'It leads to [[Black Ice Castle]] and Frostkeep.' in gm.text and 'Under [[black ice castle]].' in gm.text and 'Ends at: [[Black Ice Castle]]' in gm.text)
+check('the old version is kept', gm.go(road + '/history').text.count('/history/') >= 1 and 'Mention Road' in gm.go(castle).text)
+check('a note changed since then is left alone', 'Left out “Mention Road”' in tick(b0[1][2]) and 'and Frostkeep.' in gm.go(road + '/edit').text)
+reveal(road, '', '0')
+check('players see no link to a hidden note', 'Black Ice Castle' in alice.go(road).text and castle not in alice.text and 'black ice castle' not in alice.text)
+reveal(castle, '', '0')
+check('and get it once it is revealed', castle in alice.go(road).text)
+note('Frostkeep', 'Another place')
+check('names that lead elsewhere are not offered', all('Frostkeep <b>' not in b[0] for b in boxes()) and '“Frostkeep”' not in gm.text)
 
 # Pictures of people, and the list of campaigns
 def face(b, name, page):

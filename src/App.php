@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, Trash, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, Mentions, NoteStore, Templates, Trash, WorldFiles};
 
 final class App
 {
@@ -23,6 +23,7 @@ final class App
     public SignUps $signUps;
     public NoteStore $notes;
     public Trash $trash;
+    public Mentions $mentions;
     public ImageStore $images;
     public Templates $templates;
     public CampaignDate $date;
@@ -113,6 +114,8 @@ final class App
         ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/link', CalendarController::class, 'link'],
         ['GET', '/c/([a-z0-9-]+)/timeline', CalendarController::class, 'timeline'],
         ['POST', '/c/([a-z0-9-]+)/date', CalendarController::class, 'moveDate'],
+        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/mentions', MentionController::class, 'index'],
+        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/mentions', MentionController::class, 'link'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
         ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
     ];
@@ -172,6 +175,7 @@ final class App
             $this->images = new ImageStore($this->db, $files);
             $this->templates = new Templates($files);
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
+            $this->mentions = new Mentions($this->db, $this->notes, $this->markdown);
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
