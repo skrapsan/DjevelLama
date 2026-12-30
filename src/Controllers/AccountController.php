@@ -17,7 +17,7 @@ final class AccountController extends Controller
         if (App::query('cookies') === 'off') {
             $error = 'Your browser did not keep you logged in. Allow cookies for this site and try again.';
         }
-        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen(), 'providers' => $this->app->providers->on()]);
+        $this->app->render('login', ['wikis' => $this->wikis(), 'title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen(), 'providers' => $this->app->providers->on()]);
     }
 
     public function login(): void
@@ -31,7 +31,7 @@ final class AccountController extends Controller
             $error = $e->getMessage();
         }
         http_response_code(422);
-        $this->app->render('login', ['title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen(), 'providers' => $this->app->providers->on()]);
+        $this->app->render('login', ['wikis' => $this->wikis(), 'title' => 'Log in', 'error' => $error, 'mail' => $this->app->mail->isOn(), 'signUp' => $this->app->signUps->isOpen(), 'providers' => $this->app->providers->on()]);
     }
 
     public function logout(): void

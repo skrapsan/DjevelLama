@@ -5,10 +5,12 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, Document, Hints, ImageStore, NoteDate, NoteException, Pins, Secrets, Types, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Hints, ImageStore, NoteDate, NoteException, Pins, Reveals, Secrets, Types, Viewer, WikiLinks};
 
 final class NoteController extends Controller
 {
+    use ShowsNotes;
+
     public function index(string $slug, string $type): void
     {
         $c = $this->campaign($slug);
@@ -44,16 +46,10 @@ final class NoteController extends Controller
         }
         $resolver = $this->resolver($c, $c['viewer']);
         $pictures = $this->pictures($c, $c['viewer']);
-        $props = [];
-        foreach ($doc->shownProperties() as $k => $v) {
-            $props[$k] = preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($v, $resolver, $pictures));
-        }
-        $reveals = [];
-        if ($c['can_edit']) {
-            foreach ($this->app->db->all('SELECT secret_key, user_id FROM {reveals} WHERE campaign_id = ? AND note_uid = ?', [$c['id'], $uid]) as $r) {
-                $reveals[$r['secret_key']][] = (int) $r['user_id'];
-            }
-        }
+        $props = $this->properties($doc, $resolver, $pictures);
+        $reveals = $c['can_edit'] ? $this->app->reveals->of($c, $note) : [];
+        $c['may_publish'] = Reveals::mayPublish($c, $note);
+        $c['public_reach'] = ($note['campaign_id'] === null ? "Players in all campaigns of the world" : 'Everyone in this campaign') . ($c['wiki_on'] ? ', and anyone who opens the public wiki.' : '. Also anyone at all, if the public wiki is turned on.');
         $tree = $this->app->notes->tree($c, $c['viewer']);
         $backlinks = $this->app->notes->backlinks($c, $note, $c['viewer']);
         $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
@@ -147,16 +143,20 @@ final class NoteController extends Controller
         }
         $allowed = [0, ...array_map(fn ($p) => (int) $p['id'], $c['players'])];
         $to = array_values(array_intersect($allowed, array_map('intval', array_filter((array) ($_POST['to'] ?? []), 'is_string'))));
-        $db = $this->app->db;
-        $db->transaction(function () use ($db, $c, $uid, $key, $to): void {
-            $db->run('DELETE FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ?', [$c['id'], $uid, $key]);
-            foreach ($to as $userId) {
-                $db->run('INSERT INTO {reveals} VALUES (?,?,?,?,UTC_TIMESTAMP())', [$c['id'], $uid, $key, $userId]);
-            }
-        });
-        $msg = $to ? 'Revealed to ' . self::audience($to, $c['players']) . '.' : 'Hidden from everyone but the game masters.';
-        if ($key !== '' && $to && !$db->value("SELECT 1 FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ''", [$c['id'], $uid])) {
+        if (!$c['is_world']) {
+            $this->app->reveals->set($c, $uid, $key, $to);
+        }
+        if (Reveals::mayPublish($c, $note)) {
+            $this->app->reveals->setPublic($note, $key, App::post('public') !== '');
+        }
+        $now = $this->app->reveals->of($c, $note);
+        $to = $now[$key] ?? [];
+        $public = in_array(Reveals::EVERYONE, $to, true);
+        $msg = $to ? 'Revealed to ' . self::audience($to, $c['players']) . '.' : ($c['is_world'] ? 'Not public. Campaigns it was revealed in still see it.' : 'Hidden from everyone but the game masters.');
+        if ($key !== '' && $to && empty($now[''])) {
             $msg .= ' The note itself is still hidden, so reveal that too.';
+        } elseif ($key !== '' && $public && !in_array(Reveals::EVERYONE, $now[''], true)) {
+            $msg .= ' The note itself is not revealed to everyone yet, so do that too.';
         }
         App::flash($msg);
         throw new Redirect("/$slug/note/$uid");
@@ -217,6 +217,10 @@ final class NoteController extends Controller
             http_response_code(422);
             $this->form($c, $note, $in, $e->getMessage());
             return;
+        }
+        if ($note !== null && $note['campaign_id'] !== null && $in['scope'] !== 'campaign' && !$this->app->reveals->movedToWorld($c, $uid)) {
+            App::flash('Saved. The note is not revealed to everyone any more, since only those who edit the world can decide that for its notes.');
+            throw new Redirect("/{$c['path']}/note/$uid");
         }
         if (!$c['is_world'] && $in['move_today'] !== '' && $in['type'] === 'session' && $date !== null) {
             $this->app->date->moveTo($c, $date->calendar, $date->end);
@@ -327,7 +331,7 @@ final class NoteController extends Controller
         [$y, $m, $d] = $date->start;
         return ['text' => $fits ? $date->format($cal) : '', 'url' => "/{$c['path']}/note/{$note['uid']}" . ($fits ? "?year=$y&month=$m&day=$d#calendar" : ''), 'note' => $note,
             'also' => $fits ? $this->app->date->elsewhere($c, $c['viewer'], $note['uid'], $date->start, $date->end) : [],
-            'closed' => $c['can_edit'] && !$c['is_world'] && !$this->app->db->value("SELECT 1 FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ''", [$c['id'], $note['uid']])];
+            'closed' => $c['can_edit'] && !$c['is_world'] && empty($this->app->reveals->of($c, $note)[''])];
     }
 
     private static function toForm(Document $doc, array $note): array
@@ -368,80 +372,37 @@ final class NoteController extends Controller
                 'choice' => $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
 'to' => $to,
                 'note_hidden' => $noteTo === [] && !$c['is_world'],
-                'state' => $c['is_world'] ? ($hit === null && $p['note'] !== '' ? 'is-missing' : ($p['hidden'] ? 'is-hidden' : '')) : (!$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
+                'state' => $c['is_world'] ? ($hit === null && $p['note'] !== '' ? 'is-missing' : ($to === [] ? 'is-hidden' : '')) : (!$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
                     : (self::anyoneInBoth($to ?? [0], $noteTo ?? [0]) ? 'is-revealed' : 'is-hidden'))),
             ];
         }
         return ['src' => "$base/image/{$image['uid']}", 'width' => (int) $image['width'], 'height' => (int) $image['height'], 'pins' => $pins];
     }
 
-    /** Players see links to hidden or missing notes as plain text, so the two look the same. */
-    private function resolver(array $c, Viewer $v): callable
-    {
-        $names = $this->app->notes->names($c);
-        return function (string $name) use ($c, $v, $names): ?array {
-            $base = App::$base . "/{$c['path']}";
-            $hit = $names[WikiLinks::key($name)] ?? null;
-            if ($hit !== null && $v->canSee($hit['uid'])) {
-                return ["$base/note/{$hit['uid']}", 'wikilink'];
-            }
-            return $v->seesAll ? ["$base/new?title=" . rawurlencode($name), 'wikilink missing'] : null;
-        };
-    }
-
-    /** Text and its pictures are always revealed together, so visible text may show all of its pictures. */
-    private function pictures(array $c, Viewer $v): callable
-    {
-        $images = $this->app->images->all($c);
-        return function (string $name) use ($c, $v, $images): array|string|null {
-            $i = $images[WikiLinks::key($name)] ?? null;
-            if ($i === null) {
-                return $v->seesAll ? "Missing picture: $name" : null;
-            }
-            return [App::$base . "/{$c['path']}/image/{$i['uid']}", (int) $i['width'], (int) $i['height']];
-        };
-    }
-
-    /** @param ?array $reveals null leaves out the reveal controls */
-    private function renderNodes(array $nodes, array $c, Viewer $v, string $uid, callable $resolver, callable $pictures, ?array $reveals): string
-    {
-        $html = '';
-        foreach ($nodes as $node) {
-            if (isset($node['text'])) {
-                $html .= $this->app->markdown->html(Hints::strip($node['text']), $resolver, $pictures);
-                continue;
-            }
-            if (!$v->canSee($uid, $node['path'])) {
-                continue;
-            }
-            $to = $reveals[$node['key']] ?? [];
-            $state = $v->seesAll && !$to ? 'hidden' : 'revealed';
-            $html .= '<section class="secret is-' . $state . '"><header><h4>' . e(Hints::strip($node['title']) ?: 'Secret') . '</h4>';
-            if ($v->seesAll && $reveals !== null) {
-                $html .= $node['key'] === Secrets::UNKEYED ? '<span>Rebuild the index to be able to reveal this</span>'
-                    : self::revealControl($c, $uid, $node['key'], $to);
-            }
-            $html .= '</header>' . $this->renderNodes($node['children'], $c, $v, $uid, $resolver, $pictures, $reveals) . '</section>';
-        }
-        return $html;
-    }
-
+    /** The control for changing who sees a note, or a secret in it. show() has put `may_publish` in $c. */
     public static function revealControl(array $c, string $uid, string $key, array $to): string
     {
-        if ($c['is_world']) {
-            return '<span>Hidden until a campaign reveals it</span>';
-        }
-        $label = $to ? 'Revealed to ' . self::audience($to, $c['players']) : 'Hidden';
+        $public = in_array(Reveals::EVERYONE, $to, true);
+        $label = $c['is_world'] ? ($public ? 'Public' : 'Not public') : ($to ? 'Revealed to ' . self::audience($to, $c['players']) : 'Hidden');
         $h = '<details class="reveal"><summary>' . e($label) . '</summary><form method="post" action="' . url("/{$c['path']}/note/$uid/reveal") . '">' . csrf()
             . '<input type="hidden" name="secret" value="' . e($key) . '"><fieldset><legend>Who can see this?</legend>';
-        foreach ([['id' => 0, 'username' => 'The whole party'], ...$c['players']] as $p) {
+        foreach ($c['is_world'] ? [] : [['id' => 0, 'username' => 'The whole party'], ...$c['players']] as $p) {
             $h .= '<label><input type="checkbox" name="to[]" value="' . (int) $p['id'] . '"' . (in_array((int) $p['id'], $to, true) ? ' checked' : '') . '> ' . e($p['username']) . '</label>';
+        }
+        if ($c['may_publish']) {
+            $h .= '<label class="everyone"><input type="checkbox" name="public" value="1"' . ($public ? ' checked' : '') . '> Everyone</label><small>'
+                . ($c['public_reach'] ?? '') . '</small>';
+        } elseif ($public) {
+            $h .= '<small>Everyone can see it already. Only those who edit the world can change that.</small>';
         }
         return $h . '</fieldset><button>Update</button></form></details>';
     }
 
     private static function audience(array $to, array $players): string
     {
+        if (in_array(Reveals::EVERYONE, $to, true)) {
+            return 'everyone';
+        }
         if (in_array(0, $to, true)) {
             return 'the whole party';
         }
@@ -449,10 +410,10 @@ final class NoteController extends Controller
         return implode(', ', array_map(fn ($id) => $names[$id] ?? 'a former player', $to));
     }
 
-    /** Whether two lists of user ids overlap, where 0 stands for the whole party. */
+    /** Whether two lists of user ids overlap, where 0 stands for the whole party and -1 for everyone. */
     private static function anyoneInBoth(array $a, array $b): bool
     {
-        return $a && $b && (in_array(0, $a, true) || in_array(0, $b, true) || array_intersect($a, $b));
+        return $a && $b && (min($a) <= 0 || min($b) <= 0 || array_intersect($a, $b));
     }
 
     /** @return array<string,string> note uid => who can see it, for the game master's lists */
@@ -464,13 +425,6 @@ final class NoteController extends Controller
     /** @return array<string,list<int>> note uid => the users it is revealed to, 0 being the whole party. Only for game masters. */
     private function audiences(array $c): array
     {
-        if (!$c['can_edit']) {
-            return [];
-        }
-        $by = [];
-        foreach ($this->app->db->all("SELECT note_uid, user_id FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]) as $r) {
-            $by[$r['note_uid']][] = (int) $r['user_id'];
-        }
-        return $by;
+        return $c['can_edit'] ? $this->app->reveals->notes($c) : [];
     }
 }

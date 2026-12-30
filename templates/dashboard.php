@@ -26,3 +26,4 @@
 <?php endforeach ?>
 </ul>
 <?php endif ?>
+<?php require __DIR__ . '/wikis.php' ?>

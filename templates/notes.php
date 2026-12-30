@@ -7,7 +7,8 @@
 <ul class="notes">
 <?php foreach ($notes as $n): $to = $status[$n['uid']] ?? null; ?>
   <li><a href="<?= url("/{$ctx['path']}/note/{$n['uid']}") ?>"><?= icon($n['type']) ?> <?= e($n['title']) ?></a>
-  <?php if ($ctx['can_edit'] && !$ctx['is_world']): ?><span class="mark <?= $to ? 'is-revealed' : 'is-hidden' ?>"><?= $to ? 'Revealed to ' . e($to) : 'Hidden' ?></span><?php endif ?></li>
+  <?php if ($ctx['is_world']): ?><?php if ($to): ?><span class="mark is-revealed">Public</span><?php endif ?>
+  <?php elseif ($ctx['can_edit']): ?><span class="mark <?= $to ? 'is-revealed' : 'is-hidden' ?>"><?= $to ? 'Revealed to ' . e($to) : 'Hidden' ?></span><?php endif ?></li>
 <?php endforeach ?>
 </ul>
 <?php endif ?>

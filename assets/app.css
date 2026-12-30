@@ -67,6 +67,7 @@ h1 .icon { width: .85em; height: .85em; vertical-align: -.08em; color: var(--qui
 .switch button { background: none; border: 0; border-radius: 3px; padding: .25rem; font-weight: 400; }
 .switch [aria-pressed=true] { background: #fff; color: #2b2247; font-weight: 700; }
 .rail .tree ul { margin: 0; }
+.rail .tree + p { margin: 1.2rem 0 .2rem; }
 .rail .tree ul ul { padding-left: 1rem; }
 .tree li { position: relative; }
 .tree li > a { padding-left: 1.5rem; text-indent: -1.4rem; margin-left: 1.4rem; overflow-wrap: anywhere; }
@@ -193,6 +194,10 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .reveal fieldset { border: 0; padding: 0; margin: 0 0 .7rem; }
 .reveal legend { font-weight: 700; padding: 0; }
 .reveal label { display: block; padding: .15rem 0; }
+.reveal label.everyone:not(:nth-child(2)) { border-top: 1px solid var(--quiet); margin-top: .4rem; padding-top: .5rem; }
+.reveal fieldset small { display: block; line-height: 1.35; }
+.wikis { list-style: none; padding: 0; margin: 0; }
+.wikis li { padding: .2rem 0; }
 
 /* Images */
 .gallery { list-style: none; padding: 0; margin: 2.5rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 2rem 1.5rem; }

@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, Mentions, NoteStore, Templates, Trash, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
 final class App
 {
@@ -23,6 +23,7 @@ final class App
     public SignUps $signUps;
     public NoteStore $notes;
     public Trash $trash;
+    public Reveals $reveals;
     public Mentions $mentions;
     public ImageStore $images;
     public Templates $templates;
@@ -72,6 +73,11 @@ final class App
         ['POST', '/worlds/new', WorldController::class, 'create'],
         ['GET', '/(w/[a-z0-9-]+)/settings', WorldController::class, 'settings'],
         ['POST', '/(w/[a-z0-9-]+)/settings', WorldController::class, 'updateSettings'],
+        ['POST', '/(w/[a-z0-9-]+)/wiki', WorldController::class, 'wiki'],
+        ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)', WikiController::class, 'home'],
+        ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)/note/([a-z0-9]{12})', WikiController::class, 'show'],
+        ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)/image/([a-z0-9]{12})', WikiController::class, 'image'],
+        ['GET', '/wiki/([a-z0-9-]+)/search', WikiController::class, 'search'],
         ['POST', '/(w/[a-z0-9-]+)/editors', WorldController::class, 'addEditor'],
         ['POST', '/(w/[a-z0-9-]+)/editors/(\d+)', WorldController::class, 'removeEditor'],
         ['GET', '/campaigns/new', CampaignController::class, 'createForm'],
@@ -105,7 +111,7 @@ final class App
         ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'editForm'],
         ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'update'],
         ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/delete', NoteController::class, 'delete'],
-        ['POST', '/(c/[a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
         ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/move', NoteController::class, 'move'],
         ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'form'],
         ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'save'],
@@ -182,6 +188,7 @@ final class App
             $this->templates = new Templates($files);
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
             $this->mentions = new Mentions($this->db, $this->notes, $this->markdown);
+            $this->reveals = new Reveals($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
@@ -259,6 +266,7 @@ final class App
         self::allowForms([]);
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: same-origin');
+        header('X-Robots-Tag: noindex, nofollow'); // also for pictures, which cannot say so themselves
         header('Cache-Control: private, no-store');
     }
 

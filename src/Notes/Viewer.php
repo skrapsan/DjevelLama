@@ -10,13 +10,17 @@ final class Viewer
 {
     private array $revealed = [];
 
-    /** @param int $userId 0 for someone who only sees what the whole party knows */
-    public function __construct(Db $db, int $campaignId, public readonly bool $seesAll, int $userId)
+    /** @param ?int $userId 0 for someone who only sees what the whole party knows, null for what everyone may see */
+    public function __construct(Db $db, int $campaignId, public readonly bool $seesAll, ?int $userId)
     {
         if ($seesAll) {
             return;
         }
-        $rows = $db->all('SELECT note_uid, secret_key FROM {reveals} WHERE campaign_id = ? AND user_id IN (0, ?)', [$campaignId, $userId]);
+        // What is public counts only while the note still belongs to the campaign, or the world, that made it so.
+        $rows = $db->all('SELECT p.note_uid, p.secret_key FROM {public_reveals} p JOIN {notes} n ON n.uid = p.note_uid AND COALESCE(n.campaign_id, 0) = p.campaign_id WHERE p.campaign_id IN (0, ?)', [$campaignId]);
+        if ($userId !== null) {
+            array_push($rows, ...$db->all('SELECT note_uid, secret_key FROM {reveals} WHERE campaign_id = ? AND user_id IN (0, ?)', [$campaignId, $userId]));
+        }
         foreach ($rows as $r) {
             $this->revealed[$r['note_uid'] . '|' . $r['secret_key']] = true;
         }
@@ -25,6 +29,12 @@ final class Viewer
     public static function forRole(Db $db, int $campaignId, string $role, int $userId): self
     {
         return new self($db, $campaignId, in_array($role, ['gm', 'cogm'], true), $role === 'player' ? $userId : 0);
+    }
+
+    /** Someone who is not logged in, reading the public wiki. */
+    public static function forPublic(Db $db, int $campaignId): self
+    {
+        return new self($db, $campaignId, false, null);
     }
 
     public function canSee(string $noteUid, string $secretPath = ''): bool

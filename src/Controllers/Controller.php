@@ -28,12 +28,12 @@ abstract class Controller
             return $this->world($slug);
         }
         $user = $this->app->auth->requireUser();
-        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, m.role FROM {campaigns} c
+        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, w.wiki_on, m.role FROM {campaigns} c
             JOIN {worlds} w ON w.id = c.world_id JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? WHERE c.slug = ?', [$user['id'], $slug]);
         if (!$c) {
             throw App::notFound();
         }
-        $c += ['path' => $where, 'is_world' => false, 'edits_world' => (bool) $this->app->db->value('SELECT 1 FROM {worlds} w WHERE w.id = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))', [$c['world_id'], $user['id'], $user['id']])];
+        $c += ['path' => $where, 'is_world' => false, 'edits_world' => $this->editsWorld((int) $c['world_id'], (int) $user['id'])];
         $c['is_gm'] = in_array($c['role'], ['gm', 'cogm'], true);
         $c['members'] = $this->app->db->all('SELECT u.id, u.username, u.picture, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
         $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
@@ -59,11 +59,23 @@ abstract class Controller
     private function world(string $slug): array
     {
         $user = $this->app->auth->requireUser();
-        $w = $this->app->db->one("SELECT w.id, w.name, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
+        $w = $this->app->db->one("SELECT w.id, w.name, w.wiki_on, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
             WHERE w.slug = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))", [$user['id'], $slug, $user['id'], $user['id']]) ?? throw App::notFound();
-        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'],
+        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'],
             'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'is_world' => true, 'edits_world' => true, 'is_gm' => true, 'can_edit' => true,
             'members' => [], 'players' => [], 'view_as' => null, 'viewer' => new Viewer($this->app->db, 0, true, 0)];
+    }
+
+    /** Whether someone is the owner or an editor of a world. */
+    protected function editsWorld(int $worldId, int $userId): bool
+    {
+        return (bool) $this->app->db->value('SELECT 1 FROM {worlds} w WHERE w.id = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))', [$worldId, $userId, $userId]);
+    }
+
+    /** @return list<array> the worlds with a public wiki that is on */
+    protected function wikis(): array
+    {
+        return $this->app->db->all('SELECT slug, name FROM {worlds} WHERE wiki_on = 1 ORDER BY name');
     }
 
     /** @return list<array> the campaigns of this world that the user is in, with their role */

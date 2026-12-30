@@ -47,19 +47,9 @@
   <?php else:
     $navTree = $tree ?? $this->notes->tree($c, $c['viewer']);
     $here = $note['uid'] ?? '';
-    $open = $navTree->ancestors($here) + [$here => true];
-    $branch = function (string $parent) use (&$branch, $navTree, $open, $here, $c): void { ?>
-  <ul>
-  <?php foreach ($navTree->children($parent) as $n): ?>
-    <li data-uid="<?= e($n['uid']) ?>"><a href="<?= url("/{$c['path']}/note/{$n['uid']}") ?>"<?= $n['uid'] === $here ? ' aria-current="page"' : '' ?>><?= icon($n['type'], true) ?> <?= e($n['title']) ?></a>
-    <?php if ($navTree->children($n['uid'])): ?><details data-uid="<?= e($n['uid']) ?>"<?= isset($open[$n['uid']]) ? ' open' : '' ?>><summary aria-label="Notes under <?= e($n['title']) ?>"></summary><?php $branch($n['uid']) ?></details><?php endif ?></li>
-  <?php endforeach ?>
-  </ul>
-  <?php }; ?>
-  <div class="tree" data-campaign="<?= e($c['is_world'] ? $c['path'] : $c['slug']) ?>"<?php if ($c['can_edit']): ?> data-move="<?= url("/{$c['path']}/note/") ?>"<?php endif ?>>
-  <?php if ($navTree->notes): $branch(''); else: ?><p>No notes yet.</p><?php endif ?>
-  </div>
-  <?php endif ?>
+    [$treePath, $treeKey, $treeMoves] = [$c['path'], $c['is_world'] ? $c['path'] : $c['slug'], $c['can_edit']];
+    require __DIR__ . '/tree.php';
+  endif ?>
   <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/{$c['path']}/new") ?>">New note</a><?php endif ?>
   </div>
   <a href="<?= url("/{$c['path']}/timeline") ?>"<?= $title === 'Timeline' && isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a>

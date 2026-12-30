@@ -50,6 +50,15 @@ final class WorldController extends Controller
         throw new Redirect("/$slug/settings");
     }
 
+    public function wiki(string $slug): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $on = App::post('on') === '1';
+        $this->app->db->run('UPDATE {worlds} SET wiki_on = ? WHERE id = ?', [(int) $on, $c['world_id']]);
+        App::flash($on ? 'The public wiki is on. Anyone can read what is revealed to everyone.' : 'The public wiki is off.');
+        throw new Redirect("/$slug/settings");
+    }
+
     public function addEditor(string $slug): void
     {
         $c = $this->worldAsOwner($slug);

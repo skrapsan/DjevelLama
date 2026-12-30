@@ -41,7 +41,7 @@ final class CalendarController extends Controller
             'misfits' => $c['can_edit'] ? array_column(self::misfits($dated, $note['uid']), 'note') : [],
             'elsewhere' => $shown === null ? [] : $app->date->elsewhere($c, $v, $note['uid'], $shown, $shown), 'links' => $c['can_edit'] ? self::links($all = $app->date->calendars($c, $v), $note['uid']) : [],
             'can_link' => $c['can_edit'] && $all[$note['uid']]['same'] === null && count($all) > count($app->date->linked($c, $v, $note['uid'])),
-            'revealed' => $c['can_edit'] && !$c['is_world'] ? array_column($app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null] + $page;
+            'revealed' => $c['can_edit'] && !$c['is_world'] ? $app->reveals->notes($c) : null] + $page;
     }
 
     public function form(string $slug, string $uid): void
@@ -225,7 +225,7 @@ final class CalendarController extends Controller
             $today = $this->app->date->today($c, $v, $uid);
             $data['today'] = $today === null ? null : ['number' => $calendar->number($today), 'year' => $today[0], 'text' => $calendar->format($today, true)];
             $data['apart'] = array_diff_key($calendars, $this->app->date->linked($c, $v, $uid));
-            $data['audience'] = $c['can_edit'] && !$c['is_world'] ? array_column($this->app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null;
+            $data['audience'] = $c['can_edit'] && !$c['is_world'] ? $this->app->reveals->notes($c) : null;
         }
         $this->app->render('timeline', $data);
     }

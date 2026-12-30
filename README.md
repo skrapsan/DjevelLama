@@ -20,6 +20,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Worlds can be written on their own, by their owner and the editors they add
+- A public wiki for each world, if you turn it on, with only what you have revealed to everyone
 - Four roles per campaign: game master, co-game master, player and observer
 - A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
@@ -142,6 +143,17 @@ A revealed note under a hidden one appears at the top level for players, so the 
 Open a world under **Your worlds** on the front page, or from its name above the sidebar in a campaign. You can also start with a **New world** and add campaigns later. A world has the same notes, pictures, maps, calendars and trash as a campaign, but shows only what belongs to the world itself. New notes there are hidden from players until a game master reveals them in a campaign.
 
 The owner is whoever created the world. Under **Editors and settings**, the owner can rename it and add other users as editors. Editors can read and change all notes of the world, secrets included, but not notes that belong to a campaign they are not in.
+
+## The public wiki
+
+Each world can have a wiki that anyone can read without logging in. It is off until the world's owner or an editor turns it on under **Editors and settings**. It is then linked from the front page and from the world's campaigns. Search engines are asked to leave it out, but anyone with the address can open it.
+
+The wiki shows only what is revealed to **Everyone**, a choice of its own beside the whole party and single players. Notes and secrets are chosen one by one, and a picture follows the text that shows it.
+
+- **World notes** are in the main part of the wiki. Only the world's owner and editors can reveal them to everyone, and players then see them in all campaigns of the world.
+- **Notes of a campaign** are in the campaign's own section, which appears once something in it is public. The campaign's game masters choose, and its players see them too.
+
+**Everyone** includes your players at once, also while the wiki is off. Before you turn it on, choose **See how it would look**. The wiki never shows usernames, members or when you played. Maps, calendars and dates are not in it yet, only the text of such notes.
 
 ## Hiding things
 

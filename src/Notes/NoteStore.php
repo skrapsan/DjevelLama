@@ -57,7 +57,7 @@ final class NoteStore
     /** Maps a note name to a note row, preferring this campaign over the world and titles over aliases. */
     public function names(array $c): array
     {
-        $rows = $this->db->all('SELECT x.name_key, n.uid, n.title, n.type FROM {note_names} x JOIN {notes} n ON n.id = x.note_id
+        $rows = $this->db->all('SELECT x.name_key, n.uid, n.title, n.type, n.campaign_id FROM {note_names} x JOIN {notes} n ON n.id = x.note_id
             WHERE n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?)
             ORDER BY x.is_alias DESC, n.campaign_id IS NOT NULL, n.id DESC', [$c['world_id'], $c['id']]);
         return array_column($rows, null, 'name_key');
@@ -450,6 +450,7 @@ final class NoteStore
     {
         if (preg_match('/^[a-z0-9]{12}$/D', $uid) && !$this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid])) {
             $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$uid]);
+            $this->db->run('DELETE FROM {public_reveals} WHERE note_uid = ?', [$uid]);
             WorldFiles::removeFolder($this->files->dir($c) . "/.history/$uid");
         }
     }

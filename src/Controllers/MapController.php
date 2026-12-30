@@ -71,18 +71,11 @@ final class MapController extends Controller
             http_response_code(204);
             return;
         }
-        $db = $this->app->db;
-        $db->transaction(function () use ($db, $c, $uid, $id, $pin): void {
-            if (!$pin['hidden']) {
-                // In every campaign, so that hiding it later never brings back an old reveal.
-                $db->run('DELETE FROM {reveals} WHERE note_uid = ? AND secret_key = ?', [$uid, $id]);
-                return;
-            }
-            $db->run('DELETE FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ?', [$c['id'], $uid, $id]);
-            foreach ($this->chosen($c) as $userId) {
-                $db->run('INSERT INTO {reveals} VALUES (?,?,?,?,UTC_TIMESTAMP())', [$c['id'], $uid, $id, $userId]);
-            }
-        });
+        if ($pin['hidden']) {
+            $this->app->reveals->set($c, $uid, $id, $this->chosen($c));
+        } else {
+            $this->app->reveals->forget($uid, $id);
+        }
         throw new Redirect("/$slug/note/$uid");
     }
 
@@ -90,7 +83,7 @@ final class MapController extends Controller
     {
         [$c, $map] = $this->map($slug, $uid);
         $this->app->notes->changePins($c, $map, fn (array $pins): array => array_diff_key($pins, [$id => true]));
-        $this->app->db->run('DELETE FROM {reveals} WHERE note_uid = ? AND secret_key = ?', [$uid, $id]);
+        $this->app->reveals->forget($uid, $id);
         throw new Redirect("/$slug/note/$uid");
     }
 

@@ -19,7 +19,7 @@ final class CampaignController extends Controller
             JOIN {members} m ON m.campaign_id = c.id WHERE m.user_id = ? ORDER BY c.name', [$u['id']]);
         $worlds = $this->app->db->all('SELECT w.*, o.username AS owner, (SELECT COUNT(*) FROM {notes} n WHERE n.world_id = w.id AND n.campaign_id IS NULL) AS notes FROM {worlds} w JOIN {users} o ON o.id = w.owner_id
             WHERE w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?) ORDER BY w.name', [$u['id'], $u['id']]);
-        $this->app->render('dashboard', ['title' => 'Your campaigns', 'worlds' => $worlds, 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
+        $this->app->render('dashboard', ['title' => 'Your campaigns', 'worlds' => $worlds, 'wikis' => $this->wikis(), 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
     }
 
     public function createForm(string $error = ''): void
