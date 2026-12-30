@@ -32,6 +32,7 @@ The early specification ZIP in this repository describes XML as the source of tr
 - `src/Notes/Tree.php` places a note at the top level when its parent is hidden, rather than under a visible grandparent.
 - Observers see what the whole party knows. Administrators manage accounts, and see the name, world and game master of every campaign, but cannot read campaigns they are not in.
 - Every game master and co-game master in a world can read and edit that world's shared notes. Someone who runs one campaign and plays in another in the same world can therefore read them. Put anything private to one campaign in that campaign.
+- A world's owner and `world_editors` see everything that belongs to the world, but nothing of its campaigns. `Controller::campaign()` gives pages the same kind of row for a world (`/w/…`) as for a campaign (`/c/…`), with `is_world` set and the id 0, which no campaign has. Build addresses from its `path`, and leave out reveals, players and the current date when `is_world` is set.
 
 Any new feature that shows note content must filter through `Viewer` and get a leak test in `tests/e2e.py`.
 

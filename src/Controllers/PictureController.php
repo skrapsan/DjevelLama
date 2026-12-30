@@ -18,7 +18,9 @@ final class PictureController extends Controller
         $me = $this->app->auth->requireUser();
         $owner = $this->app->db->value('SELECT id FROM {users} WHERE picture = ?', [$id]) ?? throw App::notFound();
         if (!$me['is_admin'] && (int) $owner !== (int) $me['id'] && !$this->app->db->value('SELECT 1 FROM {members} a JOIN {members} b ON b.campaign_id = a.campaign_id
-            WHERE a.user_id = ? AND b.user_id = ? LIMIT 1', [$me['id'], $owner])) {
+            WHERE a.user_id = ? AND b.user_id = ? LIMIT 1', [$me['id'], $owner])
+            && !$this->app->db->value('SELECT 1 FROM (SELECT id AS world_id, owner_id AS user_id FROM {worlds} UNION SELECT * FROM {world_editors}) a
+            JOIN (SELECT id AS world_id, owner_id AS user_id FROM {worlds} UNION SELECT * FROM {world_editors}) b ON b.world_id = a.world_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1', [$me['id'], $owner])) {
             throw App::notFound();
         }
         $file = $this->file($id);

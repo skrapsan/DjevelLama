@@ -19,6 +19,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - A timeline of everything with a date, and dates converted between calendars
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
+- Worlds can be written on their own, by their owner and the editors they add
 - Four roles per campaign: game master, co-game master, player and observer
 - A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
@@ -135,6 +136,12 @@ Choose a **Parent note** in the editor, or use **Add a child note** on the note 
 The file's properties store the place as `parent`, the other note's `id`, and `order`. The sidebar switch between **Tree** and **By type** is remembered for each user.
 
 A revealed note under a hidden one appears at the top level for players, so the hidden parent stays secret. Reveals do not carry over from parent to child.
+
+## Worlds on their own
+
+Open a world under **Your worlds** on the front page, or from its name above the sidebar in a campaign. You can also start with a **New world** and add campaigns later. A world has the same notes, pictures, maps, calendars and trash as a campaign, but shows only what belongs to the world itself. New notes there are hidden from players until a game master reveals them in a campaign.
+
+The owner is whoever created the world. Under **Editors and settings**, the owner can rename it and add other users as editors. Editors can read and change all notes of the world, secrets included, but not notes that belong to a campaign they are not in.
 
 ## Hiding things
 

@@ -83,7 +83,7 @@ final class MapController extends Controller
                 $db->run('INSERT INTO {reveals} VALUES (?,?,?,?,UTC_TIMESTAMP())', [$c['id'], $uid, $id, $userId]);
             }
         });
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     public function delete(string $slug, string $uid, string $id): void
@@ -91,7 +91,7 @@ final class MapController extends Controller
         [$c, $map] = $this->map($slug, $uid);
         $this->app->notes->changePins($c, $map, fn (array $pins): array => array_diff_key($pins, [$id => true]));
         $this->app->db->run('DELETE FROM {reveals} WHERE note_uid = ? AND secret_key = ?', [$uid, $id]);
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     /** @return list<int> the ticked users, 0 being the whole party */

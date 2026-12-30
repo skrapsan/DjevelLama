@@ -1,4 +1,4 @@
-<?php $edit = $ctx['can_edit']; $base = "/c/{$ctx['slug']}/note/{$note['uid']}/pin"; ?>
+<?php $edit = $ctx['can_edit']; $base = "/{$ctx['path']}/note/{$note['uid']}/pin"; ?>
 <section class="map-box" aria-label="Map">
   <div class="map-tools" hidden>
     <button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">&minus;</button>

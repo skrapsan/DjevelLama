@@ -159,6 +159,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Controllers\\SignUpController' => __DIR__ . '/../..' . '/src/Controllers/SignUpController.php',
         'DjevelLama\\Controllers\\TemplateController' => __DIR__ . '/../..' . '/src/Controllers/TemplateController.php',
         'DjevelLama\\Controllers\\TrashController' => __DIR__ . '/../..' . '/src/Controllers/TrashController.php',
+        'DjevelLama\\Controllers\\WorldController' => __DIR__ . '/../..' . '/src/Controllers/WorldController.php',
         'DjevelLama\\Db' => __DIR__ . '/../..' . '/src/Db.php',
         'DjevelLama\\EmailLinks' => __DIR__ . '/../..' . '/src/EmailLinks.php',
         'DjevelLama\\Http\\HttpError' => __DIR__ . '/../..' . '/src/Http/HttpError.php',

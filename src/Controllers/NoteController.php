@@ -57,7 +57,7 @@ final class NoteController extends Controller
         $tree = $this->app->notes->tree($c, $c['viewer']);
         $backlinks = $this->app->notes->backlinks($c, $note, $c['viewer']);
         $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
-        $this->app->render('note', ['hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
+        $this->app->render('note', ['campaigns' => $c['is_world'] ? array_filter($this->campaignsIn($c), fn ($x) => in_array($x['role'], ['gm', 'cogm'], true)) : [], 'hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
             'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $c['viewer']) : null,
             'when' => $this->when($c, $doc),
@@ -118,7 +118,7 @@ final class NoteController extends Controller
         $note = $this->note($c, $uid);
         $this->app->notes->delete($c, $note);
         App::flash("Deleted “{$note['title']}”. You can restore it from the trash.");
-        throw new Redirect("/c/$slug/type/{$note['type']}");
+        throw new Redirect("/$slug/type/{$note['type']}");
     }
 
     public function move(string $slug, string $uid): void
@@ -159,7 +159,7 @@ final class NoteController extends Controller
             $msg .= ' The note itself is still hidden, so reveal that too.';
         }
         App::flash($msg);
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     public function history(string $slug, string $uid): void
@@ -184,7 +184,7 @@ final class NoteController extends Controller
         header('Content-Type: application/json');
         echo json_encode(['notes' => array_values(array_unique(array_column($this->app->notes->names($c), 'title'))),
             'images' => array_column(array_values($images), 'name'),
-            'pictures' => (object) array_map(fn ($i) => App::$base . "/c/{$c['slug']}/image/{$i['uid']}", $images)], JSON_THROW_ON_ERROR);
+            'pictures' => (object) array_map(fn ($i) => App::$base . "/{$c['path']}/image/{$i['uid']}", $images)], JSON_THROW_ON_ERROR);
     }
 
     public function preview(string $slug): void
@@ -218,13 +218,13 @@ final class NoteController extends Controller
             $this->form($c, $note, $in, $e->getMessage());
             return;
         }
-        if ($in['move_today'] !== '' && $in['type'] === 'session' && $date !== null) {
+        if (!$c['is_world'] && $in['move_today'] !== '' && $in['type'] === 'session' && $date !== null) {
             $this->app->date->moveTo($c, $date->calendar, $date->end);
             App::flash('Saved, and moved the current date.');
         } else {
             App::flash('Saved.');
         }
-        throw new Redirect("/c/{$c['slug']}/note/$uid");
+        throw new Redirect("/{$c['path']}/note/$uid");
     }
 
     private function form(array $c, ?array $note, array $in, string $error = '', string $notice = ''): void
@@ -325,9 +325,9 @@ final class NoteController extends Controller
             return null;
         }
         [$y, $m, $d] = $date->start;
-        return ['text' => $fits ? $date->format($cal) : '', 'url' => "/c/{$c['slug']}/note/{$note['uid']}" . ($fits ? "?year=$y&month=$m&day=$d#calendar" : ''), 'note' => $note,
+        return ['text' => $fits ? $date->format($cal) : '', 'url' => "/{$c['path']}/note/{$note['uid']}" . ($fits ? "?year=$y&month=$m&day=$d#calendar" : ''), 'note' => $note,
             'also' => $fits ? $this->app->date->elsewhere($c, $c['viewer'], $note['uid'], $date->start, $date->end) : [],
-            'closed' => $c['can_edit'] && !$this->app->db->value("SELECT 1 FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ''", [$c['id'], $note['uid']])];
+            'closed' => $c['can_edit'] && !$c['is_world'] && !$this->app->db->value("SELECT 1 FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ''", [$c['id'], $note['uid']])];
     }
 
     private static function toForm(Document $doc, array $note): array
@@ -349,7 +349,7 @@ final class NoteController extends Controller
         if ($image === null) {
             return null;
         }
-        $base = App::$base . "/c/{$c['slug']}";
+        $base = App::$base . "/{$c['path']}";
         $names = $this->app->notes->names($c);
         $audiences = $this->audiences($c);
         $pins = [];
@@ -367,9 +367,9 @@ final class NoteController extends Controller
                 'url' => $hit !== null ? "$base/note/{$hit['uid']}" : ($p['note'] !== '' ? "$base/new?title=" . rawurlencode($p['note']) : ''),
                 'choice' => $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
 'to' => $to,
-                'note_hidden' => $noteTo === [],
-                'state' => !$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
-                    : (self::anyoneInBoth($to ?? [0], $noteTo ?? [0]) ? 'is-revealed' : 'is-hidden')),
+                'note_hidden' => $noteTo === [] && !$c['is_world'],
+                'state' => $c['is_world'] ? ($hit === null && $p['note'] !== '' ? 'is-missing' : ($p['hidden'] ? 'is-hidden' : '')) : (!$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
+                    : (self::anyoneInBoth($to ?? [0], $noteTo ?? [0]) ? 'is-revealed' : 'is-hidden'))),
             ];
         }
         return ['src' => "$base/image/{$image['uid']}", 'width' => (int) $image['width'], 'height' => (int) $image['height'], 'pins' => $pins];
@@ -380,7 +380,7 @@ final class NoteController extends Controller
     {
         $names = $this->app->notes->names($c);
         return function (string $name) use ($c, $v, $names): ?array {
-            $base = App::$base . "/c/{$c['slug']}";
+            $base = App::$base . "/{$c['path']}";
             $hit = $names[WikiLinks::key($name)] ?? null;
             if ($hit !== null && $v->canSee($hit['uid'])) {
                 return ["$base/note/{$hit['uid']}", 'wikilink'];
@@ -398,7 +398,7 @@ final class NoteController extends Controller
             if ($i === null) {
                 return $v->seesAll ? "Missing picture: $name" : null;
             }
-            return [App::$base . "/c/{$c['slug']}/image/{$i['uid']}", (int) $i['width'], (int) $i['height']];
+            return [App::$base . "/{$c['path']}/image/{$i['uid']}", (int) $i['width'], (int) $i['height']];
         };
     }
 
@@ -428,8 +428,11 @@ final class NoteController extends Controller
 
     public static function revealControl(array $c, string $uid, string $key, array $to): string
     {
+        if ($c['is_world']) {
+            return '<span>Hidden until a campaign reveals it</span>';
+        }
         $label = $to ? 'Revealed to ' . self::audience($to, $c['players']) : 'Hidden';
-        $h = '<details class="reveal"><summary>' . e($label) . '</summary><form method="post" action="' . url("/c/{$c['slug']}/note/$uid/reveal") . '">' . csrf()
+        $h = '<details class="reveal"><summary>' . e($label) . '</summary><form method="post" action="' . url("/{$c['path']}/note/$uid/reveal") . '">' . csrf()
             . '<input type="hidden" name="secret" value="' . e($key) . '"><fieldset><legend>Who can see this?</legend>';
         foreach ([['id' => 0, 'username' => 'The whole party'], ...$c['players']] as $p) {
             $h .= '<label><input type="checkbox" name="to[]" value="' . (int) $p['id'] . '"' . (in_array((int) $p['id'], $to, true) ? ' checked' : '') . '> ' . e($p['username']) . '</label>';

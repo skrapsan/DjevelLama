@@ -42,7 +42,7 @@ final class TemplateController extends Controller
             return;
         }
         App::flash($reset ? 'The built-in template is back.' : 'Template saved. New notes of this type start with it.');
-        throw new Redirect("/c/$slug/templates");
+        throw new Redirect("/$slug/templates");
     }
 
     private function show(array $c, string $type, array $in): void

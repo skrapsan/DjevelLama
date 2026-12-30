@@ -763,6 +763,70 @@ check('administrators see every campaign, and which are not theirs', re.search(r
       and re.search(r'<tr><td><a href="[^"]*/c/aesir-rising">Æsir Rising</a></td>', gm.text) and 'SUMMARYTEXT' not in gm.text)
 check('but cannot open them', gm.go('/c/dagny-i-plays-i').status == 404 and d.go('/').text.count('/c/dagny') == 1)
 
+# Worlds on their own
+W = '/w/midgard'
+def wnote(title, body='x', type='location', page=W, b=None, **kw):
+    b = b or gm
+    b.post(page + '/new', title=title, body=body, type=type, scope='campaign', **{'tags': '', 'aliases': '', 'properties': '', 'hash': '', **kw})
+    return b.path
+def on_w(path): return W + path[len(C):]
+check('the owner can open the world', gm.go(W).status == 200 and '/c/aesir-rising">' in gm.text and W + '"' in gm.go(C).text and W + '"' in gm.go('/').text)
+hid = note('Only In Campaign', 'CAMPAIGNTEXT ![[campaign pic.png]] [[Worldly]]', scope='campaign')
+gm.upload(I, 'campaign pic.png', png((3, 3, 3)), scope='campaign')
+cpic = re.search(r'/image/(\w{12})"><img[^>]*></a>\s*<input readonly value="!\[\[campaign pic', gm.go(I).text)[1]
+worldly = wnote('Worldly', 'WORLDTEXT\n\n:::secret Under\nWORLDSECRET\n:::\n\n[[Only In Campaign]]')
+check('a note made there belongs to the world', worldly.startswith(W + '/note/') and 'shared by every campaign' in gm.go(C + worldly[len(W):]).text)
+check('it is hidden from players', alice.go(C + worldly[len(W):]).status == 404 and 'Worldly' not in alice.go(C).text)
+pages = ['', '/search?q=CAMPAIGNTEXT', '/type/location', '/names', '/images', '/trash', '/timeline', '/new', worldly[len(W):], worldly[len(W):] + '/mentions']
+seen = [p for p in pages if gm.go(W + p).status != 200 or hid[-12:] in gm.text or '"Only In Campaign"' in gm.text or 'campaign pic' in gm.text or 'CAMPAIGNTEXT</' in gm.text]
+check(f'notes and pictures of campaigns are not there {seen}', seen == [] and gm.go(on_w(hid)).status == 404 and gm.go(W + '/image/' + cpic).status == 404 and gm.go(C + '/image/' + cpic).status == 200)
+check('what belongs to campaigns cannot be done there', all(try_post(gm, W + p, **{'to[]': '0', 'secret': '', 'as': '0', 'by': '1', 'role': 'player'}) == 404 for p in (worldly[len(W):] + '/reveal', '/view-as', '/date', '/invites', worldly[len(W):] + '/date', '/members/' + ids['Alice'])))
+check('the note page leads to the campaigns', '/c/aesir-rising' + worldly[len(W):] in gm.go(worldly).text and 'Revealed to' not in gm.text and 'class="reveal"' not in gm.text)
+gm.post(on_w(hid) + '/delete', W)
+check('nor can their notes be deleted there', gm.go(hid).status == 200)
+gm.post(hid + '/delete', hid + '/edit')
+check('their trash is not shown', 'Only In Campaign' in gm.go(C + '/trash').text and 'Only In Campaign' not in gm.go(W + '/trash').text)
+reveal(C + worldly[len(W):], '', '0')
+wedit = worldly + '/edit'
+gm.go(wedit)
+gm.post(wedit, wedit, title='Worldly', body=html.unescape(re.search(r'<textarea id="body"[^>]*>\n(.*?)</textarea>', gm.text, re.S)[1]).replace('WORLDTEXT', 'NEWTEXT'), type='location', scope='world', tags='', aliases='', properties='', parent='', hash=gm.field('hash'))
+check('a change there is seen in the campaign', 'NEWTEXT' in alice.go(C + worldly[len(W):]).text and 'WORLDSECRET' not in alice.text)
+check('everyone else is kept out', all(b.go(W + p).status == 404 for b in (alice, bob, d) for p in ('', '/settings', '/names', '/images', worldly[len(W):], '/search?q=NEWTEXT')) and Browser().go(W).path == '/login' and try_post(alice, W + '/editors', username='Alice') == 404 and W + '"' not in alice.go(C).text)
+gm.post(W + '/editors', W + '/settings', username='nobody here')
+check('an editor must exist', 'Nobody else here' in gm.text)
+gm.post(W + '/editors', W + '/settings', username='alice')
+check('an editor can read and write the world', 'Alice can now edit' in gm.text and 'WORLDSECRET' in alice.go(worldly).text and wnote('By Alice', b=alice).startswith(W) and 'Editor, owned by Gunnar' in alice.go('/').text)
+check('but nothing more in the campaign', 'WORLDSECRET' not in alice.go(C + worldly[len(W):]).text and alice.go(C + '/settings').status == 404 and 'By Alice' not in alice.go(C).text and W + '"' not in alice.text)
+check('and only the owner decides who else', try_post(alice, W + '/editors', username='Bob') == 403 and try_post(alice, W + '/settings', name='Mine') == 403 and try_post(alice, W + '/editors/' + ids['Bob']) == 403 and 'Add an editor' not in alice.go(W + '/settings').text)
+alice.post(W + '/editors/' + ids['Alice'], W + '/settings')
+check('an editor can leave', 'no longer an editor' in alice.text and alice.go(W).status == 404)
+gm.post(W + '/editors', W + '/settings', username='Alice'); gm.post(W + '/editors/' + ids['Alice'], W + '/settings')
+check('or be removed', 'can no longer edit' in gm.text and alice.go(W).status == 404)
+gm.post(W + '/settings', W + '/settings', name='Midgård <2>')
+check('a world can be renamed', 'Midgård &lt;2&gt;' in gm.go(W).text and gm.go(C).status == 200)
+gm.post(W + '/settings', W + '/settings', name='Midgård')
+wmap = wnote('World Map', type='map', image='fake.png')
+cmap = C + wmap[len(W):]
+gm.post(cmap + '/pin', cmap + '/pin', note='', label='PINONE', x='10', y='10', who='chosen', **{'to[]': '0'})
+pin_id = re.search(r'id="(p[0-9a-f]{6})"', gm.go(cmap).text)[1]
+reveal(cmap, '', '0')
+gm.post(f'{wmap}/pin/{pin_id}', f'{wmap}/pin/{pin_id}', note='', label='PINTWO', x='20', y='10', who='chosen')
+check('changing a pin in the world keeps who can see it', 'PINTWO' in alice.go(cmap).text and 'PINTWO' in gm.go(wmap).text and 'class="to"' not in gm.go(f'{wmap}/pin/{pin_id}').text)
+wcal = wnote('World Calendar', '', 'calendar')
+gm.post(wcal + '/calendar/start', wcal, start='simple')
+check('calendars work without a current date', gm.go(wcal + '?year=3&month=2&day=1').status == 200 and 'current date' not in gm.text.split('<main')[1].lower() and 'Add an event' in gm.text)
+wev = wnote('World Event', type='session', first_day='1', first_month=wcal[-12:] + ':2', first_year='3', last_day='', last_month='', last_year='', move_today='1', played='')
+check('and so do dates and the timeline', 'World Event' in gm.go(W + '/timeline?calendar=' + wcal[-12:]).text and 'is-secret' not in gm.text and 'moved the current date' not in gm.go(wev).text and 'World Event' in gm.go(wcal + '?year=3&month=2').text)
+gm.post(wev + '/delete', wev + '/edit')
+wt = re.search(r'/trash/([\da-f-]{24})/restore"[^>]*>(?:(?!</form>).)*Restore World Event', gm.go(W + '/trash').text, re.S)[1]
+gm.post(f'{W}/trash/{wt}/restore', W + '/trash')
+check('trash, templates and rebuilding work there', 'World Event' in gm.go(W).text and gm.go(W + '/templates/item').status == 200 and 'notes from disk' in gm.post(W + '/reindex', W + '/settings').text and 'campaigns/' not in gm.text and 'NEWTEXT' in alice.go(C + worldly[len(W):]).text)
+b2 = d.post('/worlds/new', name='')
+check('a world needs a name', b2.status == 422)
+d.post('/worlds/new', name='Æther')
+check('a world can start without a campaign', d.path == '/w/aether' and wnote('First', b=d, page='/w/aether').startswith('/w/aether/note/') and 'Æther' in d.go('/campaigns/new').text and gm.go('/w/aether').status == 404)
+check('back in the world after sorting the tree', d.post('/navigation', '/w/aether', mode='type', back='/w/aether').path == '/w/aether')
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

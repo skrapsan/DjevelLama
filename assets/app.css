@@ -98,6 +98,8 @@ form.stack + form.stack { margin-top: 3rem; }
 body:not(.has-rail) .narrow:only-of-type { margin-inline: auto; }
 .head { display: flex; gap: 1.5rem; justify-content: space-between; align-items: start; margin-bottom: 1.2rem; }
 .head h1, .head p { margin: 0; }
+.campaigns + .head, p + .head { margin-top: 2.5rem; }
+.head h2 { margin: 0; }
 .lead { max-width: 65ch; font: 1.3rem/1.45 var(--serif); }
 
 /* Controls */

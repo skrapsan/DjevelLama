@@ -41,14 +41,14 @@ final class CalendarController extends Controller
             'misfits' => $c['can_edit'] ? array_column(self::misfits($dated, $note['uid']), 'note') : [],
             'elsewhere' => $shown === null ? [] : $app->date->elsewhere($c, $v, $note['uid'], $shown, $shown), 'links' => $c['can_edit'] ? self::links($all = $app->date->calendars($c, $v), $note['uid']) : [],
             'can_link' => $c['can_edit'] && $all[$note['uid']]['same'] === null && count($all) > count($app->date->linked($c, $v, $note['uid'])),
-            'revealed' => $c['can_edit'] ? array_column($app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null] + $page;
+            'revealed' => $c['can_edit'] && !$c['is_world'] ? array_column($app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null] + $page;
     }
 
     public function form(string $slug, string $uid): void
     {
         [$c, $note, $doc, $hash] = $this->calendarNote($slug, $uid);
         try {
-            $cal = CampaignDate::calendar($doc) ?? throw new Redirect("/c/$slug/note/$uid");
+            $cal = CampaignDate::calendar($doc) ?? throw new Redirect("/$slug/note/$uid");
         } catch (NoteException $e) {
             throw new HttpError(422, $e->getMessage() . ' Correct the calendar in its file.');
         }
@@ -65,10 +65,10 @@ final class CalendarController extends Controller
         $cal = Calendar::preset(App::post('start')) ?? throw new HttpError(422, 'Choose what to start from.');
         if (isset($doc->meta['calendar'])) {
             App::flash('This calendar has already been set up.');
-            throw new Redirect("/c/$slug/note/$uid");
+            throw new Redirect("/$slug/note/$uid");
         }
         $this->app->notes->changeMeta($c, $note, $hash, ['calendar' => $cal->toArray()]);
-        throw new Redirect("/c/$slug/note/$uid/calendar");
+        throw new Redirect("/$slug/note/$uid/calendar");
     }
 
     public function save(string $slug, string $uid): void
@@ -108,7 +108,7 @@ final class CalendarController extends Controller
         $now = $this->app->date->get($this->campaign($slug), $this->gm($c));
         App::flash('Saved.' . ($now !== null && $now['note']['uid'] === $uid && $now['date'] === null ? ' The current date no longer exists in this calendar, so set it again.' : '')
             . ($misfits ? ' ' . ($misfits === 1 ? 'One note has a date that' : "$misfits notes have dates that") . ' no longer exist' . ($misfits === 1 ? 's' : '') . '. See the list under the month.' : ''));
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     /** Sets the current date to a day in this calendar. */
@@ -119,11 +119,11 @@ final class CalendarController extends Controller
         $date = array_map(fn ($k) => (int) App::post($k), ['year', 'month', 'day']);
         if (!$cal->valid($date)) {
             App::flash('That day does not exist in this calendar.');
-            throw new Redirect("/c/$slug/note/$uid");
+            throw new Redirect("/$slug/note/$uid");
         }
         $this->app->date->set($c, $uid, $date);
         App::flash('The current date is now ' . $cal->format($date, true) . '.');
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     public function linkForm(string $slug, string $uid): void
@@ -147,7 +147,7 @@ final class CalendarController extends Controller
             if (App::post('action') === 'remove') {
                 $this->app->notes->changeMeta($c, $note, $in['hash'], ['same_day' => []]);
                 App::flash('The calendars are no longer linked.');
-                throw new Redirect("/c/$slug/note/$uid");
+                throw new Redirect("/$slug/note/$uid");
             }
             $all = $this->app->date->calendars($c, $this->gm($c));
             $own = $all[$uid] ?? throw App::notFound();
@@ -176,7 +176,7 @@ final class CalendarController extends Controller
             return;
         }
         App::flash("Linked to {$other['note']['title']}. Dates are now shown in both.");
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     /** Everything with a date, in the order it happens. */
@@ -225,7 +225,7 @@ final class CalendarController extends Controller
             $today = $this->app->date->today($c, $v, $uid);
             $data['today'] = $today === null ? null : ['number' => $calendar->number($today), 'year' => $today[0], 'text' => $calendar->format($today, true)];
             $data['apart'] = array_diff_key($calendars, $this->app->date->linked($c, $v, $uid));
-            $data['audience'] = $c['can_edit'] ? array_column($this->app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null;
+            $data['audience'] = $c['can_edit'] && !$c['is_world'] ? array_column($this->app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null;
         }
         $this->app->render('timeline', $data);
     }

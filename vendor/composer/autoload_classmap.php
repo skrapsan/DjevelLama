@@ -76,6 +76,7 @@ return array(
     'DjevelLama\\Controllers\\SignUpController' => $baseDir . '/src/Controllers/SignUpController.php',
     'DjevelLama\\Controllers\\TemplateController' => $baseDir . '/src/Controllers/TemplateController.php',
     'DjevelLama\\Controllers\\TrashController' => $baseDir . '/src/Controllers/TrashController.php',
+    'DjevelLama\\Controllers\\WorldController' => $baseDir . '/src/Controllers/WorldController.php',
     'DjevelLama\\Db' => $baseDir . '/src/Db.php',
     'DjevelLama\\EmailLinks' => $baseDir . '/src/EmailLinks.php',
     'DjevelLama\\Http\\HttpError' => $baseDir . '/src/Http/HttpError.php',

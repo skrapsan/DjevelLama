@@ -181,7 +181,7 @@ final class NoteStore
                 }
             }
             // A world note may not become private to one campaign: others may already use it.
-            $campaignId = $in['scope'] === 'campaign' && ($note === null || $note['campaign_id'] !== null) ? (int) $c['id'] : null;
+            $campaignId = $in['scope'] === 'campaign' && !$c['is_world'] && ($note === null || $note['campaign_id'] !== null) ? (int) $c['id'] : null;
             $clash = $this->db->one('SELECT n.uid FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
                 WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ? AND n.uid <> ?',
                 [WikiLinks::key($title), $c['world_id'], $campaignId, $note['uid'] ?? '']);

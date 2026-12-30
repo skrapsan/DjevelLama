@@ -5,7 +5,7 @@
 <?php else: ?>
 <p>Restored notes are revealed to the same people as before. Things stay here until you remove them.</p>
 <ul class="trash">
-<?php foreach ($items as $i): $at = "/c/{$ctx['slug']}/trash/{$i['id']}"; ?>
+<?php foreach ($items as $i): $at = "/{$ctx['path']}/trash/{$i['id']}"; ?>
   <li>
     <div class="what"><?= $i['type'] === null ? '<img src="' . url($at) . '" alt="" loading="lazy">' : icon($i['type'], true) ?></div>
     <div><strong><?= e($i['title']) ?></strong>
@@ -16,7 +16,7 @@
   </li>
 <?php endforeach ?>
 </ul>
-<details class="danger"><summary>Empty the trash</summary><form method="post" action="<?= url("/c/{$ctx['slug']}/trash") ?>"><?= csrf() ?>
+<details class="danger"><summary>Empty the trash</summary><form method="post" action="<?= url("/{$ctx['path']}/trash") ?>"><?= csrf() ?>
   <input type="hidden" name="ids" value="<?= e(implode(' ', array_keys($items))) ?>">
-  <p>Everything on this page is removed for good, also what belonged to <?= e($ctx['world_name']) ?> and other campaigns could use. This cannot be undone.</p><button>Remove all <?= count($items) ?></button></form></details>
+  <p>Everything on this page is removed for good, also what <?= $ctx['is_world'] ? 'all the campaigns of ' . e($ctx['world_name']) . ' could use' : 'belonged to ' . e($ctx['world_name']) . ' and other campaigns could use' ?>. This cannot be undone.</p><button>Remove all <?= count($items) ?></button></form></details>
 <?php endif ?>

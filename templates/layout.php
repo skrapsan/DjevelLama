@@ -15,8 +15,8 @@
 <header class="top">
   <a class="brand" href="<?= url('/') ?>">DjevelLama</a>
   <?php if ($ctx): ?>
-  <form class="find" action="<?= url("/c/{$ctx['slug']}/search") ?>" role="search">
-    <input type="search" name="q" value="<?= e($q ?? '') ?>" placeholder="Search this campaign" aria-label="Search this campaign">
+  <form class="find" action="<?= url("/{$ctx['path']}/search") ?>" role="search">
+    <input type="search" name="q" value="<?= e($q ?? '') ?>" placeholder="<?= $w = $ctx['is_world'] ? 'Search this world' : 'Search this campaign' ?>" aria-label="<?= $w ?>">
   </form>
   <?php endif ?>
   <?php if ($user): ?>
@@ -28,9 +28,9 @@
   <?php endif ?>
 </header>
 <?php if ($ctx): $c = $ctx; ?>
-<nav class="rail" aria-label="Campaign">
-  <a class="campaign" href="<?= url("/c/{$c['slug']}") ?>"><?= e($c['name']) ?></a>
-  <p><?= e($c['world_name']) ?></p>
+<nav class="rail" aria-label="<?= $c['is_world'] ? 'World' : 'Campaign' ?>">
+  <a class="campaign" href="<?= url("/{$c['path']}") ?>"><?= e($c['name']) ?></a>
+  <p><?php if ($c['is_world']): ?>World<?php elseif ($c['edits_world'] && $c['is_gm']): ?><a href="<?= url("/w/{$c['world_slug']}") ?>"><?= e($c['world_name']) ?></a><?php else: ?><?= e($c['world_name']) ?><?php endif ?></p>
   <input type="checkbox" id="contents"><label for="contents">Contents</label>
   <div class="contents">
   <form class="switch" method="post" action="<?= url('/navigation') ?>" aria-label="Arrange notes"><?= csrf() ?>
@@ -41,7 +41,7 @@
   <?php if ($user['nav_mode'] === 'type'): ?>
   <ul>
   <?php foreach (Types::ALL as $key => $t): ?>
-    <li><a href="<?= url("/c/{$c['slug']}/type/$key") ?>"<?= ($type ?? $note['type'] ?? '') === $key ? ' aria-current="true"' : '' ?>><?= icon($key) ?> <?= e($t[0]) ?></a></li>
+    <li><a href="<?= url("/{$c['path']}/type/$key") ?>"<?= ($type ?? $note['type'] ?? '') === $key ? ' aria-current="true"' : '' ?>><?= icon($key) ?> <?= e($t[0]) ?></a></li>
   <?php endforeach ?>
   </ul>
   <?php else:
@@ -51,24 +51,25 @@
     $branch = function (string $parent) use (&$branch, $navTree, $open, $here, $c): void { ?>
   <ul>
   <?php foreach ($navTree->children($parent) as $n): ?>
-    <li data-uid="<?= e($n['uid']) ?>"><a href="<?= url("/c/{$c['slug']}/note/{$n['uid']}") ?>"<?= $n['uid'] === $here ? ' aria-current="page"' : '' ?>><?= icon($n['type'], true) ?> <?= e($n['title']) ?></a>
+    <li data-uid="<?= e($n['uid']) ?>"><a href="<?= url("/{$c['path']}/note/{$n['uid']}") ?>"<?= $n['uid'] === $here ? ' aria-current="page"' : '' ?>><?= icon($n['type'], true) ?> <?= e($n['title']) ?></a>
     <?php if ($navTree->children($n['uid'])): ?><details data-uid="<?= e($n['uid']) ?>"<?= isset($open[$n['uid']]) ? ' open' : '' ?>><summary aria-label="Notes under <?= e($n['title']) ?>"></summary><?php $branch($n['uid']) ?></details><?php endif ?></li>
   <?php endforeach ?>
   </ul>
   <?php }; ?>
-  <div class="tree" data-campaign="<?= e($c['slug']) ?>"<?php if ($c['can_edit']): ?> data-move="<?= url("/c/{$c['slug']}/note/") ?>"<?php endif ?>>
+  <div class="tree" data-campaign="<?= e($c['is_world'] ? $c['path'] : $c['slug']) ?>"<?php if ($c['can_edit']): ?> data-move="<?= url("/{$c['path']}/note/") ?>"<?php endif ?>>
   <?php if ($navTree->notes): $branch(''); else: ?><p>No notes yet.</p><?php endif ?>
   </div>
   <?php endif ?>
-  <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/c/{$c['slug']}/new") ?>">New note</a><?php endif ?>
+  <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/{$c['path']}/new") ?>">New note</a><?php endif ?>
   </div>
-  <a href="<?= url("/c/{$c['slug']}/timeline") ?>"<?= $title === 'Timeline' && isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a>
+  <a href="<?= url("/{$c['path']}/timeline") ?>"<?= $title === 'Timeline' && isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a>
   <?php if ($c['is_gm']): ?>
-  <a href="<?= url("/c/{$c['slug']}/images") ?>">Images</a>
-  <a href="<?= url("/c/{$c['slug']}/trash") ?>"<?= $title === 'Trash' && isset($items) ? ' aria-current="page"' : '' ?>>Trash</a>
-  <a href="<?= url("/c/{$c['slug']}/settings") ?>">Members and settings</a>
-  <form class="viewas" method="post" action="<?= url("/c/{$c['slug']}/view-as") ?>"><?= csrf() ?>
-    <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/c/<?= e($c['slug']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
+  <a href="<?= url("/{$c['path']}/images") ?>">Images</a>
+  <a href="<?= url("/{$c['path']}/trash") ?>"<?= $title === 'Trash' && isset($items) ? ' aria-current="page"' : '' ?>>Trash</a>
+  <a href="<?= url("/{$c['path']}/settings") ?>"><?= $c['is_world'] ? 'Editors and settings' : 'Members and settings' ?></a>
+  <?php if (!$c['is_world']): ?>
+  <form class="viewas" method="post" action="<?= url("/{$c['path']}/view-as") ?>"><?= csrf() ?>
+    <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/<?= e($c['path']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
     <label for="as">See the campaign as</label>
     <select id="as" name="as">
       <option value="">Yourself</option>
@@ -78,12 +79,13 @@
     <button>Switch</button>
   </form>
   <?php endif ?>
+  <?php endif ?>
 </nav>
 <?php endif ?>
 <main id="main">
 <?php if ($ctx && $ctx['view_as'] !== null): ?>
-  <form class="banner" method="post" action="<?= url("/c/{$ctx['slug']}/view-as") ?>"><?= csrf() ?>
-    <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/c/<?= e($ctx['slug']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
+  <form class="banner" method="post" action="<?= url("/{$ctx['path']}/view-as") ?>"><?= csrf() ?>
+    <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/<?= e($ctx['path']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
     <span>You are seeing what <?= e($ctx['view_as']) ?> can see.</span> <button>Back to your own view</button>
   </form>
 <?php endif ?>

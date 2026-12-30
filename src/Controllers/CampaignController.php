@@ -17,7 +17,9 @@ final class CampaignController extends Controller
         $u = $this->app->auth->requireUser();
         $campaigns = $this->app->db->all('SELECT c.*, w.name AS world_name, m.role FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id
             JOIN {members} m ON m.campaign_id = c.id WHERE m.user_id = ? ORDER BY c.name', [$u['id']]);
-        $this->app->render('dashboard', ['title' => 'Your campaigns', 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
+        $worlds = $this->app->db->all('SELECT w.*, o.username AS owner, (SELECT COUNT(*) FROM {notes} n WHERE n.world_id = w.id AND n.campaign_id IS NULL) AS notes FROM {worlds} w JOIN {users} o ON o.id = w.owner_id
+            WHERE w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?) ORDER BY w.name', [$u['id'], $u['id']]);
+        $this->app->render('dashboard', ['title' => 'Your campaigns', 'worlds' => $worlds, 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
     }
 
     public function createForm(string $error = ''): void
@@ -50,7 +52,7 @@ final class CampaignController extends Controller
         }
         $slug = $db->transaction(function () use ($db, $u, $name, $worldName, $worldId): string {
             if ($worldId === 0) {
-                $worldId = $db->insert('INSERT INTO {worlds} (slug, name, owner_id, created_at) VALUES (?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $worldName), $worldName, $u['id']]);
+                $worldId = $this->addWorld($worldName, (int) $u['id']);
             }
             $slug = $this->slug('campaigns', $name);
             $id = $db->insert('INSERT INTO {campaigns} (world_id, slug, name, summary, created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())', [$worldId, $slug, $name, mb_substr(trim(App::post('summary')), 0, 1000)]);
@@ -74,7 +76,7 @@ final class CampaignController extends Controller
             $today = $now['calendar']->number($now['date']);
             $events = CampaignDate::between($this->app->date->dated($c, $c['viewer'], $now['note']['uid']), $today, $today);
         }
-        $this->app->render('campaign', ['title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
+        $this->app->render('campaign', ['campaigns' => $c['is_world'] ? $this->campaignsIn($c) : [], 'title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
     }
 
     public function settings(string $slug): void
@@ -95,7 +97,7 @@ final class CampaignController extends Controller
         }
         $this->app->db->run('UPDATE {campaigns} SET name = ?, summary = ? WHERE id = ?', [$name, mb_substr(trim(App::post('summary')), 0, 1000), $c['id']]);
         App::flash('Settings saved.');
-        throw new Redirect("/c/$slug/settings");
+        throw new Redirect("/$slug/settings");
     }
 
     public function updateMember(string $slug, string $userId): void
@@ -117,7 +119,7 @@ final class CampaignController extends Controller
             $db->run('UPDATE {members} SET role = ? WHERE campaign_id = ? AND user_id = ?', [$role, $c['id'], $userId]);
             App::flash("{$member['username']} now has the role " . mb_strtolower(self::ROLES[$role]) . '.');
         }
-        throw new Redirect("/c/$slug/settings");
+        throw new Redirect("/$slug/settings");
     }
 
     public function createInvite(string $slug): void
@@ -126,7 +128,7 @@ final class CampaignController extends Controller
         if (App::post('action') === 'withdraw') {
             $this->app->db->run('DELETE FROM {invites} WHERE campaign_id = ?', [$c['id']]);
             App::flash('All invite links for this campaign have stopped working.');
-            throw new Redirect("/c/$slug/settings");
+            throw new Redirect("/$slug/settings");
         }
         $role = App::post('role');
         if (!in_array($role, ['cogm', 'player', 'observer'], true)) {
@@ -135,7 +137,7 @@ final class CampaignController extends Controller
         $token = bin2hex(random_bytes(24));
         $this->app->db->run('INSERT INTO {invites} VALUES (?,?,?, UTC_TIMESTAMP() + INTERVAL 7 DAY)', [hash('sha256', $token), $c['id'], $role]);
         $_SESSION['new_invite'] = ['role' => $role, 'url' => (App::isHttps() ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . App::$base . "/invite/$token"];
-        throw new Redirect("/c/$slug/settings");
+        throw new Redirect("/$slug/settings");
     }
 
     public function reindex(string $slug): void
@@ -143,9 +145,9 @@ final class CampaignController extends Controller
         $c = $this->campaignAsGm($slug);
         $r = $this->app->notes->reindex($c);
         // Do not name another campaign's files to this campaign's game masters.
-        $r['warnings'] = array_filter($r['warnings'], fn ($w) => !str_starts_with($w, 'campaigns/') || str_starts_with($w, "campaigns/$slug/"));
+        $r['warnings'] = array_filter($r['warnings'], fn ($w) => !str_starts_with($w, 'campaigns/') || (!$c['is_world'] && str_starts_with($w, "campaigns/{$c['slug']}/")));
         App::flash("Read {$r['count']} notes from disk, and all pictures." . ($r['warnings'] ? "\n" . implode("\n", $r['warnings']) : ''));
-        throw new Redirect("/c/$slug/settings");
+        throw new Redirect("/$slug/settings");
     }
 
     public function viewAs(string $slug): void
@@ -158,19 +160,6 @@ final class CampaignController extends Controller
             $_SESSION['view_as'][$c['id']] = (int) $as;
         }
         $back = App::post('back');
-        throw new Redirect(preg_match('#^/c/' . $slug . '/note/[a-z0-9]{12}$#D', $back) ? $back : "/c/$slug");
-    }
-
-    private static function validName(string $name): bool
-    {
-        return $name !== '' && mb_strlen($name) <= 120;
-    }
-
-    private function slug(string $table, string $name): string
-    {
-        $s = strtr(mb_strtolower($name), ['æ' => 'ae', 'ø' => 'o', 'å' => 'a', 'ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'é' => 'e', 'è' => 'e', 'ß' => 'ss', "'" => '', '’' => '']);
-        $s = substr(trim(preg_replace('/[^a-z0-9]+/', '-', $s), '-'), 0, 60) ?: 'untitled';
-        for ($i = 1, $try = $s; $this->app->db->value("SELECT 1 FROM {{$table}} WHERE slug = ?", [$try]); $try = $s . '-' . ++$i);
-        return $try;
+        throw new Redirect(preg_match('#^/' . $slug . '/note/[a-z0-9]{12}$#D', $back) ? $back : "/$slug");
     }
 }

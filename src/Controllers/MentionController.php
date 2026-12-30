@@ -47,7 +47,7 @@ final class MentionController extends Controller
         App::flash($chosen === [] ? 'Tick the places that should become links first.' : $said
             . ($changed ? ' Left out ' . implode(', ', $changed) . ', because it was changed after this page was opened. Try again.' : ''));
         $from = (int) App::post('from');
-        throw new Redirect("/c/$slug/note/$uid/mentions" . ($from > 0 ? "?from=$from" : ''));
+        throw new Redirect("/$slug/note/$uid/mentions" . ($from > 0 ? "?from=$from" : ''));
     }
 
     /** @return array{array,array,list<string>} */

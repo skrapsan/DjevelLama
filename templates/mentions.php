@@ -1,5 +1,5 @@
 <?php
-$here = "/c/{$ctx['slug']}/note/{$note['uid']}";
+$here = "/{$ctx['path']}/note/{$note['uid']}";
 $groups = [[], []];
 foreach ($found as $f) {
     $groups[(int) $f['linked']][] = $f;
@@ -7,7 +7,7 @@ foreach ($found as $f) {
 $list = function (array $group) use ($ctx): void { ?>
 <ul class="mentions">
 <?php foreach ($group as $f): $ticked = $f['linked']; ?>
-  <li><h3><a href="<?= url("/c/{$ctx['slug']}/note/{$f['note']['uid']}") ?>"><?= icon($f['note']['type'], true) ?> <?= e($f['note']['title']) ?></a></h3>
+  <li><h3><a href="<?= url("/{$ctx['path']}/note/{$f['note']['uid']}") ?>"><?= icon($f['note']['type'], true) ?> <?= e($f['note']['title']) ?></a></h3>
 <?php foreach ($f['mentions'] as $m): $tick = !$ticked && $m['exact']; $ticked = $ticked || $tick; ?>
     <label><input type="checkbox" name="link[]" value="<?= e("{$f['note']['uid']}:{$f['hash']}:{$m['id']}") ?>"<?= $tick ? ' checked' : '' ?>> <span><?= $m['property'] === null ? '' : e($m['property']) . ': ' ?><?= e($m['before']) ?><mark><?= e($m['text']) ?></mark><?= e($m['after']) ?></span></label>
 <?php endforeach ?></li>

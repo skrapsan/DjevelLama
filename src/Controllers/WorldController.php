@@ -1,0 +1,85 @@
+<?php
+declare(strict_types=1);
+
+namespace DjevelLama\Controllers;
+
+use DjevelLama\App;
+use DjevelLama\Http\{HttpError, Redirect};
+
+/** Worlds themselves. Their notes, pictures and so on use the same pages as those of campaigns. */
+final class WorldController extends Controller
+{
+    public function createForm(string $error = ''): void
+    {
+        $this->app->auth->requireUser();
+        $this->app->render('world_new', ['title' => 'New world', 'error' => $error]);
+    }
+
+    public function create(): void
+    {
+        $u = $this->app->auth->requireUser();
+        $name = trim(App::post('name'));
+        if (!self::validName($name)) {
+            http_response_code(422);
+            $this->createForm('Give the world a name of up to 120 characters.');
+            return;
+        }
+        $id = $this->addWorld($name, (int) $u['id']);
+        throw new Redirect('/w/' . $this->app->db->value('SELECT slug FROM {worlds} WHERE id = ?', [$id]));
+    }
+
+    public function settings(string $slug): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $me = (int) $this->app->auth->user()['id'];
+        $this->app->render('world_settings', ['title' => 'Editors and settings', 'ctx' => $c, 'people' => $this->app->db->all('SELECT u.id, u.username, u.picture, u.id = w.owner_id AS is_owner FROM {worlds} w
+                JOIN {users} u ON u.id = w.owner_id OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = u.id) WHERE w.id = ? ORDER BY is_owner DESC, u.username', [$c['world_id']]),
+            'known' => $c['role'] !== 'owner' ? [] : array_column($this->app->db->all('SELECT DISTINCT u.username FROM {members} a JOIN {members} b ON b.campaign_id = a.campaign_id JOIN {users} u ON u.id = b.user_id
+                WHERE a.user_id = ? AND u.id <> ? AND u.is_active = 1 ORDER BY u.username', [$me, $me]), 'username')]);
+    }
+
+    public function updateSettings(string $slug): void
+    {
+        $c = $this->worldAsOwner($slug);
+        $name = trim(App::post('name'));
+        if (!self::validName($name)) {
+            throw new HttpError(422, 'World names need 1 to 120 characters.');
+        }
+        $this->app->db->run('UPDATE {worlds} SET name = ? WHERE id = ?', [$name, $c['world_id']]);
+        App::flash('Settings saved.');
+        throw new Redirect("/$slug/settings");
+    }
+
+    public function addEditor(string $slug): void
+    {
+        $c = $this->worldAsOwner($slug);
+        $u = $this->app->db->one('SELECT u.id, u.username FROM {users} u JOIN {worlds} w ON w.id = ? WHERE u.username = ? AND u.is_active = 1 AND u.id <> w.owner_id', [$c['world_id'], trim(App::post('username'))]);
+        if ($u) {
+            $this->app->db->run('INSERT IGNORE INTO {world_editors} VALUES (?,?)', [$c['world_id'], $u['id']]);
+        }
+        App::flash($u ? "{$u['username']} can now edit this world." : 'Nobody else here has that username.');
+        throw new Redirect("/$slug/settings");
+    }
+
+    /** The owner removes an editor, or an editor leaves. */
+    public function removeEditor(string $slug, string $userId): void
+    {
+        $c = $this->campaignAsGm($slug);
+        $leaves = (int) $userId === (int) $this->app->auth->user()['id'];
+        if (!$leaves) {
+            $this->worldAsOwner($slug);
+        }
+        $this->app->db->run('DELETE FROM {world_editors} WHERE world_id = ? AND user_id = ?', [$c['world_id'], $userId]);
+        App::flash($leaves ? "You are no longer an editor of {$c['name']}." : 'They can no longer edit this world.');
+        throw new Redirect($leaves ? '/' : "/$slug/settings");
+    }
+
+    private function worldAsOwner(string $slug): array
+    {
+        $c = $this->campaignAsGm($slug);
+        if ($c['role'] !== 'owner') {
+            throw new HttpError(403, 'Only the owner of the world can change this.');
+        }
+        return $c;
+    }
+}

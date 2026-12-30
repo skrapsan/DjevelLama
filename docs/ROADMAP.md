@@ -13,7 +13,7 @@ Each milestone ends with something you can use at the table.
    4. Pictures of users shown in their campaigns. Administrators see the name, world and game master of every campaign, with those they are not part of in another colour (done).
    5. Two-factor login (on hold).
 6. **Public wiki.** One read-only wiki for each world, open without login. Off until the world's owner or an editor turns it on, and search engines are asked not to list it.
-   1. Worlds on their own: a page for each world where its owner, and editors they add, write world notes without going through a campaign.
+   1. Done: worlds on their own, with a page for each world where its owner, and editors they add, write world notes without going through a campaign.
    2. The wiki: "everyone" as a choice of its own when revealing notes and secrets, never included in "the whole party". World notes are in the main part, and only the world's owner and editors can make them public. Notes of a campaign are in its own section, and its game masters choose. Players also see public world notes in all campaigns of the world. With pictures, search, and links from the landing page and the campaign overview.
    3. Maps with their open pins, calendars and timelines in the wiki.
 7. **Libraries.** Custom fields per type and game system, rules kept apart from the world and switched on per campaign, encounters built from opponents with counts, a printable view, an initiative tracker, and a generator for random NPCs.
@@ -21,4 +21,4 @@ Each milestone ends with something you can use at the table.
 9. **Player side.** Player journals, private notes to the game master, comments, and a "new since last time" list after reveals.
 10. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.
 
-Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), renaming worlds, archiving campaigns, a graph of links. Finding places in other notes that could link to a note is done.
+Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), archiving campaigns, a graph of links. Finding places in other notes that could link to a note is done.

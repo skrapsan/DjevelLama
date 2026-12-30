@@ -1,5 +1,5 @@
 <?php
-$here = "/c/{$ctx['slug']}/note/{$note['uid']}";
+$here = "/{$ctx['path']}/note/{$note['uid']}";
 $monthRow = function (int|string $i, array $m): void { ?>
     <tr><td><input type="hidden" name="months[<?= $i ?>][was]" value="<?= e($m['was'] ?? 0) ?>"><input name="months[<?= $i ?>][name]" value="<?= e($m['name'] ?? '') ?>" maxlength="60" aria-label="Name"></td>
       <td><input name="months[<?= $i ?>][days]" value="<?= e($m['days'] ?? '') ?>" inputmode="numeric" size="4" aria-label="Days"></td>
