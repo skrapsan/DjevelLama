@@ -811,7 +811,7 @@ gm.post(cmap + '/pin', cmap + '/pin', note='', label='PINONE', x='10', y='10', w
 pin_id = re.search(r'id="(p[0-9a-f]{6})"', gm.go(cmap).text)[1]
 reveal(cmap, '', '0')
 gm.post(f'{wmap}/pin/{pin_id}', f'{wmap}/pin/{pin_id}', note='', label='PINTWO', x='20', y='10', who='chosen')
-check('changing a pin in the world keeps who can see it', 'PINTWO' in alice.go(cmap).text and 'PINTWO' in gm.go(wmap).text and 'class="to"' not in gm.go(f'{wmap}/pin/{pin_id}').text)
+check('changing a pin in the world keeps who can see it', 'PINTWO' in alice.go(cmap).text and 'PINTWO' in gm.go(wmap).text and 'The whole party' not in gm.go(f'{wmap}/pin/{pin_id}').text)
 wcal = wnote('World Calendar', '', 'calendar')
 gm.post(wcal + '/calendar/start', wcal, start='simple')
 check('calendars work without a current date', gm.go(wcal + '?year=3&month=2&day=1').status == 200 and 'current date' not in gm.text.split('<main')[1].lower() and 'Add an event' in gm.text)
@@ -903,6 +903,65 @@ check('rebuilding the index changes nothing', 'BELOWTEXT' in anon.go(pw(pub)).te
 public(pub, on=False)
 check('and it can be hidden again', gone(anon, pw(pub)) and gone(anon, P + '/image/' + pic['pic']) and alice.go(C + pub[len(W):]).status == 404 and 'Wiki Town' not in anon.go(P).text)
 check('nothing can be sent to the wiki', anon.go(P, {'a': 'b'}, {'Sec-Fetch-Site': 'same-origin'}).status == 404)
+
+# Maps, calendars and the timeline in the wiki
+def main(b, p): return b.go(p).text.split('<main')[-1]
+wm = wnote('Wiki Map', 'MAPTEXT', type='map', image='wiki pic.png')
+gm.post(wm + '/pin', wm + '/pin', note=inn2[-12:], label='', x='10', y='10', who='open')
+gm.post(wm + '/pin', wm + '/pin', note=lair[-12:], label='LAIRPIN', x='20', y='10', who='open')
+gm.post(wm + '/pin', wm + '/pin', note='', label='OPENPIN', x='30', y='10', who='open')
+gm.post(wm + '/pin', wm + '/pin', note='', label='CLOSEDPIN', x='40', y='10', who='chosen')
+gm.post(wm + '/pin', wm + '/pin', note='', label='CHOSENPIN', x='50', y='10', who='chosen', **{'to[]': '-1'})
+check('a hidden map is not in the wiki', gone(anon, pw(wm)) and 'Show on map' not in anon.go(pw(inn2)).text and gone(anon, P + '/image/' + pic['pic']))
+public(wm)
+t = main(anon, pw(wm))
+check('a public map shows its open pins', 'class="stage"' in t and 'OPENPIN' in t and 'CHOSENPIN' in t and f'{pw(inn2)}"' in t and anon.go(P + '/image/' + pic['pic']).status == 200)
+check('and nothing of the others', not re.search('LAIRPIN|CLOSEDPIN|Lair|hidden from|data-to|data-name|Edit pins|pin-dialog|/pin|Add a pin', t) and '/note/' not in main(anon, P + '/search?q=CLOSEDPIN') and '/note/' not in main(anon, P + '/search?q=LAIRPIN'))
+check('notes lead to their pin', f'{pw(wm)}#p' in anon.go(pw(inn2)).text and 'Show on map' in anon.text)
+closed = re.search(r'data-id="(p\w{6})"[^>]*data-label="CLOSEDPIN"', gm.go(wm).text)[1]
+chosen = re.search(r'data-id="(p\w{6})"[^>]*data-label="CHOSENPIN"', gm.text)[1]
+cm = C + wm[len(W):]
+gm.post(f'{cm}/pin/{closed}', f'{cm}/pin/{closed}', note='', label='CLOSEDPIN', x='40', y='10', who='chosen', **{'to[]': '0'})
+check('a pin for the party is not for everyone', 'CLOSEDPIN' in alice.go(cm).text and 'CLOSEDPIN' not in anon.go(pw(wm)).text)
+gm.post(f'{wm}/pin/{closed}', f'{wm}/pin/{closed}', note='', label='CLOSEDPIN', x='40', y='10', who='chosen', **{'to[]': '0'})
+check('the world cannot choose the party', gm.status == 200 and 'CLOSEDPIN' in alice.go(cm).text and 'CLOSEDPIN' not in anon.go(pw(wm)).text)
+public(wm, closed)
+check('a pin can be shown to everyone from the map', 'CLOSEDPIN' in anon.go(pw(wm)).text)
+gm.post(f'{wm}/pin/{chosen}', f'{wm}/pin/{chosen}', note='', label='CHOSENPIN', x='50', y='10', who='chosen')
+check('and hidden again in its form', 'CHOSENPIN' not in anon.go(pw(wm)).text)
+gm.post(f'{wm}/pin/{closed}', f'{wm}/pin/{closed}', note='', label='CLOSEDPIN', x='40', y='10', who='open')
+gm.post(f'{wm}/pin/{closed}', f'{wm}/pin/{closed}', note='', label='CLOSEDPIN', x='40', y='10', who='chosen')
+check('opening and hiding a pin brings nothing back', 'CLOSEDPIN' not in anon.go(pw(wm)).text and 'CLOSEDPIN' not in alice.go(cm).text)
+cmapn = note('Wiki Camp Map', '', 'map', 'campaign', image='wiki pic.png')
+gm.post(cmapn + '/pin', cmapn + '/pin', note=inn2[-12:], label='', x='10', y='10', who='open'); public(cmapn)
+check('a campaign map leads to the main part', f'{pw(inn2)}"' in main(anon, P + '/c/aesir-rising' + cmapn[len(C):]) and 'Camp Map' not in anon.go(pw(inn2)).text)
+
+wc = wnote('Wiki Calendar', 'CALTEXT', 'calendar'); gm.post(wc + '/calendar/start', wc, start='simple')
+wc2 = wnote('Wiki Hidden Calendar', '', 'calendar'); gm.post(wc2 + '/calendar/start', wc2, start='simple')
+def on(y, mo, da, cal=None): return {'first_day': str(da), 'first_month': f'{(cal or wc)[-12:]}:{mo}', 'first_year': str(y), 'last_day': '', 'last_month': '', 'last_year': ''}
+ev = wnote('WEVENT', 'x', 'event', tags='feast', **on(7, 3, 4))
+ev2 = wnote('WHIDDEN', 'x', 'event', tags='treason', **on(7, 3, 5))
+ses = note('WSESSION', 'x', 'session', 'campaign', played='2026-11-05', move_today='1', **on(7, 3, 9))
+public(ev); public(ses)
+check('no dates or timeline without a public calendar', 'class="when"' not in anon.go(pw(ev)).text and gone(anon, P + '/timeline') and '/timeline"' not in anon.go(P).text and gone(anon, pw(wc)))
+public(wc)
+t = main(anon, pw(ev))
+check('then notes have their date', 'class="when"' in t and f'{pw(wc)}?year=7&amp;month=3&amp;day=4#calendar' in t)
+t = main(anon, pw(wc))
+check('a calendar opens where something happens', 'WEVENT' in t and 'name="year"' in t and 'value="7"' in t)
+check('and shows only what is public', not re.search('WHIDDEN|WSESSION|Current date|is-secret|hidden from|Add an event|Make this|Change months|Hidden Calendar', t))
+t = main(anon, pw(wc) + '?year=7&month=3&day=9#calendar')
+check('nor is the current date of a campaign there', not re.search('current date|WSESSION', t, re.I) and 'WHIDDEN' not in main(anon, pw(wc) + '?year=7&month=3&day=5'))
+t = main(anon, P + '/timeline')
+check('the timeline has public events', 'WEVENT' in t and not re.search('WHIDDEN|WSESSION|treason|Current date|New event|Hidden Calendar|is-secret', t) and '/timeline"' in anon.text)
+check('also when asking for hidden things', not re.search('WHIDDEN|treason', main(anon, P + '/timeline?tag=treason')) and 'Hidden Calendar' not in main(anon, P + '/timeline?calendar=' + wc2[-12:]))
+Q = P + '/c/aesir-rising'
+t = main(anon, Q + '/timeline')
+check('a campaign has its own events among those of the world', 'WSESSION' in t and 'WEVENT' in t and f'{pw(ev)}"' in t and f'{Q}{ses[len(C):]}"' in t and 'WHIDDEN' not in t)
+check('without saying when it was played', not re.search('Played|2026|Current date', t) and not re.search('Played|2026|November', main(anon, Q + ses[len(C):])) and 'Played 5 November 2026' in gm.go(ses).text and f'{pw(wc)}?year=7' in anon.text)
+gm.post(W + '/wiki', W + '/settings', on='0')
+check('all of it is gone when the wiki is off', all(gone(anon, p) for p in (pw(wm), pw(wc), P + '/timeline', Q + '/timeline', P + '/image/' + pic['pic'])))
+gm.post(W + '/wiki', W + '/settings', on='1')
 
 # Login with Google and Discord, played by this
 codes = {}

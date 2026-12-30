@@ -35,7 +35,7 @@ The early specification ZIP in this repository describes XML as the source of tr
 - A world's owner and `world_editors` see everything that belongs to the world, but nothing of its campaigns. `Controller::campaign()` gives pages the same kind of row for a world (`/w/…`) as for a campaign (`/c/…`), with `is_world` set and the id 0, which no campaign has. Build addresses from its `path`, and leave out players and the current date when `is_world` is set.
 
 - What everyone may see is in `public_reveals`. A row counts only while the note still belongs to the campaign, or the world, that made it public, so a note that changes hands is never public by accident. `Reveals::mayPublish()` tells who may decide.
-- `WikiController` shows the public wiki (`/wiki/<world>`, and `/c/<campaign>` after it for a section) with its own templates, always through `Viewer::forPublic()`, also for people who are logged in. A wiki that is off gives the same page as one that does not exist. Never show usernames, members, campaign summaries or real dates there.
+- `WikiController` shows the public wiki (`/wiki/<world>`, and `/c/<campaign>` after it for a section) with its own templates, always through `Viewer::forPublic()`, also for people who are logged in. A wiki that is off gives the same page as one that does not exist. The map, calendar and timeline templates are shared with the app. Never show usernames, members, campaign summaries, real dates or a campaign's current date there. Build links to notes with `note_path()`, since world notes are always in the main part.
 
 Any new feature that shows note content must filter through `Viewer` and get a leak test in `tests/e2e.py`.
 

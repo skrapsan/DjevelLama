@@ -24,14 +24,17 @@ final class CalendarController extends Controller
         $now = $app->date->get($c, $v);
         $mine = $now !== null && $now['note']['uid'] === $note['uid'];
         $today = $app->date->today($c, $v, $note['uid']);
+        $dated = $app->date->dated($c, $v, $note['uid']);
+        // Without a current date, open the calendar where something happens.
+        $starts = $today !== null ? [] : array_map(fn ($d) => $cal->date($d['calendar']->number($d['date']->start) + $d['offset']), array_filter($dated, fn ($d) => $d['date']->fits($d['calendar'])));
+        $at = $today ?? ($starts ? max(array_filter($starts, $cal->valid(...)) ?: [[1, 1, 1]]) : null);
         $number = fn (string $k): ?int => ($n = filter_var(App::query($k), FILTER_VALIDATE_INT)) === false ? null : $n;
-        $year = max(-Calendar::MAX_YEAR, min(Calendar::MAX_YEAR, $number('year') ?? $today[0] ?? 1));
-        $month = max(1, min(count($cal->months), $number('month') ?? ($number('year') === null ? $today[1] ?? 1 : 1)));
+        $year = max(-Calendar::MAX_YEAR, min(Calendar::MAX_YEAR, $number('year') ?? $at[0] ?? 1));
+        $month = max(1, min(count($cal->months), $number('month') ?? ($number('year') === null ? $at[1] ?? 1 : 1)));
         $day = [$year, $month, $number('day') ?? 0];
         $page = $cal->page($year, $month);
         $chosen = $cal->valid($day) ? $day : null;
         $shown = $chosen ?? $today;
-        $dated = $app->date->dated($c, $v, $note['uid']);
         $from = $cal->number([$year, $page['before'][0] ?? $page['month'], 1]);
         $last = array_last($page['after']) ?? $page['month'];
         $on = $shown === null ? 0 : $cal->number($shown);
@@ -183,22 +186,27 @@ final class CalendarController extends Controller
     public function timeline(string $slug): void
     {
         $c = $this->campaign($slug);
-        $v = $c['viewer'];
-        $calendars = $this->app->date->calendars($c, $v);
-        $now = $this->app->date->get($c, $v);
+        $this->app->render('timeline', self::timelineData($this->app, $c, $c['viewer']));
+    }
+
+    /** What the timeline needs, with only what the viewer may see. */
+    public static function timelineData(App $app, array $c, Viewer $v): array
+    {
+        $calendars = $app->date->calendars($c, $v);
+        $now = $app->date->get($c, $v);
         $uid = isset($calendars[App::query('calendar')]) ? App::query('calendar') : ($now['note']['uid'] ?? array_key_first($calendars));
         $data = ['title' => 'Timeline', 'ctx' => $c, 'calendars' => $calendars, 'uid' => $uid, 'years' => [], 'types' => [], 'tags' => [], 'type' => '', 'tag' => '', 'apart' => [], 'today' => null];
         if ($uid !== null) {
             $uid = $data['uid'] = (string) $uid;
             $calendar = $calendars[$uid]['calendar'];
-            $dated = $this->app->date->dated($c, $v, $uid);
+            $dated = $app->date->dated($c, $v, $uid);
             $entries = [];
             foreach ($dated as $d) {
                 if (!$d['date']->fits($d['calendar'])) {
                     continue; // the calendar's own page lists these
                 }
                 try {
-                    [$doc] = $this->app->notes->read($c, $d['note']);
+                    [$doc] = $app->notes->read($c, $d['note']);
                 } catch (NoteException) {
                     continue;
                 }
@@ -222,12 +230,12 @@ final class CalendarController extends Controller
                     $data['years'][$e['year']][] = $e;
                 }
             }
-            $today = $this->app->date->today($c, $v, $uid);
+            $today = $app->date->today($c, $v, $uid);
             $data['today'] = $today === null ? null : ['number' => $calendar->number($today), 'year' => $today[0], 'text' => $calendar->format($today, true)];
-            $data['apart'] = array_diff_key($calendars, $this->app->date->linked($c, $v, $uid));
-            $data['audience'] = $c['can_edit'] && !$c['is_world'] ? $this->app->reveals->notes($c) : null;
+            $data['apart'] = array_diff_key($calendars, $app->date->linked($c, $v, $uid));
+            $data['audience'] = $c['can_edit'] && !$c['is_world'] ? $app->reveals->notes($c) : null;
         }
-        $this->app->render('timeline', $data);
+        return $data;
     }
 
     /** Moves the current date by a number of days. */

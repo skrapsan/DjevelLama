@@ -153,7 +153,9 @@ The wiki shows only what is revealed to **Everyone**, a choice of its own beside
 - **World notes** are in the main part of the wiki. Only the world's owner and editors can reveal them to everyone, and players then see them in all campaigns of the world.
 - **Notes of a campaign** are in the campaign's own section, which appears once something in it is public. The campaign's game masters choose, and its players see them too.
 
-**Everyone** includes your players at once, also while the wiki is off. Before you turn it on, choose **See how it would look**. The wiki never shows usernames, members or when you played. Maps, calendars and dates are not in it yet, only the text of such notes.
+**Maps** show their open pins, except those that lead to a note that is not public. A hidden pin can be revealed to everyone like anything else. **Calendars** show public notes with a date once the calendar itself is public, and so does the **timeline**. A campaign's timeline has the world's public events and its own. The current date of a campaign is not shown.
+
+**Everyone** includes your players at once, also while the wiki is off. Before you turn it on, choose **See how it would look**. The wiki never shows usernames, members or when you played.
 
 ## Hiding things
 

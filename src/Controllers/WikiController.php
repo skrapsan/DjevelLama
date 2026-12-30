@@ -40,11 +40,32 @@ final class WikiController extends Controller
         } catch (NoteException) {
             throw new HttpError(500, 'This page cannot be read right now.');
         }
-        $resolver = $this->resolver($c, $c['viewer']);
-        $pictures = $this->pictures($c, $c['viewer']);
-        $this->page('wiki_note', ['title' => $note['title'], 'note' => $note, 'doc' => $doc, 'props' => $this->properties($doc, $resolver, $pictures),
-            'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $pictures, null),
-            'backlinks' => $this->app->notes->backlinks($c, $note, $c['viewer'])], $c);
+        $v = $c['viewer'];
+        $resolver = $this->resolver($c, $v);
+        $pictures = $this->pictures($c, $v);
+        $backlinks = $this->app->notes->backlinks($c, $note, $v);
+        $onMaps = $this->app->notes->onMaps($c, $note, $v, $backlinks);
+        $this->page('wiki_note', ['when' => $this->when($c, $doc), 'played' => null, 'onMaps' => $onMaps,
+            'map' => $note['type'] === 'map' ? $this->map($c, $v, $uid, $doc, []) : null,
+            'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $v) : null,
+            'title' => $note['title'], 'note' => $note, 'doc' => $doc, 'props' => $this->properties($doc, $resolver, $pictures),
+            'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $v, $uid, $resolver, $pictures, null),
+            'backlinks' => array_filter($backlinks, fn ($b) => !in_array($b['uid'], array_column($onMaps, 'uid'), true))], $c);
+    }
+
+    /** A campaign's section shows the world's events too, so its own have a place among them. */
+    public function timeline(string $where): void
+    {
+        $c = $this->wiki($where);
+        $data = CalendarController::timelineData($this->app, $c, $c['viewer']);
+        if ($data['uid'] === null) {
+            throw App::notFound();
+        }
+        foreach ($data['years'] as &$entries) {
+            $entries = array_map(fn ($x) => ['played' => null] + $x, $entries);
+        }
+        unset($entries, $data['ctx']);
+        $this->page('timeline', $data, $c);
     }
 
     public function image(string $where, string $uid): void
@@ -78,9 +99,8 @@ final class WikiController extends Controller
 
     private function page(string $template, array $vars, array $c): void
     {
-        // World notes are always in the main part, also when a campaign's section leads to them.
-        $href = fn (array $n): string => url('/' . ($n['campaign_id'] === null ? $c['main_path'] : (isset($n['section']) ? "{$c['main_path']}/c/{$n['section']['slug']}" : $c['path'])) . "/note/{$n['uid']}");
-        $this->app->render($template, $vars + ['wiki' => $c, 'href' => $href], 'wiki_layout');
+        $href = fn (array $n): string => url(note_path(isset($n['section']) ? ['path' => "{$c['main_path']}/c/{$n['section']['slug']}"] + $c : $c, $n));
+        $this->app->render($template, $vars + ['wiki' => $c, 'ctx' => $c, 'href' => $href], 'wiki_layout');
     }
 
     /**
@@ -108,8 +128,10 @@ final class WikiController extends Controller
         $section = $campaign === '' ? null : array_find($sections, fn ($s) => $s['slug'] === $campaign) ?? throw App::notFound();
         $id = (int) ($section['id'] ?? 0);
         $c = ['id' => $id, 'world_id' => $w['id'], 'world_slug' => $w['slug'], 'slug' => $campaign, 'path' => "wiki/$where", 'main_path' => "wiki/$slug", 'name' => $section['name'] ?? $w['name'], 'world_name' => $w['name'],
-            'sections' => $sections, 'is_preview' => !$w['wiki_on'], 'viewer' => Viewer::forPublic($db, $id)];
+            'sections' => $sections, 'is_preview' => !$w['wiki_on'], 'viewer' => Viewer::forPublic($db, $id),
+            // No current date, since nobody has made that public.
+            'calendar_uid' => null, 'can_edit' => false, 'is_gm' => false, 'is_world' => false, 'players' => []];
         $visible = $this->app->notes->visible($c, $c['viewer']);
-        return $c + ['tree' => new \DjevelLama\Notes\Tree(array_values(array_filter($visible, fn ($n) => $section === null || $n['campaign_id'] !== null)))];
+        return $c + ['has_calendar' => array_any($visible, fn ($n) => $n['type'] === 'calendar'), 'tree' => new \DjevelLama\Notes\Tree(array_values(array_filter($visible, fn ($n) => $section === null || $n['campaign_id'] !== null)))];
     }
 }

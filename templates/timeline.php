@@ -1,7 +1,7 @@
 <?php
 use DjevelLama\Notes\Types;
 
-$noteUrl = fn (array $n): string => url("/{$ctx['path']}/note/{$n['uid']}");
+$noteUrl = fn (array $n): string => url(note_path($ctx, $n));
 $filtered = $type !== '' || $tag !== '';
 ?>
 <div class="head"><h1>Timeline</h1>

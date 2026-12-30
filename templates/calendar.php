@@ -3,14 +3,14 @@ use DjevelLama\Notes\CampaignDate;
 
 $edit = $ctx['can_edit'];
 $sets = $edit && !$ctx['is_world']; // only campaigns have a current date
-$here = "/{$ctx['path']}/note/{$note['uid']}";
+$here = note_path($ctx, $note);
 $calendar = $cal['calendar'];
 if ($calendar === null): ?>
 <?php if ($edit && $cal['error'] !== ''): ?><p class="error">The rules in this calendar's file cannot be used. <?= e($cal['error']) ?></p>
 <?php elseif ($edit): ?>
 <form method="post" class="stack start" action="<?= url("$here/calendar/start") ?>"><?= csrf() ?><p>Choose what to start from. You can change everything afterwards.</p>
   <div class="row"><button name="start" value="own">Our own calendar</button><button name="start" value="simple">12 months of 30 days</button><button name="start" value="empty">Empty</button></div></form>
-<?php else: ?><p>Your game master has not set up this calendar yet.</p><?php endif ?>
+<?php else: ?><p>This calendar has not been set up yet.</p><?php endif ?>
 <?php return; endif;
 
 ['year' => $year, 'month' => $month, 'today' => $today, 'chosen' => $chosen] = $cal;
@@ -28,7 +28,7 @@ $moons = function (array $date) use ($calendar): string {
 $dayLink = fn (array $d, string $text): string => '<a class="to-day" href="' . $to($d) . '"' . ($d === $chosen ? ' aria-current="date"' : '') . '>' . e($text) . ($d === $today ? '<span class="unseen">, current date</span>' : '') . '</a>' . $moons($d);
 $class = fn (array $d): string => trim(($d === $today ? 'is-today ' : '') . ($d === $chosen ? 'is-chosen' : ''));
 $isHidden = fn (array $n): bool => $cal['revealed'] !== null && !isset($cal['revealed'][$n['uid']]);
-$noteUrl = fn (array $n): string => url("/{$ctx['path']}/note/{$n['uid']}");
+$noteUrl = fn (array $n): string => url(note_path($ctx, $n));
 $kind = fn (array $n): string => in_array($n['type'], ['event', 'session'], true) ? $n['type'] : 'other';
 // One link for each stretch of days in a row of the month.
 $bar = fn (array $x, int $first, int $last): string => '<a class="event-bar is-' . $kind($x['note']) . ' span-' . ($last - $first + 1) . ($x['first'] < $first ? ' goes-back' : '') . ($x['last'] > $last ? ' goes-on' : '') . ($isHidden($x['note']) ? ' is-secret' : '')
@@ -77,7 +77,7 @@ $shown = $cal['shown'];
   <?php if ($shown): ?>
   <div class="day"><h3><?= e($calendar->format($shown, true)) ?><?php if ($shown === $today): ?> <span class="quiet">Current date</span><?php endif ?></h3>
     <?php foreach ($all = $calendar->moons($shown) as $i => $m): ?><p class="quiet"><?php if (count($all) > 1): ?><svg class="moon moon-<?= $i % 4 + 1 ?>" aria-hidden="true"><use href="<?= asset('icons.svg') ?>#moon-full"/></svg> <?php endif ?><?= e($m['name']) ?>: <?= e(lcfirst($m['phase'])) ?></p><?php endforeach ?>
-    <?php foreach ($cal['elsewhere'] as $a): ?><p class="quiet"><?= e($a['text']) ?> in <a href="<?= url("/{$ctx['path']}/note/{$a['note']['uid']}?year={$a['start'][0]}&month={$a['start'][1]}&day={$a['start'][2]}#calendar") ?>"><?= e($a['note']['title']) ?></a></p><?php endforeach ?>
+    <?php foreach ($cal['elsewhere'] as $a): ?><p class="quiet"><?= e($a['text']) ?> in <a href="<?= url(note_path($ctx, $a['note']) . "?year={$a['start'][0]}&month={$a['start'][1]}&day={$a['start'][2]}#calendar") ?>"><?= e($a['note']['title']) ?></a></p><?php endforeach ?>
     <?php if ($cal['on_day']): ?><ul class="on-day"><?php foreach ($cal['on_day'] as $x): ?><li><a href="<?= $noteUrl($x['note']) ?>"><?= icon($x['note']['type'], true) ?> <?= e($x['note']['title']) ?></a><?php if ($x['first'] !== $x['last'] || $isHidden($x['note'])): ?> <small><?= $x['first'] !== $x['last'] ? e($range($x)) : '' ?><?= $isHidden($x['note']) ? ($x['first'] !== $x['last'] ? ', hidden' : 'Hidden') : '' ?></small><?php endif ?></li><?php endforeach ?></ul><?php endif ?>
     <?php if ($today && $shown !== $today): $diff = $calendar->number($shown) - $calendar->number($today); ?><p class="quiet"><?= abs($diff) . (abs($diff) === 1 ? ' day ' : ' days ') . ($diff > 0 ? 'after' : 'before') ?> the current date</p><?php endif ?>
     <?php if ($edit): ?><p><a href="<?= url("/{$ctx['path']}/new?type=event&calendar={$note['uid']}&date=" . implode('-', $shown)) ?>">Add an event on this day</a></p><?php endif ?>

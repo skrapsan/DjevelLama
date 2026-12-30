@@ -77,6 +77,7 @@ final class App
         ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)', WikiController::class, 'home'],
         ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)/note/([a-z0-9]{12})', WikiController::class, 'show'],
         ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)/image/([a-z0-9]{12})', WikiController::class, 'image'],
+        ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)/timeline', WikiController::class, 'timeline'],
         ['GET', '/wiki/([a-z0-9-]+)/search', WikiController::class, 'search'],
         ['POST', '/(w/[a-z0-9-]+)/editors', WorldController::class, 'addEditor'],
         ['POST', '/(w/[a-z0-9-]+)/editors/(\d+)', WorldController::class, 'removeEditor'],

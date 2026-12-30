@@ -8,13 +8,7 @@
     <p class="quiet"><?= e(ucfirst(Types::singular($note['type']))) ?><?php if ($ctx['can_edit'] && !$ctx['is_world']): ?>, <?= $note['campaign_id'] === null ? 'shared by every campaign in ' . e($ctx['world_name']) : 'only in this campaign' ?><?php endif ?></p></div>
     <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/{$ctx['path']}/note/{$note['uid']}/edit") ?>">Edit</a><?php endif ?>
   </header>
-  <?php if ($when || $played): ?><div class="when">
-    <?php if ($when): ?><p><?php if ($when['text'] !== ''): ?><?= icon('calendar') ?> <a href="<?= url($when['url']) ?>"><?= e($when['text']) ?></a><?php else: ?><span class="error">Its date no longer exists in <?= e($when['note']['title']) ?>.</span> <a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/edit") ?>">Set it again</a><?php endif ?>
-    <?php foreach ($when['also'] as $a): ?><small><?= e($a['text']) ?> in <a href="<?= url("/{$ctx['path']}/note/{$a['note']['uid']}?year={$a['start'][0]}&month={$a['start'][1]}&day={$a['start'][2]}#calendar") ?>"><?= e($a['note']['title']) ?></a></small><?php endforeach ?>
-    <?php if ($when['closed'] && $when['text'] !== ''): ?><small>Players see this date once you reveal <a href="<?= url("/{$ctx['path']}/note/{$when['note']['uid']}") ?>"><?= e($when['note']['title']) ?></a>.</small><?php endif ?></p><?php endif ?>
-    <?php if ($played): ?><p class="quiet">Played <?= $played->format('j F Y') ?></p><?php endif ?></div><?php endif ?>
-  <?php $mapLink = fn (array $m): string => '<a href="' . url("/{$ctx['path']}/note/{$m['uid']}#{$m['pin']}") . '">' . icon('map') . ' ' . e($m['title']) . '</a>'; ?>
-  <?php if ($note['type'] === 'map' && $onMaps): ?><nav class="larger" aria-label="Larger maps"><span>Zoom out to</span><ul><?php foreach ($onMaps as $m): ?><li><?= $mapLink($m) ?></li><?php endforeach ?></ul></nav><?php endif ?>
+  <?php require __DIR__ . '/note_places.php' ?>
   <?php if ($map): ?><div class="map-area"><?php require __DIR__ . '/map.php' ?></div>
   <?php elseif ($note['type'] === 'map' && $ctx['can_edit']): ?><p class="map-area">This map has no picture yet. <a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/edit") ?>">Choose one</a>, and then you can put pins on it.</p>
   <?php endif ?>

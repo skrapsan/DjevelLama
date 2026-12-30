@@ -26,6 +26,7 @@
   <?php $navTree = $wiki['tree']; $here = $note['uid'] ?? ''; $treePath = $wiki['path']; $treeKey = $wiki['path']; $treeMoves = false; require __DIR__ . '/tree.php' ?>
   <?php if ($wiki['sections']): ?><p>Campaigns</p><ul><?php foreach ($wiki['sections'] as $s): ?><li><a href="<?= url("/{$wiki['main_path']}/c/{$s['slug']}") ?>"<?= $s['slug'] === $wiki['slug'] ? ' aria-current="true"' : '' ?>><?= e($s['name']) ?></a></li><?php endforeach ?></ul><?php endif ?>
   </div>
+  <?php if ($wiki['has_calendar']): ?><a href="<?= url("/{$wiki['path']}/timeline") ?>"<?= isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a><?php endif ?>
 </nav>
 <main id="main">
 <?php if ($wiki['is_preview']): ?><p class="banner">This wiki is off. Only game masters and editors of <?= e($wiki['world_name']) ?> can open this preview, and campaigns you do not run are left out.</p><?php endif ?>

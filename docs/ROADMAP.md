@@ -15,7 +15,7 @@ Each milestone ends with something you can use at the table.
 6. **Public wiki.** One read-only wiki for each world, open without login. Off until the world's owner or an editor turns it on, and search engines are asked not to list it.
    1. Done: worlds on their own, with a page for each world where its owner, and editors they add, write world notes without going through a campaign.
    2. Done: the wiki, with "everyone" as a choice of its own when revealing notes and secrets, never included in "the whole party". World notes are in the main part, and only the world's owner and editors can make them public. Notes of a campaign are in its own section, and its game masters choose. Players also see public world notes in all campaigns of the world. With pictures, search, and links from the landing page and the campaign overview.
-   3. Maps with their open pins, calendars and timelines in the wiki.
+   3. Done: maps with their open pins, calendars and timelines in the wiki.
 7. **Libraries.** Custom fields per type and game system, rules kept apart from the world and switched on per campaign, encounters built from opponents with counts, a printable view, an initiative tracker, and a generator for random NPCs.
 8. **Export and import.** Move DjevelLama content between sites, or export it as plain Markdown. Choose everything, a world, a campaign or a player, and then which parts. For a player, their own things are chosen from the start, and what has been revealed to them can be added. Scheduled backups.
 9. **Player side.** Player journals, private notes to the game master, comments, and a "new since last time" list after reveals.
