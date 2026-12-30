@@ -146,6 +146,22 @@ $check('links: written, read and moved', SameDay::read(DjevelLama\Notes\Document
     && $link->monthsMoved('own', 'abcdefghijkl', [1 => 4])->toArray() === ['date' => [5, 2, 3], 'calendar' => 'abcdefghijkl', 'other' => [-7, 4, 9]] && $link->monthsMoved('own', 'own', [])->date === [5, 0, 3]);
 $e = fn (int $a, int $b) => ['first' => $a, 'last' => $b];
 $check('dates: overlapping events get their own lines', CampaignDate::lines([$e(1, 5), $e(1, 2), $e(3, 3), $e(5, 6), $e(6, 7)]) === [[$e(1, 5), $e(6, 7)], [$e(1, 2), $e(3, 3), $e(5, 6)]]);
+use DjevelLama\Notes\Mentions;
+$mentions = (new ReflectionClass(Mentions::class))->newInstanceWithoutConstructor();
+(new ReflectionProperty(Mentions::class, 'markdown'))->setValue($mentions, new Markdown());
+$linked = function (string $body, array $names = ['Black Ice Castle', 'The Keep', 'Ice'], array $props = []) use ($mentions): string {
+    $doc = new Document($props ? ['properties' => $props] : [], $body);
+    (new ReflectionMethod($mentions, 'apply'))->invoke($mentions, $doc, $mentions->in($doc, $names));
+    return $doc->body . ($props ? json_encode($doc->meta['properties'], JSON_UNESCAPED_UNICODE) : '');
+};
+$check('mentions: names, aliases and other capitals', $linked("To Black Ice Castle's gate, black  ice castle or the keep.\n# Ice") === "To [[Black Ice Castle]]'s gate, [[black  ice castle]] or [[the keep]].\n# [[Ice]]");
+$check('mentions: only whole words', $linked('Iceland, nice, ice_x, Æice, The Keeper, Ice2') === 'Iceland, nice, ice_x, Æice, The Keeper, Ice2' && $linked('Åsgård, Åsgårds', ['Åsgård']) === '[[Åsgård]], Åsgårds');
+$same = ['`Ice` and ``a ` Ice``', "```\nIce\n```", "~~~\nIce\n", '[[Ice]] [[x|Ice]] [[Ice#a|b]] ![[Ice.png|Ice]]', '[Ice](https://x.no/Ice) [Ice][a]', 'https://x.no/Ice/ www.x.no/Ice <https://x.no/Ice>', "[Ice]: https://x.no\n\n[Ice]",
+    "    Ice in code", '1. {{Ice}} Ice', ":::secret Ice {#abcd}\nx\n:::", '![Ice](a.png)', "[The Ice\nis](https://x.no)"];
+$check('mentions: code, links, addresses, hints and titles of secrets are left alone', array_filter($same, fn ($s) => $linked($s) !== $s) === []);
+$check('mentions: the rest of such a note is still found', $linked("`Ice` Ice\n\n    Ice\n\n[Ice] <b>Ice</b>\n\n| a | b |\n| - | - |\n| Ice | *Ice* |\n\n:::secret A {#abcd}\n> Ice\n:::") === "`Ice` [[Ice]]\n\n    Ice\n\n[[[Ice]]] <b>[[Ice]]</b>\n\n| a | b |\n| - | - |\n| [[Ice]] | *[[Ice]]* |\n\n:::secret A {#abcd}\n> [[Ice]]\n:::");
+$check('mentions: in properties, not in their names or hints', $linked('', props: ['Ice' => 'North of Ice', 'b' => '{{Ice}}', 'c' => ['Ice'], '7' => 'Ice']) === '{"Ice":"North of [[Ice]]","b":"{{Ice}}","c":["Ice"],"7":"[[Ice]]"}');
+$check('mentions: odd names are only text', $linked('A.B (c) + $x* AxB', ['A.B', '(c) + $x*']) === '[[A.B]] [[(c) + $x*]] AxB');
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
 echo $fail ? "$fail failed\n" : "All passed\n";

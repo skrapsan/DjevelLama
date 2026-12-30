@@ -1,8 +1,8 @@
 <?php use DjevelLama\Notes\Types; ?>
 <h1>Template for <?= e(mb_strtolower(Types::plural($of))) ?></h1>
 <?php if ($in['error']): ?><p class="error" role="alert"><?= e($in['error']) ?></p><?php endif ?>
-<form method="post" class="stack editor" action="<?= url("/c/{$ctx['slug']}/templates/$of") ?>"
-  data-names="<?= url("/c/{$ctx['slug']}/names") ?>" data-editor="<?= asset('editor.js') ?>" data-choice="<?= url('/visual-editor') ?>"<?= $user['visual_editor'] ? ' data-visual' : '' ?>><?= csrf() ?>
+<form method="post" class="stack editor" action="<?= url("/{$ctx['path']}/templates/$of") ?>"
+  data-names="<?= url("/{$ctx['path']}/names") ?>" data-editor="<?= asset('editor.js') ?>" data-choice="<?= url('/visual-editor') ?>"<?= $user['visual_editor'] ? ' data-visual' : '' ?>><?= csrf() ?>
   <input type="hidden" name="hash" value="<?= e($in['hash']) ?>">
   <div class="field">
     <div class="bar"><label for="body">Text</label>
@@ -15,5 +15,5 @@
   </div>
   <label>Properties <textarea name="properties" rows="5" placeholder="Age: {{young, middle-aged or old}}"><?= "\n" . e($in['properties']) ?></textarea><small>One “Name: value” per line. Hints work here as well.</small></label>
   <label>Tags <input name="tags" value="<?= e($in['tags']) ?>"><small>Separate with commas. Every new note of this type gets these.</small></label>
-  <div class="row"><button>Save template</button><?php if ($in['own']): ?> <button name="action" value="reset" class="second">Use the built-in template</button><?php endif ?> <a href="<?= url("/c/{$ctx['slug']}/templates") ?>">Cancel</a></div>
+  <div class="row"><button>Save template</button><?php if ($in['own']): ?> <button name="action" value="reset" class="second">Use the built-in template</button><?php endif ?> <a href="<?= url("/{$ctx['path']}/templates") ?>">Cancel</a></div>
 </form>

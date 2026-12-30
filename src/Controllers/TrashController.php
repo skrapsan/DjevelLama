@@ -34,15 +34,15 @@ final class TrashController extends Controller
             if ($item['type'] === null) {
                 $name = $this->app->images->restore($c, $item);
                 App::flash($name === $item['title'] ? "Restored {$name}." : "Restored {$item['title']} as {$name}, because another picture has its old name. Notes that show the old name show the other picture.");
-                throw new Redirect("/c/$slug/trash");
+                throw new Redirect("/$slug/trash");
             }
             $note = $this->app->notes->restore($c, $item);
         } catch (NoteException $e) {
             App::flash($e->getMessage());
-            throw new Redirect("/c/$slug/trash");
+            throw new Redirect("/$slug/trash");
         }
         App::flash($note['title'] === $item['title'] ? "Restored “{$note['title']}”." : "Restored as “{$note['title']}”, because another note is now called “{$item['title']}”. Links with the old title lead to the other note.");
-        throw new Redirect("/c/$slug/note/{$note['uid']}");
+        throw new Redirect("/$slug/note/{$note['uid']}");
     }
 
     public function remove(string $slug, string $id): void
@@ -51,7 +51,7 @@ final class TrashController extends Controller
         $item = $this->item($c, $id);
         $this->app->trash->remove($c, $item);
         App::flash("Removed “{$item['title']}” for good.");
-        throw new Redirect("/c/$slug/trash");
+        throw new Redirect("/$slug/trash");
     }
 
     public function empty(string $slug): void
@@ -63,7 +63,7 @@ final class TrashController extends Controller
             $this->app->trash->remove($c, $item);
         }
         App::flash($items ? 'The trash has been emptied.' : 'Nothing was removed.');
-        throw new Redirect("/c/$slug/trash");
+        throw new Redirect("/$slug/trash");
     }
 
     private function items(array $c): array

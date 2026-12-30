@@ -18,15 +18,22 @@ abstract class Controller
     /**
      * The campaign, the user's real role and what they currently see.
      * Someone who is not a member gets the same answer as for a missing campaign.
+     *
+     * @param string $where 'c/' and the campaign's address name, or 'w/' and that of a world
      */
-    protected function campaign(string $slug): array
+    protected function campaign(string $where): array
     {
+        [$kind, $slug] = explode('/', $where);
+        if ($kind === 'w') {
+            return $this->world($slug);
+        }
         $user = $this->app->auth->requireUser();
-        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, m.role FROM {campaigns} c
+        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, w.wiki_on, m.role FROM {campaigns} c
             JOIN {worlds} w ON w.id = c.world_id JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? WHERE c.slug = ?', [$user['id'], $slug]);
         if (!$c) {
             throw App::notFound();
         }
+        $c += ['path' => $where, 'is_world' => false, 'edits_world' => $this->editsWorld((int) $c['world_id'], (int) $user['id'])];
         $c['is_gm'] = in_array($c['role'], ['gm', 'cogm'], true);
         $c['members'] = $this->app->db->all('SELECT u.id, u.username, u.picture, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
         $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
@@ -43,6 +50,38 @@ abstract class Controller
         }
         $c['can_edit'] = $c['is_gm'] && $c['view_as'] === null;
         return $c;
+    }
+
+    /**
+     * A world on its own, for its owner and editors. It has the same fields as a campaign, but no campaign has its id,
+     * so everything that belongs to a campaign is left out.
+     */
+    private function world(string $slug): array
+    {
+        $user = $this->app->auth->requireUser();
+        $w = $this->app->db->one("SELECT w.id, w.name, w.wiki_on, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
+            WHERE w.slug = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))", [$user['id'], $slug, $user['id'], $user['id']]) ?? throw App::notFound();
+        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'],
+            'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'is_world' => true, 'edits_world' => true, 'is_gm' => true, 'can_edit' => true,
+            'members' => [], 'players' => [], 'view_as' => null, 'viewer' => new Viewer($this->app->db, 0, true, 0)];
+    }
+
+    /** Whether someone is the owner or an editor of a world. */
+    protected function editsWorld(int $worldId, int $userId): bool
+    {
+        return (bool) $this->app->db->value('SELECT 1 FROM {worlds} w WHERE w.id = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))', [$worldId, $userId, $userId]);
+    }
+
+    /** @return list<array> the worlds with a public wiki that is on */
+    protected function wikis(): array
+    {
+        return $this->app->db->all('SELECT slug, name FROM {worlds} WHERE wiki_on = 1 ORDER BY name');
+    }
+
+    /** @return list<array> the campaigns of this world that the user is in, with their role */
+    protected function campaignsIn(array $c): array
+    {
+        return $this->app->db->all('SELECT c.name, c.slug, m.role FROM {campaigns} c JOIN {members} m ON m.campaign_id = c.id WHERE c.world_id = ? AND m.user_id = ? ORDER BY c.name', [$c['world_id'], $this->app->auth->user()['id']]);
     }
 
     /** For everything that writes or shows unfiltered notes. */
@@ -109,5 +148,23 @@ abstract class Controller
         header('Content-Length: ' . filesize($file));
         header('Content-Disposition: inline');
         readfile($file);
+    }
+
+    protected function addWorld(string $name, int $ownerId): int
+    {
+        return $this->app->db->insert('INSERT INTO {worlds} (slug, name, owner_id, created_at) VALUES (?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $name), $name, $ownerId]);
+    }
+
+    protected static function validName(string $name): bool
+    {
+        return $name !== '' && mb_strlen($name) <= 120;
+    }
+
+    protected function slug(string $table, string $name): string
+    {
+        $s = strtr(mb_strtolower($name), ['æ' => 'ae', 'ø' => 'o', 'å' => 'a', 'ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'é' => 'e', 'è' => 'e', 'ß' => 'ss', "'" => '', '’' => '']);
+        $s = substr(trim(preg_replace('/[^a-z0-9]+/', '-', $s), '-'), 0, 60) ?: 'untitled';
+        for ($i = 1, $try = $s; $this->app->db->value("SELECT 1 FROM {{$table}} WHERE slug = ?", [$try]); $try = $s . '-' . ++$i);
+        return $try;
     }
 }

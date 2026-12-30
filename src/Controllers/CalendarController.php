@@ -24,14 +24,17 @@ final class CalendarController extends Controller
         $now = $app->date->get($c, $v);
         $mine = $now !== null && $now['note']['uid'] === $note['uid'];
         $today = $app->date->today($c, $v, $note['uid']);
+        $dated = $app->date->dated($c, $v, $note['uid']);
+        // Without a current date, open the calendar where something happens.
+        $starts = $today !== null ? [] : array_map(fn ($d) => $cal->date($d['calendar']->number($d['date']->start) + $d['offset']), array_filter($dated, fn ($d) => $d['date']->fits($d['calendar'])));
+        $at = $today ?? ($starts ? max(array_filter($starts, $cal->valid(...)) ?: [[1, 1, 1]]) : null);
         $number = fn (string $k): ?int => ($n = filter_var(App::query($k), FILTER_VALIDATE_INT)) === false ? null : $n;
-        $year = max(-Calendar::MAX_YEAR, min(Calendar::MAX_YEAR, $number('year') ?? $today[0] ?? 1));
-        $month = max(1, min(count($cal->months), $number('month') ?? ($number('year') === null ? $today[1] ?? 1 : 1)));
+        $year = max(-Calendar::MAX_YEAR, min(Calendar::MAX_YEAR, $number('year') ?? $at[0] ?? 1));
+        $month = max(1, min(count($cal->months), $number('month') ?? ($number('year') === null ? $at[1] ?? 1 : 1)));
         $day = [$year, $month, $number('day') ?? 0];
         $page = $cal->page($year, $month);
         $chosen = $cal->valid($day) ? $day : null;
         $shown = $chosen ?? $today;
-        $dated = $app->date->dated($c, $v, $note['uid']);
         $from = $cal->number([$year, $page['before'][0] ?? $page['month'], 1]);
         $last = array_last($page['after']) ?? $page['month'];
         $on = $shown === null ? 0 : $cal->number($shown);
@@ -41,14 +44,14 @@ final class CalendarController extends Controller
             'misfits' => $c['can_edit'] ? array_column(self::misfits($dated, $note['uid']), 'note') : [],
             'elsewhere' => $shown === null ? [] : $app->date->elsewhere($c, $v, $note['uid'], $shown, $shown), 'links' => $c['can_edit'] ? self::links($all = $app->date->calendars($c, $v), $note['uid']) : [],
             'can_link' => $c['can_edit'] && $all[$note['uid']]['same'] === null && count($all) > count($app->date->linked($c, $v, $note['uid'])),
-            'revealed' => $c['can_edit'] ? array_column($app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null] + $page;
+            'revealed' => $c['can_edit'] && !$c['is_world'] ? $app->reveals->notes($c) : null] + $page;
     }
 
     public function form(string $slug, string $uid): void
     {
         [$c, $note, $doc, $hash] = $this->calendarNote($slug, $uid);
         try {
-            $cal = CampaignDate::calendar($doc) ?? throw new Redirect("/c/$slug/note/$uid");
+            $cal = CampaignDate::calendar($doc) ?? throw new Redirect("/$slug/note/$uid");
         } catch (NoteException $e) {
             throw new HttpError(422, $e->getMessage() . ' Correct the calendar in its file.');
         }
@@ -65,10 +68,10 @@ final class CalendarController extends Controller
         $cal = Calendar::preset(App::post('start')) ?? throw new HttpError(422, 'Choose what to start from.');
         if (isset($doc->meta['calendar'])) {
             App::flash('This calendar has already been set up.');
-            throw new Redirect("/c/$slug/note/$uid");
+            throw new Redirect("/$slug/note/$uid");
         }
         $this->app->notes->changeMeta($c, $note, $hash, ['calendar' => $cal->toArray()]);
-        throw new Redirect("/c/$slug/note/$uid/calendar");
+        throw new Redirect("/$slug/note/$uid/calendar");
     }
 
     public function save(string $slug, string $uid): void
@@ -108,7 +111,7 @@ final class CalendarController extends Controller
         $now = $this->app->date->get($this->campaign($slug), $this->gm($c));
         App::flash('Saved.' . ($now !== null && $now['note']['uid'] === $uid && $now['date'] === null ? ' The current date no longer exists in this calendar, so set it again.' : '')
             . ($misfits ? ' ' . ($misfits === 1 ? 'One note has a date that' : "$misfits notes have dates that") . ' no longer exist' . ($misfits === 1 ? 's' : '') . '. See the list under the month.' : ''));
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     /** Sets the current date to a day in this calendar. */
@@ -119,11 +122,11 @@ final class CalendarController extends Controller
         $date = array_map(fn ($k) => (int) App::post($k), ['year', 'month', 'day']);
         if (!$cal->valid($date)) {
             App::flash('That day does not exist in this calendar.');
-            throw new Redirect("/c/$slug/note/$uid");
+            throw new Redirect("/$slug/note/$uid");
         }
         $this->app->date->set($c, $uid, $date);
         App::flash('The current date is now ' . $cal->format($date, true) . '.');
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     public function linkForm(string $slug, string $uid): void
@@ -147,7 +150,7 @@ final class CalendarController extends Controller
             if (App::post('action') === 'remove') {
                 $this->app->notes->changeMeta($c, $note, $in['hash'], ['same_day' => []]);
                 App::flash('The calendars are no longer linked.');
-                throw new Redirect("/c/$slug/note/$uid");
+                throw new Redirect("/$slug/note/$uid");
             }
             $all = $this->app->date->calendars($c, $this->gm($c));
             $own = $all[$uid] ?? throw App::notFound();
@@ -176,29 +179,34 @@ final class CalendarController extends Controller
             return;
         }
         App::flash("Linked to {$other['note']['title']}. Dates are now shown in both.");
-        throw new Redirect("/c/$slug/note/$uid");
+        throw new Redirect("/$slug/note/$uid");
     }
 
     /** Everything with a date, in the order it happens. */
     public function timeline(string $slug): void
     {
         $c = $this->campaign($slug);
-        $v = $c['viewer'];
-        $calendars = $this->app->date->calendars($c, $v);
-        $now = $this->app->date->get($c, $v);
+        $this->app->render('timeline', self::timelineData($this->app, $c, $c['viewer']));
+    }
+
+    /** What the timeline needs, with only what the viewer may see. */
+    public static function timelineData(App $app, array $c, Viewer $v): array
+    {
+        $calendars = $app->date->calendars($c, $v);
+        $now = $app->date->get($c, $v);
         $uid = isset($calendars[App::query('calendar')]) ? App::query('calendar') : ($now['note']['uid'] ?? array_key_first($calendars));
         $data = ['title' => 'Timeline', 'ctx' => $c, 'calendars' => $calendars, 'uid' => $uid, 'years' => [], 'types' => [], 'tags' => [], 'type' => '', 'tag' => '', 'apart' => [], 'today' => null];
         if ($uid !== null) {
             $uid = $data['uid'] = (string) $uid;
             $calendar = $calendars[$uid]['calendar'];
-            $dated = $this->app->date->dated($c, $v, $uid);
+            $dated = $app->date->dated($c, $v, $uid);
             $entries = [];
             foreach ($dated as $d) {
                 if (!$d['date']->fits($d['calendar'])) {
                     continue; // the calendar's own page lists these
                 }
                 try {
-                    [$doc] = $this->app->notes->read($c, $d['note']);
+                    [$doc] = $app->notes->read($c, $d['note']);
                 } catch (NoteException) {
                     continue;
                 }
@@ -222,12 +230,12 @@ final class CalendarController extends Controller
                     $data['years'][$e['year']][] = $e;
                 }
             }
-            $today = $this->app->date->today($c, $v, $uid);
+            $today = $app->date->today($c, $v, $uid);
             $data['today'] = $today === null ? null : ['number' => $calendar->number($today), 'year' => $today[0], 'text' => $calendar->format($today, true)];
-            $data['apart'] = array_diff_key($calendars, $this->app->date->linked($c, $v, $uid));
-            $data['audience'] = $c['can_edit'] ? array_column($this->app->db->all("SELECT DISTINCT note_uid FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]), 'note_uid', 'note_uid') : null;
+            $data['apart'] = array_diff_key($calendars, $app->date->linked($c, $v, $uid));
+            $data['audience'] = $c['can_edit'] && !$c['is_world'] ? $app->reveals->notes($c) : null;
         }
-        $this->app->render('timeline', $data);
+        return $data;
     }
 
     /** Moves the current date by a number of days. */

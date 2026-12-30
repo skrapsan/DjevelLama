@@ -41,7 +41,7 @@ final class ImageController extends Controller
                     default => 'The picture did not arrive in one piece. Try again.',
                 });
             }
-            $name = $this->app->images->add($c, $file['tmp_name'], $file['name'], App::post('scope') === 'campaign');
+            $name = $this->app->images->add($c, $file['tmp_name'], $file['name'], App::post('scope') === 'campaign' && !$c['is_world']);
             $message = "Added {$name}.";
         } catch (NoteException $e) {
             $message = $e->getMessage();
@@ -53,7 +53,7 @@ final class ImageController extends Controller
             return;
         }
         App::flash($message);
-        throw new Redirect("/c/$slug/images");
+        throw new Redirect("/$slug/images");
     }
 
     public function delete(string $slug, string $uid): void
@@ -62,7 +62,7 @@ final class ImageController extends Controller
         $image = $this->app->images->find($c, $uid) ?? throw App::notFound();
         $this->app->images->delete($c, $image);
         App::flash("Deleted {$image['name']}. You can restore it from the trash.");
-        throw new Redirect("/c/$slug/images");
+        throw new Redirect("/$slug/images");
     }
 
     public static function megabytes(int $bytes): string

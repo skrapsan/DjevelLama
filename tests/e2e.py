@@ -10,7 +10,7 @@ the test plays the part of Google and Discord.
 
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import base64, email, glob, hashlib, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
+import base64, email, glob, hashlib, html, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
@@ -254,6 +254,7 @@ check('secret picture opens for Alice only', alice.go(srcs[1]).status == 200 and
 gm.post(C + '/view-as', C, **{'as': ids['Bob'], 'back': ''})
 check('view as Bob covers pictures', gm.go(srcs[1]).status == 404 and gm.go(srcs[0]).status == 200)
 gm.post(C + '/view-as', C, **{'as': '', 'back': ''})
+check('the form for maps links to map generators', re.search(r'<div class="field" data-only="map">(?:(?!</div>).)*href="https://watabou.itch.io/" target="_blank" rel="noopener"', gm.go(C + '/new?type=map').text, re.S))
 unused = re.search(r'/image/(\w{12})"><img[^>]*></a>\s*<input readonly value="!\[\[fake', gm.go(I).text)[1]
 check('unused picture is closed to players', alice.go(C + '/image/' + unused).status == 404)
 gm.post(C + '/reindex', C + '/settings')
@@ -706,6 +707,34 @@ gm.post('/admin/email', '/admin', action='off')
 gm.post('/admin/sign-up', '/admin', action='on')
 check('email can be turned off, and there is no sign-up without it', Browser().go('/forgot').status == 404 and Browser().go('/sign-up').status == 404 and 'Turn on email first' in gm.text)
 
+# Places in other notes that could be links
+castle = note('Black Ice Castle', 'Cold.', aliases='Frostkeep')
+road = note('Mention Road', 'It leads to Black Ice Castle and Frostkeep.\n\n:::secret Tunnel\nUnder black ice castle.\n:::', properties='Ends at: Black Ice Castle', scope='campaign')
+tale = note('Mention Tale', 'See [[Black Ice Castle]]. Frostkeep <b>&fell</b>.')
+note('Mention Not', 'Black Ice Castles and `Black Ice Castle`')
+M = castle + '/mentions'
+def boxes(): return [(html.unescape(re.sub('<[^>]+>', '', t)).strip(), bool(c), v) for v, c, t in re.findall(r'name="link\[\]" value="([^"]+)"( checked)?> <span>(.*?)</span>', gm.go(M).text)]
+b0 = boxes()
+check('mentions are found by title and other names', [b[0] for b in b0] == ['It leads to Black Ice Castle and Frostkeep.', 'It leads to Black Ice Castle and Frostkeep.', 'Under black ice castle.', 'Ends at: Black Ice Castle', 'See Black Ice Castle. Frostkeep <b>&fell</b>.'])
+check('the first in each note without a link is ticked', [b[1] for b in b0] == [True, False, False, False, False] and 'One note has a link already' in gm.text and 'Mention Not' not in gm.text.split('<main')[1])
+check('the note links to the search', M in gm.go(castle).text and 'mentions' not in alice.go(road).text)
+check('players cannot search or change', alice.go(M).status == 404 and try_post(alice, M, **{'link[]': b0[0][2]}) == 404 and d.go(M).status == 404)
+def tick(*v):
+    csrf = gm.go(M).field('_csrf')
+    return gm.go(M, [('_csrf', csrf), *[('link[]', x) for x in v]]).text
+check('nothing ticked, nothing done', 'Tick the places' in tick() and 'No links were made' in tick(b0[0][2][:-2] + '99999'))
+check('chosen places become links', 'Made 3 links in one note.' in tick(b0[0][2], b0[2][2], b0[3][2]) and len(boxes()) == 2)
+gm.go(road + '/edit')
+check('only those are changed', 'It leads to [[Black Ice Castle]] and Frostkeep.' in gm.text and 'Under [[black ice castle]].' in gm.text and 'Ends at: [[Black Ice Castle]]' in gm.text)
+check('the old version is kept', gm.go(road + '/history').text.count('/history/') >= 1 and 'Mention Road' in gm.go(castle).text)
+check('a note changed since then is left alone', 'Left out “Mention Road”' in tick(b0[1][2]) and 'and Frostkeep.' in gm.go(road + '/edit').text)
+reveal(road, '', '0')
+check('players see no link to a hidden note', 'Black Ice Castle' in alice.go(road).text and castle not in alice.text and 'black ice castle' not in alice.text)
+reveal(castle, '', '0')
+check('and get it once it is revealed', castle in alice.go(road).text)
+note('Frostkeep', 'Another place')
+check('names that lead elsewhere are not offered', all('Frostkeep <b>' not in b[0] for b in boxes()) and '“Frostkeep”' not in gm.text)
+
 # Pictures of people, and the list of campaigns
 def face(b, name, page):
     m = re.search(r'<img class="face[^"]*" src="[^"]*(/picture/\w{24})"[^>]*>\s*(?:<div>)?(?:<strong>)?' + name + '<', b.go(page).text)
@@ -733,6 +762,206 @@ d.post('/campaigns/new', name='Dagny <i>plays</i>', summary='SUMMARYTEXT', world
 check('administrators see every campaign, and which are not theirs', re.search(r'<tr class="not-mine"><td>Dagny &lt;i&gt;plays&lt;/i&gt;</td>\s*<td>Hidden World</td><td>Dagny</td><td>Not part of it', gm.go('/admin').text)
       and re.search(r'<tr><td><a href="[^"]*/c/aesir-rising">Æsir Rising</a></td>', gm.text) and 'SUMMARYTEXT' not in gm.text)
 check('but cannot open them', gm.go('/c/dagny-i-plays-i').status == 404 and d.go('/').text.count('/c/dagny') == 1)
+
+# Worlds on their own
+W = '/w/midgard'
+def wnote(title, body='x', type='location', page=W, b=None, **kw):
+    b = b or gm
+    b.post(page + '/new', title=title, body=body, type=type, scope='campaign', **{'tags': '', 'aliases': '', 'properties': '', 'hash': '', **kw})
+    return b.path
+def on_w(path): return W + path[len(C):]
+check('the owner can open the world', gm.go(W).status == 200 and '/c/aesir-rising">' in gm.text and W + '"' in gm.go(C).text and W + '"' in gm.go('/').text)
+hid = note('Only In Campaign', 'CAMPAIGNTEXT ![[campaign pic.png]] [[Worldly]]', scope='campaign')
+gm.upload(I, 'campaign pic.png', png((3, 3, 3)), scope='campaign')
+cpic = re.search(r'/image/(\w{12})"><img[^>]*></a>\s*<input readonly value="!\[\[campaign pic', gm.go(I).text)[1]
+worldly = wnote('Worldly', 'WORLDTEXT\n\n:::secret Under\nWORLDSECRET\n:::\n\n[[Only In Campaign]]')
+check('a note made there belongs to the world', worldly.startswith(W + '/note/') and 'shared by every campaign' in gm.go(C + worldly[len(W):]).text)
+check('it is hidden from players', alice.go(C + worldly[len(W):]).status == 404 and 'Worldly' not in alice.go(C).text)
+pages = ['', '/search?q=CAMPAIGNTEXT', '/type/location', '/names', '/images', '/trash', '/timeline', '/new', worldly[len(W):], worldly[len(W):] + '/mentions']
+seen = [p for p in pages if gm.go(W + p).status != 200 or hid[-12:] in gm.text or '"Only In Campaign"' in gm.text or 'campaign pic' in gm.text or 'CAMPAIGNTEXT</' in gm.text]
+check(f'notes and pictures of campaigns are not there {seen}', seen == [] and gm.go(on_w(hid)).status == 404 and gm.go(W + '/image/' + cpic).status == 404 and gm.go(C + '/image/' + cpic).status == 200)
+check('what belongs to campaigns cannot be done there', all(try_post(gm, W + p, **{'to[]': '0', 'secret': '', 'as': '0', 'by': '1', 'role': 'player'}) == 404 for p in ('/view-as', '/date', '/invites', worldly[len(W):] + '/date', '/members/' + ids['Alice'])))
+check('the note page leads to the campaigns', '/c/aesir-rising' + worldly[len(W):] in gm.go(worldly).text and 'Revealed to' not in gm.text and 'name="to[]"' not in gm.text and try_post(gm, worldly + '/reveal', secret='', **{'to[]': '0'}) == 200 and 'Not public' in gm.text and alice.go(C + worldly[len(W):]).status == 404)
+gm.post(on_w(hid) + '/delete', W)
+check('nor can their notes be deleted there', gm.go(hid).status == 200)
+gm.post(hid + '/delete', hid + '/edit')
+check('their trash is not shown', 'Only In Campaign' in gm.go(C + '/trash').text and 'Only In Campaign' not in gm.go(W + '/trash').text)
+reveal(C + worldly[len(W):], '', '0')
+wedit = worldly + '/edit'
+gm.go(wedit)
+gm.post(wedit, wedit, title='Worldly', body=html.unescape(re.search(r'<textarea id="body"[^>]*>\n(.*?)</textarea>', gm.text, re.S)[1]).replace('WORLDTEXT', 'NEWTEXT'), type='location', scope='world', tags='', aliases='', properties='', parent='', hash=gm.field('hash'))
+check('a change there is seen in the campaign', 'NEWTEXT' in alice.go(C + worldly[len(W):]).text and 'WORLDSECRET' not in alice.text)
+check('everyone else is kept out', all(b.go(W + p).status == 404 for b in (alice, bob, d) for p in ('', '/settings', '/names', '/images', worldly[len(W):], '/search?q=NEWTEXT')) and Browser().go(W).path == '/login' and try_post(alice, W + '/editors', username='Alice') == 404 and W + '"' not in alice.go(C).text)
+gm.post(W + '/editors', W + '/settings', username='nobody here')
+check('an editor must exist', 'Nobody else here' in gm.text)
+gm.post(W + '/editors', W + '/settings', username='alice')
+check('an editor can read and write the world', 'Alice can now edit' in gm.text and 'WORLDSECRET' in alice.go(worldly).text and wnote('By Alice', b=alice).startswith(W) and 'Editor, owned by Gunnar' in alice.go('/').text)
+check('but nothing more in the campaign', 'WORLDSECRET' not in alice.go(C + worldly[len(W):]).text and alice.go(C + '/settings').status == 404 and 'By Alice' not in alice.go(C).text and W + '"' not in alice.text)
+check('and only the owner decides who else', try_post(alice, W + '/editors', username='Bob') == 403 and try_post(alice, W + '/settings', name='Mine') == 403 and try_post(alice, W + '/editors/' + ids['Bob']) == 403 and 'Add an editor' not in alice.go(W + '/settings').text)
+alice.post(W + '/editors/' + ids['Alice'], W + '/settings')
+check('an editor can leave', 'no longer an editor' in alice.text and alice.go(W).status == 404)
+gm.post(W + '/editors', W + '/settings', username='Alice'); gm.post(W + '/editors/' + ids['Alice'], W + '/settings')
+check('or be removed', 'can no longer edit' in gm.text and alice.go(W).status == 404)
+gm.post(W + '/settings', W + '/settings', name='Midgård <2>')
+check('a world can be renamed', 'Midgård &lt;2&gt;' in gm.go(W).text and gm.go(C).status == 200)
+gm.post(W + '/settings', W + '/settings', name='Midgård')
+wmap = wnote('World Map', type='map', image='fake.png')
+cmap = C + wmap[len(W):]
+gm.post(cmap + '/pin', cmap + '/pin', note='', label='PINONE', x='10', y='10', who='chosen', **{'to[]': '0'})
+pin_id = re.search(r'id="(p[0-9a-f]{6})"', gm.go(cmap).text)[1]
+reveal(cmap, '', '0')
+gm.post(f'{wmap}/pin/{pin_id}', f'{wmap}/pin/{pin_id}', note='', label='PINTWO', x='20', y='10', who='chosen')
+check('changing a pin in the world keeps who can see it', 'PINTWO' in alice.go(cmap).text and 'PINTWO' in gm.go(wmap).text and 'The whole party' not in gm.go(f'{wmap}/pin/{pin_id}').text)
+wcal = wnote('World Calendar', '', 'calendar')
+gm.post(wcal + '/calendar/start', wcal, start='simple')
+check('calendars work without a current date', gm.go(wcal + '?year=3&month=2&day=1').status == 200 and 'current date' not in gm.text.split('<main')[1].lower() and 'Add an event' in gm.text)
+wev = wnote('World Event', type='session', first_day='1', first_month=wcal[-12:] + ':2', first_year='3', last_day='', last_month='', last_year='', move_today='1', played='')
+check('and so do dates and the timeline', 'World Event' in gm.go(W + '/timeline?calendar=' + wcal[-12:]).text and 'is-secret' not in gm.text and 'moved the current date' not in gm.go(wev).text and 'World Event' in gm.go(wcal + '?year=3&month=2').text)
+gm.post(wev + '/delete', wev + '/edit')
+wt = re.search(r'/trash/([\da-f-]{24})/restore"[^>]*>(?:(?!</form>).)*Restore World Event', gm.go(W + '/trash').text, re.S)[1]
+gm.post(f'{W}/trash/{wt}/restore', W + '/trash')
+check('trash, templates and rebuilding work there', 'World Event' in gm.go(W).text and gm.go(W + '/templates/item').status == 200 and 'notes from disk' in gm.post(W + '/reindex', W + '/settings').text and 'campaigns/' not in gm.text and 'NEWTEXT' in alice.go(C + worldly[len(W):]).text)
+b2 = d.post('/worlds/new', name='')
+check('a world needs a name', b2.status == 422)
+d.post('/worlds/new', name='Æther')
+check('a world can start without a campaign', d.path == '/w/aether' and wnote('First', b=d, page='/w/aether').startswith('/w/aether/note/') and 'Æther' in d.go('/campaigns/new').text and gm.go('/w/aether').status == 404)
+check('back in the world after sorting the tree', d.post('/navigation', '/w/aether', mode='type', back='/w/aether').path == '/w/aether')
+
+# The public wiki
+P = '/wiki/midgard'
+anon = Browser()
+def public(path, secret='', on=True, b=None, **kw):
+    (b or gm).post(path + '/reveal', path, secret=secret, **({'public': '1'} if on else {}), **kw)
+def gone(b, path):
+    missing = b.go('/wiki/nowhere').text
+    return b.status == 404 and b.go(path).status == 404 and b.text == missing
+pub = wnote('Wiki Town', 'TOWNTEXT [[Wiki Inn]] [[Wiki Secret Lair]] [[Wiki Diary]]\n\n![[wiki pic.png]]\n\n:::secret Below\nBELOWTEXT [[Wiki Inn]]\n\n:::secret Deeper\nDEEPERTEXT\n:::\n:::\n\n:::secret Other\nOTHERTEXT ![[wiki hidden.png]]\n:::', tags='coast', properties='Mayor: [[Wiki Secret Lair]]')
+inn2 = wnote('Wiki Inn', 'INNTEXT [[Wiki Town]]')
+lair = wnote('Wiki Secret Lair', 'LAIRTEXT [[Wiki Town]]')
+diary = note('Wiki Diary', 'DIARYTEXT [[Wiki Town]] [[Wiki Secret Lair]]', scope='campaign')
+gm.upload(W + '/images', 'wiki pic.png', png((9, 9, 9))); gm.upload(W + '/images', 'wiki hidden.png', png((8, 8, 8)))
+pic = {n: re.search(r'/image/(\w{12})"><img[^>]*></a>\s*<input readonly value="!\[\[wiki ' + n, gm.go(W + '/images').text)[1] for n in ('pic', 'hidden')}
+def pw(path): return P + path[len(W):]
+off = [P, P + '/search?q=TOWNTEXT', pw(pub), P + '/image/' + pic['pic'], P + '/c/aesir-rising']
+check('the wiki is off at first', all(gone(anon, p) for p in off) and 'Public wikis' not in anon.go('/login').text)
+check('nobody else in the campaign gets a preview', all(gone(b, p) for b in (alice, bob) for p in off))
+ks = re.findall(r'name="secret" value="(\w+)"', gm.go(pub).text)
+check('three secrets have keys', len(ks) == 3)
+check('the choice for everyone is apart from the party', 'name="public"' in gm.text and 'The whole party' not in gm.text and 'name="public"' in gm.go(C + pub[len(W):]).text and 'The whole party' in gm.text)
+reveal(C + lair[len(W):], '', '0')
+check('the whole party is not everyone', alice.go(C + lair[len(W):]).status == 200 and gm.go(P).status == 200 and 'Lair' not in gm.text and gm.go(pw(lair)).status == 404)
+public(pub)
+check('everyone includes the players of all campaigns', 'is-revealed' in gm.text and 'TOWNTEXT' in alice.go(C + pub[len(W):]).text and 'BELOWTEXT' not in alice.text and 'Revealed to everyone' in gm.go('/c/second' + pub[len(W):]).text)
+check('there is a preview while it is off', 'This wiki is off' in gm.go(pw(pub)).text and 'TOWNTEXT' in gm.text and all(gone(b, p) for b in (anon, alice) for p in off))
+check('only an editor turns it on', try_post(alice, W + '/wiki', on='1') == 404 and gone(anon, P))
+gm.post(W + '/wiki', W + '/settings', on='1')
+check('then anyone can read it', 'TOWNTEXT' in anon.go(pw(pub)).text and 'Wiki Town' in anon.go(P).text and P + '"' in Browser().go('/login').text and P + '"' in alice.go(C).text and P + '"' in alice.go('/').text)
+SECRET = r'BELOWTEXT|DEEPERTEXT|OTHERTEXT|Below|Deeper|LAIRTEXT|DIARYTEXT|INNTEXT|class="secret|Gunnar|Alice|csrf|/new\\?|wiki hidden|Hidden'
+t = anon.go(pw(pub)).text
+check('without anything hidden', not re.search(SECRET, t) and 'Wiki Inn</a>' not in t and 'Lair</a>' not in t and 'Diary</a>' not in t and 'Linked from' not in t)
+check('and search engines are told to stay away', anon.headers['X-Robots-Tag'] == 'noindex, nofollow' and 'content="noindex, nofollow"' in t and 'no-store' in anon.headers['Cache-Control'])
+check('hidden pages look like missing ones', all(gone(anon, p) for p in (pw(inn2), pw(lair), pw(diary), P + '/note/zzzzzzzzzzzz', P + '/c/aesir-rising', P + '/c/nothing', P + '/image/' + pic['hidden'], P + '/image/' + cpic)))
+check('pictures follow the text', anon.go(P + '/image/' + pic['pic']).raw[:4] == b'\x89PNG' and anon.headers['X-Robots-Tag'] == 'noindex, nofollow')
+check('search finds only what is public', all('/note/' not in re.sub(r'(?s)<nav class="rail".*?</nav>', '', anon.go(P + '/search?q=' + q).text) for q in ('BELOWTEXT', 'DEEPERTEXT', 'OTHERTEXT', 'LAIRTEXT', 'DIARYTEXT', 'INNTEXT')) and 'TOWNTEXT' in re.sub(r'(?s)<header.*?</header>', '', anon.go(P + '/search?q=TOWNTEXT').text) and '/note/' in anon.go(P + '/search?q=%23coast').text)
+check('someone logged in sees the same wiki', re.sub('Your campaigns|Log in', '', gm.go(pw(pub)).text) == re.sub('Your campaigns|Log in', '', anon.go(pw(pub)).text))
+public(pub, ks[1])
+check('a secret inside a hidden one stays hidden', 'DEEPERTEXT' not in anon.go(pw(pub)).text)
+public(pub, ks[0])
+check('secrets are made public one by one', 'BELOWTEXT' in anon.go(pw(pub)).text and 'DEEPERTEXT' in anon.text and 'OTHERTEXT' not in anon.text and 'BELOWTEXT' in alice.go(C + pub[len(W):]).text)
+public(inn2)
+check('links and links back appear with the notes', 'Wiki Inn</a>' in anon.go(pw(pub)).text and 'Linked from' in anon.text and 'Wiki Town</a>' in anon.go(pw(inn2)).text)
+public(diary, **{'to[]': '0'})
+t = anon.go(P + '/c/aesir-rising').text
+check('a campaign gets its own section', 'Wiki Diary' in t and 'Wiki Town' not in t and 'Hello' not in t and 'Æsir Rising' in anon.go(P).text and 'Wiki Diary' not in anon.text and gone(anon, pw(diary)))
+t = anon.go(P + '/c/aesir-rising' + diary[len(C):]).text
+check('which leads to the main part for world notes', 'DIARYTEXT' in t and f'{pw(pub)}"' in t and 'Lair</a>' not in t and anon.go(P + '/c/aesir-rising' + pub[len(W):]).path == pw(pub))
+check('search looks in the sections too', '/c/aesir-rising/note/' in anon.go(P + '/search?q=DIARYTEXT').text and 'LAIRTEXT' not in anon.go(P + '/search?q=Lair').text)
+check('other campaigns do not get our notes', gm.go('/c/second' + diary[len(C):]).status == 404 and 'Wiki Diary' not in gm.go('/c/second').text)
+gm.post(W + '/wiki', W + '/settings', on='0')
+check('off again, it is gone at once', all(gone(anon, p) for p in off + [P + '/c/aesir-rising' + diary[len(C):]]) and 'Public wikis' not in anon.go('/login').text)
+gm.post(W + '/editors', W + '/settings', username='Alice')
+check('an editor previews without campaigns they do not run', 'Wiki Town' in alice.go(P).text and 'Æsir Rising' not in alice.text.split('banner')[1] and gone(alice, P + '/c/aesir-rising') and 'DIARYTEXT' not in alice.go(P + '/search?q=DIARYTEXT').text.split('<main')[1].replace('“DIARYTEXT”', ''))
+gm.post(W + '/editors/' + ids['Alice'], W + '/settings'); gm.post(W + '/wiki', W + '/settings', on='1')
+# A game master who does not edit the world
+gm.post(C + f"/members/{ids['Alice']}", C + '/settings', role='cogm')
+check('a game master cannot make world notes public', 'name="public"' not in alice.go(C + lair[len(W):]).text and 'name="public"' in alice.go(diary).text and try_post(alice, C + lair[len(W):] + '/reveal', secret='', public='1') == 200 and gone(anon, pw(lair)))
+alice.post(C + pub[len(W):] + '/reveal', C + pub[len(W):], secret='')
+check('nor hide them', 'Everyone can see it already' in alice.text and anon.go(pw(pub)).status == 200)
+mine = note('Wiki Handover', 'HANDTEXT', scope='campaign'); public(mine)
+alice.go(mine + '/edit')
+alice.post(mine + '/edit', mine + '/edit', title='Wiki Handover', body='HANDTEXT', type='location', scope='world', tags='', aliases='', properties='', parent='', hash=alice.field('hash'))
+check('nor by giving a public note to the world', 'not revealed to everyone any more' in alice.text and gone(anon, P + mine[len(C):]) and gone(anon, P + '/c/aesir-rising' + mine[len(C):]))
+mine = note('Wiki Handover 2', 'HANDTEXT', scope='campaign'); public(mine)
+gm.go(mine + '/edit')
+gm.post(mine + '/edit', mine + '/edit', title='Wiki Handover 2', body='HANDTEXT', type='location', scope='world', tags='', aliases='', properties='', parent='', hash=gm.field('hash'))
+check('but someone who edits the world can', 'HANDTEXT' in anon.go(P + mine[len(C):]).text)
+gm.post(C + f"/members/{ids['Alice']}", C + '/settings', role='player')
+gm.post(W + mine[len(C):] + '/delete', W + mine[len(C):] + '/edit')
+check('a deleted note leaves the wiki', gone(anon, P + mine[len(C):]) and 'Handover' not in anon.go(P).text)
+gm.post(W + '/reindex', W + '/settings')
+check('rebuilding the index changes nothing', 'BELOWTEXT' in anon.go(pw(pub)).text and 'OTHERTEXT' not in anon.text and 'Wiki Diary' in anon.go(P + '/c/aesir-rising').text)
+public(pub, on=False)
+check('and it can be hidden again', gone(anon, pw(pub)) and gone(anon, P + '/image/' + pic['pic']) and alice.go(C + pub[len(W):]).status == 404 and 'Wiki Town' not in anon.go(P).text)
+check('nothing can be sent to the wiki', anon.go(P, {'a': 'b'}, {'Sec-Fetch-Site': 'same-origin'}).status == 404)
+
+# Maps, calendars and the timeline in the wiki
+def main(b, p): return b.go(p).text.split('<main')[-1]
+wm = wnote('Wiki Map', 'MAPTEXT', type='map', image='wiki pic.png')
+gm.post(wm + '/pin', wm + '/pin', note=inn2[-12:], label='', x='10', y='10', who='open')
+gm.post(wm + '/pin', wm + '/pin', note=lair[-12:], label='LAIRPIN', x='20', y='10', who='open')
+gm.post(wm + '/pin', wm + '/pin', note='', label='OPENPIN', x='30', y='10', who='open')
+gm.post(wm + '/pin', wm + '/pin', note='', label='CLOSEDPIN', x='40', y='10', who='chosen')
+gm.post(wm + '/pin', wm + '/pin', note='', label='CHOSENPIN', x='50', y='10', who='chosen', **{'to[]': '-1'})
+check('a hidden map is not in the wiki', gone(anon, pw(wm)) and 'Show on map' not in anon.go(pw(inn2)).text and gone(anon, P + '/image/' + pic['pic']))
+public(wm)
+t = main(anon, pw(wm))
+check('a public map shows its open pins', 'class="stage"' in t and 'OPENPIN' in t and 'CHOSENPIN' in t and f'{pw(inn2)}"' in t and anon.go(P + '/image/' + pic['pic']).status == 200)
+check('and nothing of the others', not re.search('LAIRPIN|CLOSEDPIN|Lair|hidden from|data-to|data-name|Edit pins|pin-dialog|/pin|Add a pin', t) and '/note/' not in main(anon, P + '/search?q=CLOSEDPIN') and '/note/' not in main(anon, P + '/search?q=LAIRPIN'))
+check('notes lead to their pin', f'{pw(wm)}#p' in anon.go(pw(inn2)).text and 'Show on map' in anon.text)
+closed = re.search(r'data-id="(p\w{6})"[^>]*data-label="CLOSEDPIN"', gm.go(wm).text)[1]
+chosen = re.search(r'data-id="(p\w{6})"[^>]*data-label="CHOSENPIN"', gm.text)[1]
+cm = C + wm[len(W):]
+gm.post(f'{cm}/pin/{closed}', f'{cm}/pin/{closed}', note='', label='CLOSEDPIN', x='40', y='10', who='chosen', **{'to[]': '0'})
+check('a pin for the party is not for everyone', 'CLOSEDPIN' in alice.go(cm).text and 'CLOSEDPIN' not in anon.go(pw(wm)).text)
+gm.post(f'{wm}/pin/{closed}', f'{wm}/pin/{closed}', note='', label='CLOSEDPIN', x='40', y='10', who='chosen', **{'to[]': '0'})
+check('the world cannot choose the party', gm.status == 200 and 'CLOSEDPIN' in alice.go(cm).text and 'CLOSEDPIN' not in anon.go(pw(wm)).text)
+public(wm, closed)
+check('a pin can be shown to everyone from the map', 'CLOSEDPIN' in anon.go(pw(wm)).text)
+gm.post(f'{wm}/pin/{chosen}', f'{wm}/pin/{chosen}', note='', label='CHOSENPIN', x='50', y='10', who='chosen')
+check('and hidden again in its form', 'CHOSENPIN' not in anon.go(pw(wm)).text)
+gm.post(f'{wm}/pin/{closed}', f'{wm}/pin/{closed}', note='', label='CLOSEDPIN', x='40', y='10', who='open')
+gm.post(f'{wm}/pin/{closed}', f'{wm}/pin/{closed}', note='', label='CLOSEDPIN', x='40', y='10', who='chosen')
+check('opening and hiding a pin brings nothing back', 'CLOSEDPIN' not in anon.go(pw(wm)).text and 'CLOSEDPIN' not in alice.go(cm).text)
+cmapn = note('Wiki Camp Map', '', 'map', 'campaign', image='wiki pic.png')
+gm.post(cmapn + '/pin', cmapn + '/pin', note=inn2[-12:], label='', x='10', y='10', who='open'); public(cmapn)
+check('a campaign map leads to the main part', f'{pw(inn2)}"' in main(anon, P + '/c/aesir-rising' + cmapn[len(C):]) and 'Camp Map' not in anon.go(pw(inn2)).text)
+
+wc = wnote('Wiki Calendar', 'CALTEXT', 'calendar'); gm.post(wc + '/calendar/start', wc, start='simple')
+wc2 = wnote('Wiki Hidden Calendar', '', 'calendar'); gm.post(wc2 + '/calendar/start', wc2, start='simple')
+def on(y, mo, da, cal=None): return {'first_day': str(da), 'first_month': f'{(cal or wc)[-12:]}:{mo}', 'first_year': str(y), 'last_day': '', 'last_month': '', 'last_year': ''}
+ev = wnote('WEVENT', 'x', 'event', tags='feast', **on(7, 3, 4))
+ev2 = wnote('WHIDDEN', 'x', 'event', tags='treason', **on(7, 3, 5))
+ses = note('WSESSION', 'x', 'session', 'campaign', played='2026-11-05', move_today='1', **on(7, 3, 9))
+public(ev); public(ses)
+check('no dates or timeline without a public calendar', 'class="when"' not in anon.go(pw(ev)).text and gone(anon, P + '/timeline') and '/timeline"' not in anon.go(P).text and gone(anon, pw(wc)))
+public(wc)
+t = main(anon, pw(ev))
+check('then notes have their date', 'class="when"' in t and f'{pw(wc)}?year=7&amp;month=3&amp;day=4#calendar' in t)
+t = main(anon, pw(wc))
+check('a calendar opens where something happens', 'WEVENT' in t and 'name="year"' in t and 'value="7"' in t)
+check('and shows only what is public', not re.search('WHIDDEN|WSESSION|Current date|is-secret|hidden from|Add an event|Make this|Change months|Hidden Calendar', t))
+t = main(anon, pw(wc) + '?year=7&month=3&day=9#calendar')
+check('nor is the current date of a campaign there', not re.search('current date|WSESSION', t, re.I) and 'WHIDDEN' not in main(anon, pw(wc) + '?year=7&month=3&day=5'))
+t = main(anon, P + '/timeline')
+check('the timeline has public events', 'WEVENT' in t and not re.search('WHIDDEN|WSESSION|treason|Current date|New event|Hidden Calendar|is-secret', t) and '/timeline"' in anon.text)
+check('also when asking for hidden things', not re.search('WHIDDEN|treason', main(anon, P + '/timeline?tag=treason')) and 'Hidden Calendar' not in main(anon, P + '/timeline?calendar=' + wc2[-12:]))
+Q = P + '/c/aesir-rising'
+t = main(anon, Q + '/timeline')
+check('a campaign has its own events among those of the world', 'WSESSION' in t and 'WEVENT' in t and f'{pw(ev)}"' in t and f'{Q}{ses[len(C):]}"' in t and 'WHIDDEN' not in t)
+check('without saying when it was played', not re.search('Played|2026|Current date', t) and not re.search('Played|2026|November', main(anon, Q + ses[len(C):])) and 'Played 5 November 2026' in gm.go(ses).text and f'{pw(wc)}?year=7' in anon.text)
+gm.post(W + '/wiki', W + '/settings', on='0')
+check('all of it is gone when the wiki is off', all(gone(anon, p) for p in (pw(wm), pw(wc), P + '/timeline', Q + '/timeline', P + '/image/' + pic['pic'])))
+gm.post(W + '/wiki', W + '/settings', on='1')
 
 # Login with Google and Discord, played by this
 codes = {}

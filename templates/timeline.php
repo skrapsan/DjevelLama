@@ -1,20 +1,20 @@
 <?php
 use DjevelLama\Notes\Types;
 
-$noteUrl = fn (array $n): string => url("/c/{$ctx['slug']}/note/{$n['uid']}");
+$noteUrl = fn (array $n): string => url(note_path($ctx, $n));
 $filtered = $type !== '' || $tag !== '';
 ?>
 <div class="head"><h1>Timeline</h1>
-<?php if ($ctx['can_edit'] && $uid !== null): ?><a class="button" href="<?= url("/c/{$ctx['slug']}/new?type=event") ?>">New event</a><?php endif ?></div>
+<?php if ($ctx['can_edit'] && $uid !== null): ?><a class="button" href="<?= url("/{$ctx['path']}/new?type=event") ?>">New event</a><?php endif ?></div>
 <?php if ($uid === null): ?>
-<p><?php if ($ctx['can_edit']): ?>The timeline shows every note with a date in the game world. First <a href="<?= url("/c/{$ctx['slug']}/new?type=calendar") ?>">create a calendar</a>.<?php else: ?>Nothing here has been revealed yet.<?php endif ?></p>
+<p><?php if ($ctx['can_edit']): ?>The timeline shows every note with a date in the game world. First <a href="<?= url("/{$ctx['path']}/new?type=calendar") ?>">create a calendar</a>.<?php else: ?>Nothing here has been revealed yet.<?php endif ?></p>
 <?php return; endif ?>
 <form class="filters">
   <?php if (count($calendars) > 1): ?><label>Calendar <select name="calendar"><?php foreach ($calendars as $k => $x): ?><option value="<?= e($k) ?>"<?= (string) $k === $uid ? ' selected' : '' ?>><?= e($x['note']['title']) ?></option><?php endforeach ?></select></label><?php endif ?>
   <?php if (count($types) > 1): ?><label>Type <select name="type"><option value="">All</option><?php foreach ($types as $k => $t): ?><option value="<?= e($k) ?>"<?= $k === $type ? ' selected' : '' ?>><?= e($t[0]) ?></option><?php endforeach ?></select></label><?php endif ?>
   <?php if ($tags): ?><label>Tag <select name="tag"><option value="">All</option><?php foreach ($tags as $t): ?><option<?= $t === $tag ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach ?></select></label><?php endif ?>
   <?php if (count($calendars) > 1 || count($types) > 1 || $tags): ?><button class="second">Show</button><?php endif ?>
-  <?php if ($filtered): ?><a href="<?= url("/c/{$ctx['slug']}/timeline?calendar=$uid") ?>">Show everything</a><?php endif ?>
+  <?php if ($filtered): ?><a href="<?= url("/{$ctx['path']}/timeline?calendar=$uid") ?>">Show everything</a><?php endif ?>
 </form>
 <?php if (!$years): ?>
 <p><?= $filtered ? 'Nothing matches this choice.' : ($ctx['can_edit'] ? 'No notes have a date yet. Add an event from the calendar, or open Date when you edit a note.' : 'Nothing here has been revealed yet.') ?></p>

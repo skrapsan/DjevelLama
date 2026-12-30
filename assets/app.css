@@ -67,6 +67,7 @@ h1 .icon { width: .85em; height: .85em; vertical-align: -.08em; color: var(--qui
 .switch button { background: none; border: 0; border-radius: 3px; padding: .25rem; font-weight: 400; }
 .switch [aria-pressed=true] { background: #fff; color: #2b2247; font-weight: 700; }
 .rail .tree ul { margin: 0; }
+.rail .tree + p { margin: 1.2rem 0 .2rem; }
 .rail .tree ul ul { padding-left: 1rem; }
 .tree li { position: relative; }
 .tree li > a { padding-left: 1.5rem; text-indent: -1.4rem; margin-left: 1.4rem; overflow-wrap: anywhere; }
@@ -98,6 +99,8 @@ form.stack + form.stack { margin-top: 3rem; }
 body:not(.has-rail) .narrow:only-of-type { margin-inline: auto; }
 .head { display: flex; gap: 1.5rem; justify-content: space-between; align-items: start; margin-bottom: 1.2rem; }
 .head h1, .head p { margin: 0; }
+.campaigns + .head, p + .head { margin-top: 2.5rem; }
+.head h2 { margin: 0; }
 .lead { max-width: 65ch; font: 1.3rem/1.45 var(--serif); }
 
 /* Controls */
@@ -191,6 +194,10 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .reveal fieldset { border: 0; padding: 0; margin: 0 0 .7rem; }
 .reveal legend { font-weight: 700; padding: 0; }
 .reveal label { display: block; padding: .15rem 0; }
+.reveal label.everyone:not(:nth-child(2)) { border-top: 1px solid var(--quiet); margin-top: .4rem; padding-top: .5rem; }
+.reveal fieldset small { display: block; line-height: 1.35; }
+.wikis { list-style: none; padding: 0; margin: 0; }
+.wikis li { padding: .2rem 0; }
 
 /* Images */
 .gallery { list-style: none; padding: 0; margin: 2.5rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 2rem 1.5rem; }
@@ -209,6 +216,14 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .waiting blockquote { margin: .6rem 0; padding-left: 1rem; border-left: 3px solid var(--line); }
 
 .providers { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1.5rem 0; }
+
+/* Missing links */
+.mentions { list-style: none; padding: 0; margin: 1.5rem 0; max-width: 52rem; }
+.mentions li { padding: .9rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.mentions h3 { margin: 0 0 .3rem; font-size: 1.2rem; }
+.mentions label { display: flex; gap: .7rem; align-items: baseline; padding: .3rem 0; font-weight: 400; }
+.mentions input { flex: none; }
+.mentions mark { background: color-mix(in srgb, var(--marigold) 40%, transparent); color: inherit; font-weight: 700; padding: 0 .15em; border-radius: .15em; }
 
 /* People */
 .face { display: inline-grid; place-items: center; vertical-align: middle; width: 1.8rem; height: 1.8rem; border-radius: 50%; object-fit: cover; color: #fff; font: 700 .95rem/1 var(--sans); }

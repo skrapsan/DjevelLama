@@ -563,3 +563,9 @@
     form.submit();
   });
 })();
+
+// Missing links: tick everything or nothing.
+document.querySelectorAll('[data-tick]').forEach(button => {
+  button.hidden = false;
+  button.addEventListener('click', () => button.form.querySelectorAll('[name="link[]"]').forEach(box => { box.checked = button.dataset.tick !== ''; }));
+});

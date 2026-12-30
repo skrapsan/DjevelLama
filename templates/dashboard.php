@@ -15,3 +15,15 @@
 <?php endforeach ?>
 </ul>
 <?php endif ?>
+<div class="head"><h2>Your worlds</h2><a class="button second" href="<?= url('/worlds/new') ?>">New world</a></div>
+<?php if (!$worlds): ?>
+<p>A world holds what several campaigns can share. You get one with your first campaign, or can start with the world itself.</p>
+<?php else: ?>
+<ul class="campaigns">
+<?php foreach ($worlds as $w): ?>
+  <li><a href="<?= url("/w/{$w['slug']}") ?>"><?= e($w['name']) ?></a>
+  <span><?= (int) $w['owner_id'] === (int) $user['id'] ? 'Owner' : 'Editor, owned by ' . e($w['owner']) ?>, <?= $w['notes'] == 1 ? 'one note' : (int) $w['notes'] . ' notes' ?> shared by its campaigns</span></li>
+<?php endforeach ?>
+</ul>
+<?php endif ?>
+<?php require __DIR__ . '/wikis.php' ?>

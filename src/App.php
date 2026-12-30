@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, NoteStore, Templates, Trash, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
 final class App
 {
@@ -23,6 +23,8 @@ final class App
     public SignUps $signUps;
     public NoteStore $notes;
     public Trash $trash;
+    public Reveals $reveals;
+    public Mentions $mentions;
     public ImageStore $images;
     public Templates $templates;
     public CampaignDate $date;
@@ -67,54 +69,68 @@ final class App
         ['GET', '/admin', AdminController::class, 'index'],
         ['POST', '/admin/users', AdminController::class, 'createUser'],
         ['POST', '/admin/users/(\d+)', AdminController::class, 'updateUser'],
+        ['GET', '/worlds/new', WorldController::class, 'createForm'],
+        ['POST', '/worlds/new', WorldController::class, 'create'],
+        ['GET', '/(w/[a-z0-9-]+)/settings', WorldController::class, 'settings'],
+        ['POST', '/(w/[a-z0-9-]+)/settings', WorldController::class, 'updateSettings'],
+        ['POST', '/(w/[a-z0-9-]+)/wiki', WorldController::class, 'wiki'],
+        ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)', WikiController::class, 'home'],
+        ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)/note/([a-z0-9]{12})', WikiController::class, 'show'],
+        ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)/image/([a-z0-9]{12})', WikiController::class, 'image'],
+        ['GET', '/wiki/([a-z0-9-]+(?:/c/[a-z0-9-]+)?)/timeline', WikiController::class, 'timeline'],
+        ['GET', '/wiki/([a-z0-9-]+)/search', WikiController::class, 'search'],
+        ['POST', '/(w/[a-z0-9-]+)/editors', WorldController::class, 'addEditor'],
+        ['POST', '/(w/[a-z0-9-]+)/editors/(\d+)', WorldController::class, 'removeEditor'],
         ['GET', '/campaigns/new', CampaignController::class, 'createForm'],
         ['POST', '/campaigns/new', CampaignController::class, 'create'],
-        ['GET', '/c/([a-z0-9-]+)', CampaignController::class, 'home'],
-        ['GET', '/c/([a-z0-9-]+)/settings', CampaignController::class, 'settings'],
-        ['POST', '/c/([a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
-        ['POST', '/c/([a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
-        ['POST', '/c/([a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
-        ['GET', '/c/([a-z0-9-]+)/trash', TrashController::class, 'index'],
-        ['POST', '/c/([a-z0-9-]+)/trash', TrashController::class, 'empty'],
-        ['GET', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})', TrashController::class, 'picture'],
-        ['POST', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})/restore', TrashController::class, 'restore'],
-        ['POST', '/c/([a-z0-9-]+)/trash/([\da-f-]{24})/remove', TrashController::class, 'remove'],
-        ['POST', '/c/([a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
-        ['POST', '/c/([a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
-        ['GET', '/c/([a-z0-9-]+)/templates', TemplateController::class, 'index'],
-        ['GET', '/c/([a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'form'],
-        ['POST', '/c/([a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'save'],
-        ['GET', '/c/([a-z0-9-]+)/search', NoteController::class, 'search'],
-        ['GET', '/c/([a-z0-9-]+)/images', ImageController::class, 'index'],
-        ['POST', '/c/([a-z0-9-]+)/images', ImageController::class, 'upload'],
-        ['GET', '/c/([a-z0-9-]+)/image/([a-z0-9]{12})', ImageController::class, 'show'],
-        ['POST', '/c/([a-z0-9-]+)/image/([a-z0-9]{12})/delete', ImageController::class, 'delete'],
-        ['GET', '/c/([a-z0-9-]+)/names', NoteController::class, 'names'],
-        ['POST', '/c/([a-z0-9-]+)/preview', NoteController::class, 'preview'],
-        ['GET', '/c/([a-z0-9-]+)/type/([a-z]+)', NoteController::class, 'index'],
-        ['GET', '/c/([a-z0-9-]+)/new', NoteController::class, 'createForm'],
-        ['POST', '/c/([a-z0-9-]+)/new', NoteController::class, 'create'],
-        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})', NoteController::class, 'show'],
-        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'editForm'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'update'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/delete', NoteController::class, 'delete'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/move', NoteController::class, 'move'],
-        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'form'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'save'],
-        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'form'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'save'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})/delete', MapController::class, 'delete'],
-        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar', CalendarController::class, 'form'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar', CalendarController::class, 'save'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/calendar/start', CalendarController::class, 'start'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/date', CalendarController::class, 'setDate'],
-        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/link', CalendarController::class, 'linkForm'],
-        ['POST', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/link', CalendarController::class, 'link'],
-        ['GET', '/c/([a-z0-9-]+)/timeline', CalendarController::class, 'timeline'],
-        ['POST', '/c/([a-z0-9-]+)/date', CalendarController::class, 'moveDate'],
-        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
-        ['GET', '/c/([a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
+        ['GET', '/([cw]/[a-z0-9-]+)', CampaignController::class, 'home'],
+        ['GET', '/(c/[a-z0-9-]+)/settings', CampaignController::class, 'settings'],
+        ['POST', '/(c/[a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
+        ['POST', '/(c/[a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
+        ['POST', '/(c/[a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
+        ['GET', '/([cw]/[a-z0-9-]+)/trash', TrashController::class, 'index'],
+        ['POST', '/([cw]/[a-z0-9-]+)/trash', TrashController::class, 'empty'],
+        ['GET', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})', TrashController::class, 'picture'],
+        ['POST', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})/restore', TrashController::class, 'restore'],
+        ['POST', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})/remove', TrashController::class, 'remove'],
+        ['POST', '/([cw]/[a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
+        ['POST', '/(c/[a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
+        ['GET', '/([cw]/[a-z0-9-]+)/templates', TemplateController::class, 'index'],
+        ['GET', '/([cw]/[a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'save'],
+        ['GET', '/([cw]/[a-z0-9-]+)/search', NoteController::class, 'search'],
+        ['GET', '/([cw]/[a-z0-9-]+)/images', ImageController::class, 'index'],
+        ['POST', '/([cw]/[a-z0-9-]+)/images', ImageController::class, 'upload'],
+        ['GET', '/([cw]/[a-z0-9-]+)/image/([a-z0-9]{12})', ImageController::class, 'show'],
+        ['POST', '/([cw]/[a-z0-9-]+)/image/([a-z0-9]{12})/delete', ImageController::class, 'delete'],
+        ['GET', '/([cw]/[a-z0-9-]+)/names', NoteController::class, 'names'],
+        ['POST', '/([cw]/[a-z0-9-]+)/preview', NoteController::class, 'preview'],
+        ['GET', '/([cw]/[a-z0-9-]+)/type/([a-z]+)', NoteController::class, 'index'],
+        ['GET', '/([cw]/[a-z0-9-]+)/new', NoteController::class, 'createForm'],
+        ['POST', '/([cw]/[a-z0-9-]+)/new', NoteController::class, 'create'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})', NoteController::class, 'show'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'editForm'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'update'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/delete', NoteController::class, 'delete'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/move', NoteController::class, 'move'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/pin', MapController::class, 'save'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})', MapController::class, 'save'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/pin/(p[0-9a-f]{6})/delete', MapController::class, 'delete'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/calendar', CalendarController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/calendar', CalendarController::class, 'save'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/calendar/start', CalendarController::class, 'start'],
+        ['POST', '/(c/[a-z0-9-]+)/note/([a-z0-9]{12})/date', CalendarController::class, 'setDate'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/link', CalendarController::class, 'linkForm'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/link', CalendarController::class, 'link'],
+        ['GET', '/([cw]/[a-z0-9-]+)/timeline', CalendarController::class, 'timeline'],
+        ['POST', '/(c/[a-z0-9-]+)/date', CalendarController::class, 'moveDate'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/mentions', MentionController::class, 'index'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/mentions', MentionController::class, 'link'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/history', NoteController::class, 'history'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/history/([0-9a-f-]+)', NoteController::class, 'revision'],
     ];
 
     public function __construct(private string $root)
@@ -172,6 +188,8 @@ final class App
             $this->images = new ImageStore($this->db, $files);
             $this->templates = new Templates($files);
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
+            $this->mentions = new Mentions($this->db, $this->notes, $this->markdown);
+            $this->reveals = new Reveals($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
@@ -249,6 +267,7 @@ final class App
         self::allowForms([]);
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: same-origin');
+        header('X-Robots-Tag: noindex, nofollow'); // also for pictures, which cannot say so themselves
         header('Cache-Control: private, no-store');
     }
 
@@ -286,7 +305,7 @@ final class App
     public static function back(): Redirect
     {
         $back = self::post('back');
-        return new Redirect(preg_match('#^/c/[\w/?=&%.+-]+$#D', $back) ? $back : '/');
+        return new Redirect(preg_match('#^/[cw]/[\w/?=&%.+-]+$#D', $back) ? $back : '/');
     }
 
     public static function flash(string $message): void

@@ -32,7 +32,7 @@ final class Trash
             }
             if (is_file("$dir/$name")) {
                 // Deleted before the trash remembered where things came from. It may be a secret of any campaign in the world.
-                $seesOld ??= !$this->db->value("SELECT 1 FROM {campaigns} c LEFT JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? AND m.role IN ('gm','cogm')
+                $seesOld ??= !$c['is_world'] && !$this->db->value("SELECT 1 FROM {campaigns} c LEFT JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? AND m.role IN ('gm','cogm')
                     WHERE c.world_id = ? AND m.user_id IS NULL LIMIT 1", [$userId, $c['world_id']]);
                 $item = $seesOld ? $this->item("$dir/$name", substr($name, 16), null, $home) : null;
                 $id = substr($name, 0, 15) . '-' . substr(sha1($name), 0, 8);

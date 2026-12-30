@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\Redirect;
-use DjevelLama\Notes\{NoteException, Pins, Viewer, WikiLinks};
+use DjevelLama\Notes\{NoteException, Pins, Reveals, Viewer, WikiLinks};
 
 /** Adds, moves and removes pins on a map. NoteController shows the map itself. */
 final class MapController extends Controller
@@ -71,33 +71,32 @@ final class MapController extends Controller
             http_response_code(204);
             return;
         }
-        $db = $this->app->db;
-        $db->transaction(function () use ($db, $c, $uid, $id, $pin): void {
-            if (!$pin['hidden']) {
-                // In every campaign, so that hiding it later never brings back an old reveal.
-                $db->run('DELETE FROM {reveals} WHERE note_uid = ? AND secret_key = ?', [$uid, $id]);
-                return;
+        if ($pin['hidden']) {
+            $to = $this->chosen($c);
+            if (!$c['is_world']) {
+                $this->app->reveals->set($c, $uid, $id, array_values(array_diff($to, [Reveals::EVERYONE])));
             }
-            $db->run('DELETE FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ?', [$c['id'], $uid, $id]);
-            foreach ($this->chosen($c) as $userId) {
-                $db->run('INSERT INTO {reveals} VALUES (?,?,?,?,UTC_TIMESTAMP())', [$c['id'], $uid, $id, $userId]);
+            if ($c['may_publish']) {
+                $this->app->reveals->setPublic($map, $id, in_array(Reveals::EVERYONE, $to, true));
             }
-        });
-        throw new Redirect("/c/$slug/note/$uid");
+        } else {
+            $this->app->reveals->forget($uid, $id);
+        }
+        throw new Redirect("/$slug/note/$uid");
     }
 
     public function delete(string $slug, string $uid, string $id): void
     {
         [$c, $map] = $this->map($slug, $uid);
         $this->app->notes->changePins($c, $map, fn (array $pins): array => array_diff_key($pins, [$id => true]));
-        $this->app->db->run('DELETE FROM {reveals} WHERE note_uid = ? AND secret_key = ?', [$uid, $id]);
-        throw new Redirect("/c/$slug/note/$uid");
+        $this->app->reveals->forget($uid, $id);
+        throw new Redirect("/$slug/note/$uid");
     }
 
-    /** @return list<int> the ticked users, 0 being the whole party */
+    /** @return list<int> the ticked users, 0 being the whole party and -1 everyone */
     private function chosen(array $c): array
     {
-        $allowed = [0, ...array_map(fn ($p) => (int) $p['id'], $c['players'])];
+        $allowed = [Reveals::EVERYONE, 0, ...array_map(fn ($p) => (int) $p['id'], $c['players'])];
         return array_values(array_intersect($allowed, array_map('intval', array_filter((array) ($_POST['to'] ?? []), 'is_string'))));
     }
 
@@ -109,6 +108,7 @@ final class MapController extends Controller
         if ($map === null || $map['type'] !== 'map') {
             throw App::notFound();
         }
+        $c['may_publish'] = Reveals::mayPublish($c, $map);
         return [$c, $map, Pins::read($this->app->notes->read($c, $map)[0]->meta)];
     }
 
@@ -116,7 +116,7 @@ final class MapController extends Controller
     {
         $gm = new Viewer($this->app->db, (int) $c['id'], true, 0);
         $hit = $this->app->notes->names($c)[WikiLinks::key($pin['note'])] ?? null;
-        $to ??= array_map('intval', array_column($this->app->db->all('SELECT user_id FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ?', [$c['id'], $map['uid'], $id === '' ? '-' : $id]), 'user_id'));
+        $to ??= $this->app->reveals->of($c, $map)[$id === '' ? '-' : $id] ?? [];
         $this->app->render('pin', ['title' => $id === '' ? 'New pin' : 'Change pin', 'ctx' => $c, 'note' => $map, 'id' => $id, 'pin' => $pin, 'error' => $error, 'to' => $to,
             'choice' => $choice ?? ($pin['note'] === '' ? '' : ($hit['uid'] ?? 'keep')), 'choices' => $this->app->notes->tree($c, $gm)->flat()]);
     }

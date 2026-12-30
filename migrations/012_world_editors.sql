@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS {world_editors} (
+  world_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (world_id, user_id),
+  FOREIGN KEY (world_id) REFERENCES {worlds} (id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES {users} (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

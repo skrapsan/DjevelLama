@@ -57,7 +57,7 @@ final class NoteStore
     /** Maps a note name to a note row, preferring this campaign over the world and titles over aliases. */
     public function names(array $c): array
     {
-        $rows = $this->db->all('SELECT x.name_key, n.uid, n.title, n.type FROM {note_names} x JOIN {notes} n ON n.id = x.note_id
+        $rows = $this->db->all('SELECT x.name_key, n.uid, n.title, n.type, n.campaign_id FROM {note_names} x JOIN {notes} n ON n.id = x.note_id
             WHERE n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?)
             ORDER BY x.is_alias DESC, n.campaign_id IS NOT NULL, n.id DESC', [$c['world_id'], $c['id']]);
         return array_column($rows, null, 'name_key');
@@ -181,7 +181,7 @@ final class NoteStore
                 }
             }
             // A world note may not become private to one campaign: others may already use it.
-            $campaignId = $in['scope'] === 'campaign' && ($note === null || $note['campaign_id'] !== null) ? (int) $c['id'] : null;
+            $campaignId = $in['scope'] === 'campaign' && !$c['is_world'] && ($note === null || $note['campaign_id'] !== null) ? (int) $c['id'] : null;
             $clash = $this->db->one('SELECT n.uid FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
                 WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ? AND n.uid <> ?',
                 [WikiLinks::key($title), $c['world_id'], $campaignId, $note['uid'] ?? '']);
@@ -327,6 +327,26 @@ final class NoteStore
         });
     }
 
+    /** Changes the text or properties of a note, if nobody has changed the file since it was read. The old version is kept. */
+    public function changeText(array $c, array $note, string $baseHash, callable $change): void
+    {
+        $this->files->locked($c, function () use ($c, $note, $baseHash, $change): void {
+            [$doc, $hash] = $this->read($c, $note);
+            if (!hash_equals($hash, $baseHash)) {
+                throw new NoteException('Someone else has changed this note.');
+            }
+            $before = [$doc->meta, $doc->body];
+            $change($doc);
+            if ($before === [$doc->meta, $doc->body]) {
+                return;
+            }
+            $dir = $this->files->dir($c);
+            $this->keepRevision($dir, $note['uid'], "$dir/{$note['path']}");
+            WorldFiles::write("$dir/{$note['path']}", $doc->toString());
+            $this->index((int) $c['world_id'], $note['campaign_id'] === null ? null : (int) $note['campaign_id'], $note['path'], $doc);
+        });
+    }
+
     /**
      * Follows months to their new place after a calendar has changed, in every note with a date in it and every link between calendars.
      *
@@ -430,6 +450,7 @@ final class NoteStore
     {
         if (preg_match('/^[a-z0-9]{12}$/D', $uid) && !$this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid])) {
             $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$uid]);
+            $this->db->run('DELETE FROM {public_reveals} WHERE note_uid = ?', [$uid]);
             WorldFiles::removeFolder($this->files->dir($c) . "/.history/$uid");
         }
     }
