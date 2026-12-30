@@ -45,14 +45,20 @@ final class Mailer
         if ($from === '') {
             return false;
         }
-        $sent = @mail($to, mb_encode_mimeheader($subject, 'UTF-8'), chunk_split(base64_encode($text)), [
+        $email = [$to, mb_encode_mimeheader($subject, 'UTF-8'), chunk_split(base64_encode($text)), [
             'From' => "DjevelLama <$from>",
             'Message-ID' => '<' . bin2hex(random_bytes(12)) . strrchr($from, '@') . '>',
             'MIME-Version' => '1.0',
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Transfer-Encoding' => 'base64',
             'Auto-Submitted' => 'auto-generated',
-        ], "-f$from");
+        ]];
+        try {
+            $sent = @mail(...$email, additional_params: "-f$from");
+        } catch (\TypeError) {
+            // Some web hosts, Uniweb among them, replace the last argument with null, and PHP then refuses to send.
+            $sent = @mail(...$email);
+        }
         if (!$sent) {
             error_log('An email could not be sent: ' . (error_get_last()['message'] ?? 'no reason given'));
         }
