@@ -116,6 +116,7 @@ function withoutStyles(html) {
  * @param {() => void} o.changed
  * @param {() => void} o.moved the cursor or the selection moved
  * @param {?(files: File[]) => void} o.addImages
+ * @param {?object} o.pairs which brackets and quotes come in pairs, from assets/app.js
  */
 export function mount(o) {
   let source, view, start, original, pictures = {}, linkWords = '';
@@ -311,6 +312,35 @@ export function mount(o) {
     markRule(/(?:^|[\s(])(\*\*([^\s*](?:[^*]*[^\s*])?)\*\*)$/, M.strong), markRule(/(?:^|[\s(])(\*([^\s*](?:[^*]*[^\s*])?)\*)$/, M.em), markRule(/(?:^|[\s(])(`([^`]+)`)$/, M.code),
   ] });
 
+  // ---- Brackets and quotes in pairs. Not `, which has its own rule above. ----
+  const around = ($a, $b = $a) => [$a.parent.textBetween(0, $a.parentOffset, '\n', '\ufffc'), $b.parent.textBetween($b.parentOffset, $b.parent.content.size, '\n', '\ufffc')];
+  const pair = (v, from, to, c) => {
+    if (!o.pairs || c.length !== 1 || c === '`' || v.composing) return false;
+    const { doc, tr } = v.state, $from = doc.resolve(from), $to = doc.resolve(to);
+    if (!$from.parent.isTextblock || !$from.sameParent($to)) return false;
+    const [before, after] = around($from, $to);
+    if (from !== to) {
+      const close = o.pairs.wraps(c);
+      if (!close) return false;
+      tr.insertText(close, to).insertText(c, from);
+      v.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1, to + 1)));
+      return true;
+    }
+    if (o.pairs.skips(c, before, after)) { v.dispatch(tr.setSelection(TextSelection.create(doc, from + 1))); return true; }
+    const close = o.pairs.closing(c, before, after);
+    if (!close) return false;
+    tr.insertText(c + close, from, to);
+    v.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1)).scrollIntoView());
+    return true;
+  };
+  const unpair = (state, dispatch) => {
+    const { $from, empty, from } = state.selection;
+    if (!o.pairs || !empty || !$from.parent.isTextblock || !o.pairs.empty(...around($from))) return false;
+    dispatch?.(state.tr.delete(from - 1, from + 1));
+    return true;
+  };
+  keys.Backspace = chainCommands(across, unpair);
+
   const plugin = new Plugin({
     filterTransaction: tr => !tr.docChanged || tr.getMeta('wholeSecret') || tr.getMeta('history$') || tr.getMeta('load') || !breaksOut(tr),
     appendTransaction: (trs, old, state) => {
@@ -329,7 +359,7 @@ export function mount(o) {
         return DecorationSet.create(s.doc, shown);
       },
       handleTextInput(v, from, to, text) {
-        if (!crosses(v.state.selection)) return false;
+        if (!crosses(v.state.selection)) return pair(v, from, to, text);
         const tr = deleteAcross(v.state);
         v.dispatch(tr.insertText(text));
         return true;

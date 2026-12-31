@@ -48,7 +48,7 @@ Any new feature that shows note content must filter through `Viewer` and get a l
 - `SignUps` keeps requests for an account in `sign_ups`, apart from `users`, until an administrator approves them. Only the owner of an address is told that it is in use, by email. What a stranger writes is never sent to the address they typed, so the form cannot be used to send spam.
 - `Providers` asks Google or Discord who someone is, and `Identities` keeps which of their accounts belong to whom, by the id that never changes. An account is never connected because the email address is the same. The owner connects it with the password, so nobody can take over an account with an address they got hold of elsewhere.
 - Someone who only uses Google or Discord has an empty `password_hash`. `Auth::mustConfirm()` then asks for a fresh login instead of the password. Use it before every change to an account.
-- Pictures of users are in `data/pictures`, named by a random id that is new for every picture. Only people in a campaign together, and administrators, can open them.
+- Pictures of users are in `data/pictures`, named by a random id that is new for every picture. Only people in a campaign together, and administrators, can open them. Those of campaigns and worlds are kept the same way, and `PictureController::logo` decides who can open them.
 - `Auth::allows()` limits how often something can be done in 15 minutes. `Captcha` guards forms that people can send without logging in. Each solution counts once, and only for the visitor who got the challenge.
 
 ## Code

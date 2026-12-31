@@ -12,6 +12,7 @@
     <label>Belongs to <select name="scope"><option value="world">The world, for all its campaigns</option><option value="campaign"<?= $in['scope'] === 'campaign' ? ' selected' : '' ?>>This campaign only</option></select></label>
     <?php endif ?>
   </div>
+  <label>Other names <input name="aliases" value="<?= e($in['aliases']) ?>" placeholder="The Old Keep, Castle Black"><small>Nicknames, titles or short forms, with a comma between each. A name cannot contain a comma itself. Links to these names, such as [[The Old Keep]], also lead here. Only game masters see this list.</small></label>
   <div class="field" data-only="map">
     <label>Map picture <select name="image"><option value="">None yet</option><?php foreach (array_unique([...array_filter([$in['image']], 'strlen'), ...$images]) as $i): ?><option<?= $i === $in['image'] ? ' selected' : '' ?>><?= e($i) ?></option><?php endforeach ?></select></label>
     <label class="button second" data-add-map hidden>Upload a picture<input type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
@@ -41,7 +42,7 @@
     <div class="bar"><label for="body">Text</label>
       <label class="button second" data-add-image hidden>Add image<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
       <span class="placement" role="group" aria-label="Picture placement" hidden><button type="button" class="second" data-place="left">Left</button><button type="button" class="second" data-place="center">Centre</button><button type="button" class="second" data-place="right">Right</button></span>
-      <button type="button" class="second" data-wrap="secret" hidden>Make secret</button>
+      <button type="button" class="second" data-wrap="secret" hidden>Add a secret</button>
       <button type="button" class="second" data-toggle-preview aria-pressed="false" hidden>Preview</button>
       <button type="button" class="second" data-visual-toggle aria-pressed="false" hidden>Visual editor</button></div>
     <textarea id="body" name="body" rows="22" spellcheck="true"><?= "\n" . e($in['body']) ?></textarea>
@@ -51,10 +52,7 @@
     <small data-visual-help hidden>Type <code>[[</code> to link to a note, and click a link to change it. Lines with <code>{{hints}}</code> are seen only here. The note is still saved as Markdown.</small>
   </div>
   <label>Properties <textarea name="properties" rows="4" placeholder="Region: [[The Northern Reach]]"><?= "\n" . e($in['properties']) ?></textarea><small>One “Name: value” per line. Anyone who can see the note can see these.</small></label>
-  <div class="row">
-    <label class="grow">Tags <input name="tags" value="<?= e($in['tags']) ?>"><small>Separate with commas. Seen by anyone who can see the note.</small></label>
-    <label class="grow">Other names <input name="aliases" value="<?= e($in['aliases']) ?>"><small>Links to these names also lead here. Only game masters see this list.</small></label>
-  </div>
+  <label>Tags <input name="tags" value="<?= e($in['tags']) ?>"><small>Separate with commas. Seen by anyone who can see the note.</small></label>
   <div class="row"><button>Save note</button> <a href="<?= url($note ? "/{$ctx['path']}/note/{$note['uid']}" : "/{$ctx['path']}") ?>">Cancel</a></div>
 </form>
 <?php if ($note): ?>

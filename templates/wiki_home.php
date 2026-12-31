@@ -8,5 +8,5 @@
 <?php endforeach ?>
 <?php if (!$wiki['id'] && $wiki['sections']): ?>
 <section><h2>Campaigns</h2>
-<ul class="notes"><?php foreach ($wiki['sections'] as $s): ?><li><a href="<?= url("/{$wiki['main_path']}/c/{$s['slug']}") ?>"><?= e($s['name']) ?></a></li><?php endforeach ?></ul></section>
+<ul class="cards"><?php foreach ($wiki['sections'] as $s): ?><?= card($s, "/{$wiki['main_path']}/c/{$s['slug']}", "A campaign in {$wiki['world_name']}") ?><?php endforeach ?></ul></section>
 <?php endif ?>

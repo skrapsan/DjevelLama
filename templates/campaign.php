@@ -3,7 +3,7 @@
 <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/{$ctx['path']}/new") ?>">New note</a><?php endif ?></div>
 <?php if ($ctx['summary']): ?><p class="lead"><?= nl2br(e($ctx['summary'])) ?></p><?php endif ?>
 <?php if ($ctx['is_world']): ?><p>Everything here belongs to the world, so all its campaigns can use it. Players see nothing until it is revealed in their campaign, or to everyone.</p>
-<?php if ($campaigns): ?><p>Your campaigns here: <?= implode(', ', array_map(fn ($x) => '<a href="' . url("/c/{$x['slug']}") . '">' . e($x['name']) . '</a>', $campaigns)) ?></p><?php endif ?><?php endif ?>
+<?php if ($campaigns): ?><section><h2>Your campaigns here</h2><ul class="cards"><?php foreach ($campaigns as $x): ?><?= card($x, "/c/{$x['slug']}", DjevelLama\Controllers\Controller::ROLES[$x['role']], $x['summary']) ?><?php endforeach ?></ul></section><?php endif ?><?php endif ?>
 <?php if ($ctx['wiki_on']): ?><p><a href="<?= url("/wiki/{$ctx['world_slug']}") ?>">Public wiki of <?= e($ctx['world_name']) ?></a></p>
 <?php elseif ($ctx['can_edit']): ?><p class="quiet">The public wiki of <?= e($ctx['world_name']) ?> is off. <a href="<?= url("/wiki/{$ctx['world_slug']}") ?>">See how it would look</a></p><?php endif ?>
 <?php if ($ctx['members']): ?><ul class="members" aria-label="Members">

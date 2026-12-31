@@ -15,6 +15,17 @@ final class Reveals
     {
     }
 
+    /** The classes that give what is hidden, or revealed to some, the party or everyone, its own colour and pattern. */
+    public static function look(array $to): string
+    {
+        return match (true) {
+            $to === [] => 'is-hidden',
+            in_array(self::EVERYONE, $to, true) => 'is-revealed to-everyone',
+            in_array(0, $to, true) => 'is-revealed to-party',
+            default => 'is-revealed to-some',
+        };
+    }
+
     /** @return array<string,list<int>> secret key, or '' for the note itself => user ids */
     public function of(array $c, array $note): array
     {

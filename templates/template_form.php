@@ -7,7 +7,7 @@
   <div class="field">
     <div class="bar"><label for="body">Text</label>
       <button type="button" class="second" data-wrap="hint" hidden>Make hint</button>
-      <button type="button" class="second" data-wrap="secret" hidden>Make secret</button>
+      <button type="button" class="second" data-wrap="secret" hidden>Add a secret</button>
       <button type="button" class="second" data-visual-toggle aria-pressed="false" hidden>Visual editor</button></div>
     <p class="upload-status" role="status"></p>
     <textarea id="body" name="body" rows="22" spellcheck="true"><?= "\n" . e($in['body']) ?></textarea>

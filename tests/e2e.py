@@ -386,7 +386,7 @@ def shown(b, query, cal=cal):  # the calendar alone, without the sidebar
 war = note('WARNOTE', 'The siege.', 'event', **day('first', '29', '1', '1491'), **day('last', '2', '3'))
 check('an event can last several days', '29 HAMMERMONTH – 2 Alturiak 1491 DR, 5 days' in gm.text and 'Players see this date once you reveal' not in gm.text)
 feasting = note('FEASTNOTE', 'Food.', 'event', **day('first', '', '2', '1480'), yearly='1')
-check('the month shows both, also on festival days', re.search('class="event-bar is-event span-[12] goes-on is-secret"[^>]*title="WARNOTE"', shown(gm, 'year=1491&month=1')) and re.search('class="during is-secret"[^>]*>.*?FEASTNOTE', gm.text) and re.search('class="event-bar is-event span-[12] goes-back', shown(gm, 'year=1491&month=3')) and 'WARNOTE' not in shown(gm, 'year=1492&month=1') and 'FEASTNOTE' in shown(gm, 'year=1492&month=1'))
+check('the month shows both, also on festival days', re.search('class="event-bar of-world span-[12] goes-on is-secret"[^>]*title="WARNOTE"', shown(gm, 'year=1491&month=1')) and re.search('class="during of-world is-secret"[^>]*>.*?FEASTNOTE', gm.text) and re.search('class="event-bar of-world span-[12] goes-back', shown(gm, 'year=1491&month=3')) and 'WARNOTE' not in shown(gm, 'year=1492&month=1') and 'FEASTNOTE' in shown(gm, 'year=1492&month=1'))
 check('but not before the first year', 'FEASTNOTE' not in shown(gm, 'year=1479&month=1') and 'FEASTNOTE' in shown(gm, 'year=1480&month=1'))
 bad = lambda **kw: gm.post(C + '/new', title='Bad date', body='KEEPME', type='event', scope='world', tags='', aliases='', properties='', hash='', **kw)
 check('a last day before the first is explained', bad(**day('first', '5', '1', '1491'), **day('last', '4')).status == 422 and 'The last day is before' in gm.text and 'KEEPME' in gm.text and re.search(r'name="first_day" value="5"', gm.text))
@@ -406,6 +406,18 @@ check('players do not see hidden events', not re.search(events, months(alice)) a
 reveal(war, '', ids['Alice']); reveal(game, '', ids['Bob'])
 seen_by = months(alice)
 check('Alice sees the revealed event only', 'WARNOTE' in shown(alice, 'year=1491&month=1') and not re.search('FEASTNOTE|GAMENOTE|is-secret|Add an event', seen_by) and '29 HAMMERMONTH – 2 Alturiak' in alice.go(war).text)
+def part(t): return t.split('id="calendar"')[1].split('</section>')[0]
+t = part(shown(gm, 'year=1491&month=1&day=30&view=week'))
+check('a week shows its days and events', 'month week' in t and 'WARNOTE' in t and 'aria-current="true">Week' in t and 1 < t.count('class="to-day"') < 30 and 'rel="next"' in t and 'view=week' in re.search(r'href="([^"]*)" rel="next"', t)[1])
+nxt = html.unescape(re.search(r'href="[^"?]*\?([^"#]*)#calendar" rel="next"', t)[1])
+t2 = part(shown(gm, nxt))
+check('the next week follows without a gap', not set(re.findall(r'class="to-day" href="([^"]*)"', t)) & set(re.findall(r'class="to-day" href="([^"]*)"', t2)) and html.unescape(re.search(r'href="[^"?]*\?([^"#]*)#calendar" rel="prev"', t2)[1]).replace('view=week', 'view=day') in html.unescape(t))
+t = part(shown(gm, 'year=1491&month=1&day=30&view=day'))
+check('a day shows its events', 'WARNOTE' in t and '<table' not in t and 'Add an event on' in t and 'Nothing on this day' in shown(gm, 'year=1491&month=1&day=5&view=day'))
+t = part(shown(gm, 'year=1491&month=3&day=30&view=day'))
+check('world and campaign have their own colours', 'class="of-campaign' in t and 'GAMENOTE' in t and 'GAMENOTE' not in shown(gm, 'year=1491&month=3&day=30&view=day&only=world') and 'GAMENOTE' in shown(gm, 'year=1491&month=3&day=30&view=day&only=campaign') and 'WARNOTE' not in shown(gm, 'year=1491&month=1&day=30&view=week&only=campaign'))
+check('no view shows players what is hidden', all(not re.search('FEASTNOTE|GAMENOTE|is-secret|Add an event|add-here|New event', part(shown(alice, f'year={y}&month={m}&day={d}&view={v}{o}'))) for v in ('week', 'day') for y, m, d in ((1491, 1, 30), (1491, 3, 30), (1491, 2, 1)) for o in ('', '&only=campaign', '&only=world')) and 'WARNOTE' in shown(alice, 'year=1491&month=1&day=30&view=week'))
+check('odd views are the month', all(shown(gm, q) and gm.status == 200 for q in ('view=year', 'view=week&year=0&month=1', 'view=day&year=1&month=1&day=1', 'view=week&year=1&month=1&day=1', 'view[]=week', 'only[]=x&view=week')))
 check('without the calendar, Bob does not see its date', 'Played 20 December 2026' in bob.go(game).text and not re.search(r'HAMMERMONTH|Alturiak|\b149[12]\b|' + cal, bob.text))
 gm.go('/campaigns/new'); w1 = re.search(r'name="world_id" value="([1-9]\d*)"> Midgård', gm.text)[1]
 gm.post('/campaigns/new', name='Third', summary='', world_name='', world_id=w1)
@@ -852,6 +864,7 @@ reveal(C + lair[len(W):], '', '0')
 check('the whole party is not everyone', alice.go(C + lair[len(W):]).status == 200 and gm.go(P).status == 200 and 'Lair' not in gm.text and gm.go(pw(lair)).status == 404)
 public(pub)
 check('everyone includes the players of all campaigns', 'is-revealed' in gm.text and 'TOWNTEXT' in alice.go(C + pub[len(W):]).text and 'BELOWTEXT' not in alice.text and 'Revealed to everyone' in gm.go('/c/second' + pub[len(W):]).text)
+check('each choice has its own look', 'to-everyone' in gm.go(pub).text and 'to-party' in gm.go(C + lair[len(W):]).text and not re.search('to-(everyone|party|some)', alice.go(C + pub[len(W):]).text.split('<main')[1] + alice.go(C + lair[len(W):]).text.split('<main')[1]))
 check('there is a preview while it is off', 'This wiki is off' in gm.go(pw(pub)).text and 'TOWNTEXT' in gm.text and all(gone(b, p) for b in (anon, alice) for p in off))
 check('only an editor turns it on', try_post(alice, W + '/wiki', on='1') == 404 and gone(anon, P))
 gm.post(W + '/wiki', W + '/settings', on='1')
@@ -860,6 +873,9 @@ SECRET = r'BELOWTEXT|DEEPERTEXT|OTHERTEXT|Below|Deeper|LAIRTEXT|DIARYTEXT|INNTEX
 t = anon.go(pw(pub)).text
 check('without anything hidden', not re.search(SECRET, t) and 'Wiki Inn</a>' not in t and 'Lair</a>' not in t and 'Diary</a>' not in t and 'Linked from' not in t)
 check('and search engines are told to stay away', anon.headers['X-Robots-Tag'] == 'noindex, nofollow' and 'content="noindex, nofollow"' in t and 'no-store' in anon.headers['Cache-Control'])
+listed = anon.go('/wiki').text
+check('all public worlds are on one page', anon.status == 200 and P + '"' in listed and 'Log in' in listed and 'noindex' in listed)
+check('only those with the wiki on', 'Second' not in listed and listed.count('class="card"') == 1 and 'Gunnar' not in listed)
 check('hidden pages look like missing ones', all(gone(anon, p) for p in (pw(inn2), pw(lair), pw(diary), P + '/note/zzzzzzzzzzzz', P + '/c/aesir-rising', P + '/c/nothing', P + '/image/' + pic['hidden'], P + '/image/' + cpic)))
 check('pictures follow the text', anon.go(P + '/image/' + pic['pic']).raw[:4] == b'\x89PNG' and anon.headers['X-Robots-Tag'] == 'noindex, nofollow')
 check('search finds only what is public', all('/note/' not in re.sub(r'(?s)<nav class="rail".*?</nav>', '', anon.go(P + '/search?q=' + q).text) for q in ('BELOWTEXT', 'DEEPERTEXT', 'OTHERTEXT', 'LAIRTEXT', 'DIARYTEXT', 'INNTEXT')) and 'TOWNTEXT' in re.sub(r'(?s)<header.*?</header>', '', anon.go(P + '/search?q=TOWNTEXT').text) and '/note/' in anon.go(P + '/search?q=%23coast').text)
@@ -903,6 +919,25 @@ check('rebuilding the index changes nothing', 'BELOWTEXT' in anon.go(pw(pub)).te
 public(pub, on=False)
 check('and it can be hidden again', gone(anon, pw(pub)) and gone(anon, P + '/image/' + pic['pic']) and alice.go(C + pub[len(W):]).status == 404 and 'Wiki Town' not in anon.go(P).text)
 check('nothing can be sent to the wiki', anon.go(P, {'a': 'b'}, {'Sec-Fetch-Site': 'same-origin'}).status == 404)
+
+# Pictures of campaigns and worlds
+def logo(b, page, tag='main'): m = re.search(r'<img class="cover" src="[^"]*(/logo/\w{24})"', b.go(page).text.split('<main')[-1] if tag == 'main' else b.go(page).text); return m and m[1]
+gm.upload(W + '/picture', 'w.png', png((1, 2, 3)), W + '/settings'); wl = logo(gm, W + '/settings')
+gm.upload(C + '/picture', 'c.png', png((3, 2, 1)), C + '/settings'); cl = logo(gm, C + '/settings')
+check('campaigns and worlds get a picture', wl and cl and wl != cl and gm.go(wl).raw[:4] == b'\x89PNG' and wl in gm.go('/').text and cl in gm.text)
+check('members see it', alice.go(cl).status == 200 and alice.go(wl).status == 200 and cl in alice.go(C).text)
+check('and so does the wiki', wl in anon.go('/wiki').text and wl in anon.go(P).text and anon.go(wl).status == 200 and anon.go(cl).status == 200 and cl in anon.go(P).text)
+check('only the one who runs it can change it', try_post(alice, C + '/picture', action='remove') in (403, 404) and try_post(alice, W + '/picture', action='remove') == 404 and gm.go(cl).status == 200)
+gm.upload(C + '/picture', 'x.png', b'<svg onload="x"/>', C + '/settings')
+check('and only to a picture', 'Only JPEG' in gm.text and gm.go(cl).status == 200)
+public(diary, on=False); public(ses, on=False) if 'ses' in globals() else None
+check('a campaign with nothing public keeps its picture to itself', gone(anon, cl) and alice.go(cl).status == 200 and cl not in anon.go(P).text)
+public(diary)
+gm.post(W + '/wiki', W + '/settings', on='0')
+check('so does a world without a wiki', gone(anon, wl) and gone(anon, cl) and wl not in anon.go('/wiki').text and 'No worlds here are public' in anon.text and alice.go(wl).status == 200)
+gm.post(W + '/wiki', W + '/settings', on='1')
+gm.post(C + '/picture', C + '/settings', action='remove'); gm.post(W + '/picture', W + '/settings', action='remove')
+check('and it can be removed', gm.go(cl).status == 404 and gm.go(wl).status == 404 and 'class="cover face-' in gm.go('/').text)
 
 # Maps, calendars and the timeline in the wiki
 def main(b, p): return b.go(p).text.split('<main')[-1]
@@ -952,6 +987,7 @@ check('a calendar opens where something happens', 'WEVENT' in t and 'name="year"
 check('and shows only what is public', not re.search('WHIDDEN|WSESSION|Current date|is-secret|hidden from|Add an event|Make this|Change months|Hidden Calendar', t))
 t = main(anon, pw(wc) + '?year=7&month=3&day=9#calendar')
 check('nor is the current date of a campaign there', not re.search('current date|WSESSION', t, re.I) and 'WHIDDEN' not in main(anon, pw(wc) + '?year=7&month=3&day=5'))
+check('no view of a public calendar shows more', all(not re.search('WHIDDEN|WSESSION|current date|is-secret|of-campaign|/new\\?|New event', main(anon, f'{pw(wc)}?year=7&month=3&day={d}&view={v}{o}'), re.I) for d in (4, 5, 9) for v in ('week', 'day') for o in ('', '&only=campaign')) and 'WEVENT' in main(anon, pw(wc) + '?year=7&month=3&day=4&view=week'))
 t = main(anon, P + '/timeline')
 check('the timeline has public events', 'WEVENT' in t and not re.search('WHIDDEN|WSESSION|treason|Current date|New event|Hidden Calendar|is-secret', t) and '/timeline"' in anon.text)
 check('also when asking for hidden things', not re.search('WHIDDEN|treason', main(anon, P + '/timeline?tag=treason')) and 'Hidden Calendar' not in main(anon, P + '/timeline?calendar=' + wc2[-12:]))

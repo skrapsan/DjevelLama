@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: milestone 4 of 10.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline and the visual editor work. Custom fields, player journals, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor and public wikis work. Custom fields, player journals, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -96,7 +96,7 @@ Create a note of the type **Maps** and choose or upload its picture. On the save
 - To hide any pin, choose **Only those I choose** in its form. Tick nobody to keep it hidden, and reveal it later under **On this map**, to the party or to single players. A linked note must be revealed too. In a map shared by several campaigns, the pin is then hidden in all of them, and each campaign reveals it separately.
 - A pin can link to another map. The smaller map then has a **Zoom out to** link back to that place on the larger one. Other pinned notes have **Show on map**. Players get these links only when they can see the pin.
 
-For game masters, red pins are hidden from players and green ones are revealed. The pins are stored as `pins` in the map's file. Earlier versions of a note bring back its text, not its pins.
+For game masters, the pins show who can see them: red for nobody, brown for some players, green for the whole party and blue for everyone. Notes and secrets use the same colours, each with its own pattern. The pins are stored as `pins` in the map's file. Earlier versions of a note bring back its text, not its pins.
 
 ## Calendars
 
@@ -104,7 +104,7 @@ Create a note of the type **Calendars**, and start from our own calendar, from 1
 
 - **Festival days** are listed among the months, where they fall in the year, but have no weekday. One that only happens in leap years has 0 days, and 1 in leap years.
 - **Moons** need the number of days between full moons, such as 29.53, and one day with a full moon. The month view marks full, new and half moons.
-- **The current date** belongs to one campaign, also when several share the calendar. Choose a day and then **Make this the current date**. Move it from the calendar or the campaign's front page.
+- **The current date** belongs to one campaign, also when several share the calendar. Open a day and choose **Make this the current date**. Move it from the calendar or the campaign's front page.
 
 Players see the calendar and the current date once you reveal the calendar's note. If you move or rename a month, the current date follows it. If you remove the month, you are asked to set the date again.
 
@@ -112,11 +112,13 @@ The rules are stored as `calendar` in the note's file, and the current date in t
 
 ## Events and sessions
 
-Any note can have a date in the game world. Open **Date** in the editor and write the first day, and a last day if it lasts longer. **Repeats every year** suits festivals and birthdays. To add an event straight from the calendar, choose a day and then **Add an event on this day**.
+Any note can have a date in the game world. Open **Date** in the editor and write the first day, and a last day if it lasts longer. **Repeats every year** suits festivals and birthdays. To add an event straight from the calendar, open a day and choose **Add an event on this day**, or press **+** on the day.
 
 A **session** starts on the campaign's current date, and also has the date you played. Tick the box under the date to move the current date to the session's last day when you save.
 
 The calendar shows a note on all its days. Players see it there only when the note is revealed to them, and see dates only when the calendar is revealed too. Moving the current date never reveals anything. For game masters, a dashed outline marks notes that nobody else can see.
+
+Switch between **Month**, **Week** and **Day** above the calendar. The world's notes have one colour and the campaign's another. Choose either name to see only those. Dates have no time of day, so a day lists its events without hours.
 
 When you change a calendar, dates follow their months. If a day or month is removed, the calendar lists the notes whose dates no longer exist.
 
@@ -144,9 +146,13 @@ Open a world under **Your worlds** on the front page, or from its name above the
 
 The owner is whoever created the world. Under **Editors and settings**, the owner can rename it and add other users as editors. Editors can read and change all notes of the world, secrets included, but not notes that belong to a campaign they are not in.
 
+## Pictures of campaigns and worlds
+
+A campaign's game master and a world's owner can add a logo or picture under **Members and settings** or **Editors and settings**. It is shown on the cards on the front page and above the sidebar. Members can see it. Others can see the picture of a world while its wiki is on, and of a campaign once it has something in that wiki.
+
 ## The public wiki
 
-Each world can have a wiki that anyone can read without logging in. It is off until the world's owner or an editor turns it on under **Editors and settings**. It is then linked from the front page and from the world's campaigns. Search engines are asked to leave it out, but anyone with the address can open it.
+Each world can have a wiki that anyone can read without logging in. It is off until the world's owner or an editor turns it on under **Editors and settings**. It is then linked from the login page, the front page and the world's campaigns, and listed at `/wiki` with all other public worlds. Search engines are asked to leave it out, but anyone with the address can open it.
 
 The wiki shows only what is revealed to **Everyone**, a choice of its own beside the whole party and single players. Notes and secrets are chosen one by one, and a picture follows the text that shows it.
 

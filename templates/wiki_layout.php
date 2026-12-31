@@ -16,9 +16,10 @@
   <form class="find" action="<?= url("/{$wiki['main_path']}/search") ?>" role="search">
     <input type="search" name="q" value="<?= e($q ?? '') ?>" placeholder="Search this wiki" aria-label="Search this wiki">
   </form>
-  <nav aria-label="Account"><a href="<?= url('/') ?>"><?= $user ? 'Your campaigns' : 'Log in' ?></a></nav>
+  <nav aria-label="Account"><a href="<?= url('/wiki') ?>">Public worlds</a> <a href="<?= url('/') ?>"><?= $user ? 'Your campaigns' : 'Log in' ?></a></nav>
 </header>
 <nav class="rail" aria-label="Wiki">
+  <?php if ($wiki['picture'] !== null): ?><?= cover($wiki) ?><?php endif ?>
   <a class="campaign" href="<?= url("/{$wiki['main_path']}") ?>"><?= e($wiki['world_name']) ?></a>
   <p><?= $wiki['id'] ? e($wiki['name']) : 'Public wiki' ?></p>
   <input type="checkbox" id="contents"><label for="contents">Contents</label>

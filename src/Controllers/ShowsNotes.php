@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
-use DjevelLama\Notes\{CampaignDate, Document, Hints, NoteDate, NoteException, Pins, Secrets, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Hints, NoteDate, NoteException, Pins, Reveals, Secrets, Viewer, WikiLinks};
 
 /** Turns the text of notes into HTML with only what the viewer may see. */
 trait ShowsNotes
@@ -54,8 +54,8 @@ trait ShowsNotes
                 continue;
             }
             $to = $reveals[$node['key']] ?? [];
-            $state = $v->seesAll && !$to ? 'hidden' : 'revealed';
-            $html .= '<section class="secret is-' . $state . '"><header><h4>' . e(Hints::strip($node['title']) ?: 'Secret') . '</h4>';
+            // Players are not told who else can see it.
+            $html .= '<section class="secret ' . ($v->seesAll ? Reveals::look($to) : 'is-revealed') . '"><header><h4>' . e(Hints::strip($node['title']) ?: 'Secret') . '</h4>';
             if ($v->seesAll && $reveals !== null) {
                 $html .= $node['key'] === Secrets::UNKEYED ? '<span>Rebuild the index to be able to reveal this</span>'
                     : NoteController::revealControl($c, $uid, $node['key'], $to);
@@ -123,11 +123,22 @@ trait ShowsNotes
                 'choice' => $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
                 'to' => $to,
                 'note_hidden' => $noteTo === [] && !$c['is_world'],
-                'state' => $c['is_world'] ? ($hit === null && $p['note'] !== '' ? 'is-missing' : ($to === [] ? 'is-hidden' : '')) : (!$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
-                    : (self::anyoneInBoth($to ?? [0], $noteTo ?? [0]) ? 'is-revealed' : 'is-hidden'))),
+                'state' => $c['is_world'] ? ($hit === null && $p['note'] !== '' ? 'is-missing' : ($to === null ? '' : Reveals::look($to))) : (!$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
+                    : self::narrowest($to, $noteTo))),
             ];
         }
         return ['src' => "$base/image/{$image['uid']}", 'width' => (int) $image['width'], 'height' => (int) $image['height'], 'pins' => $pins];
+    }
+
+    /** How it looks when someone must be let in by both of two lists. Null lets everyone in. */
+    private static function narrowest(?array $a, ?array $b): string
+    {
+        [$a, $b] = [$a ?? [Reveals::EVERYONE], $b ?? [Reveals::EVERYONE]];
+        if (!self::anyoneInBoth($a, $b)) {
+            return Reveals::look([]);
+        }
+        $looks = [Reveals::look($a), Reveals::look($b)];
+        return array_find(['is-revealed to-some', 'is-revealed to-party', 'is-revealed to-everyone'], fn ($l) => in_array($l, $looks, true));
     }
 
     /** Whether two lists of user ids overlap, where 0 stands for the whole party and -1 for everyone. */

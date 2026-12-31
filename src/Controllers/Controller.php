@@ -59,9 +59,9 @@ abstract class Controller
     private function world(string $slug): array
     {
         $user = $this->app->auth->requireUser();
-        $w = $this->app->db->one("SELECT w.id, w.name, w.wiki_on, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
+        $w = $this->app->db->one("SELECT w.id, w.name, w.picture, w.wiki_on, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
             WHERE w.slug = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))", [$user['id'], $slug, $user['id'], $user['id']]) ?? throw App::notFound();
-        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'],
+        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'],
             'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'is_world' => true, 'edits_world' => true, 'is_gm' => true, 'can_edit' => true,
             'members' => [], 'players' => [], 'view_as' => null, 'viewer' => new Viewer($this->app->db, 0, true, 0)];
     }
@@ -72,16 +72,17 @@ abstract class Controller
         return (bool) $this->app->db->value('SELECT 1 FROM {worlds} w WHERE w.id = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))', [$worldId, $userId, $userId]);
     }
 
-    /** @return list<array> the worlds with a public wiki that is on */
+    /** @return list<array> the worlds with a public wiki that is on, and how many notes it has */
     protected function wikis(): array
     {
-        return $this->app->db->all('SELECT slug, name FROM {worlds} WHERE wiki_on = 1 ORDER BY name');
+        return $this->app->db->all("SELECT w.id, w.slug, w.name, w.picture, (SELECT COUNT(*) FROM {notes} n JOIN {public_reveals} p ON p.note_uid = n.uid AND p.campaign_id = COALESCE(n.campaign_id, 0) AND p.secret_key = ''
+            WHERE n.world_id = w.id) AS notes FROM {worlds} w WHERE w.wiki_on = 1 ORDER BY w.name");
     }
 
     /** @return list<array> the campaigns of this world that the user is in, with their role */
     protected function campaignsIn(array $c): array
     {
-        return $this->app->db->all('SELECT c.name, c.slug, m.role FROM {campaigns} c JOIN {members} m ON m.campaign_id = c.id WHERE c.world_id = ? AND m.user_id = ? ORDER BY c.name', [$c['world_id'], $this->app->auth->user()['id']]);
+        return $this->app->db->all('SELECT c.id, c.name, c.slug, c.picture, c.summary, m.role FROM {campaigns} c JOIN {members} m ON m.campaign_id = c.id WHERE c.world_id = ? AND m.user_id = ? ORDER BY c.name', [$c['world_id'], $this->app->auth->user()['id']]);
     }
 
     /** For everything that writes or shows unfiltered notes. */

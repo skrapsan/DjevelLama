@@ -76,9 +76,13 @@
 <h2>Login with Google and Discord</h2>
 <?php if (!DjevelLama\Providers::possible()): ?><p>This needs the PHP extension <code>curl</code>. Ask your web host to turn it on.</p>
 <?php else: ?><p>Get a client ID and a client secret from each service you want to use, and its button appears on the login page. The <a href="https://github.com/skrapsan/DjevelLama/blob/main/docs/LOGIN.md">guide</a> shows how. New people still need an invite, or your approval if sign-up is open.</p>
-<?php foreach (DjevelLama\Providers::NAMES as $id => $name): ?>
+<p><strong>You have to do something first.</strong> Neither button works until you have registered this site with the service, which is free, and copied two keys from there to here.</p>
+<?php $setUp = ['google' => ['https://console.cloud.google.com/auth/clients', 'Google Cloud console', 'https://support.google.com/cloud/answer/15549257', 'Google’s own article'],
+    'discord' => ['https://discord.com/developers/applications', 'Discord developer portal', 'https://docs.discord.com/developers/topics/oauth2', 'Discord’s own article']];
+foreach (DjevelLama\Providers::NAMES as $id => $name): [$portal, $portalName, $article, $articleName] = $setUp[$id]; ?>
 <form method="post" action="<?= url("/admin/login/$id") ?>" class="stack"><?= csrf() ?>
   <h3><?= e($name) ?> is <?= $logins[$id] ? 'on' : 'off' ?></h3>
+  <p>Register the site in the <a href="<?= $portal ?>" target="_blank" rel="noopener"><?= $portalName ?></a>. See the <a href="https://github.com/skrapsan/DjevelLama/blob/main/docs/LOGIN.md#<?= $id ?>" target="_blank" rel="noopener">steps for <?= $name ?></a>, or <a href="<?= $article ?>" target="_blank" rel="noopener"><?= $articleName ?></a>. All open in a new tab.</p>
   <label>Redirect address <input readonly value="<?= e(($logins[$id] ? $siteUrl : $here) . "/login/$id/back") ?>" data-select><small>Copy this to <?= e($name) ?> exactly as it is.</small></label>
   <label>Client ID <input name="client_id" value="<?= e($logins[$id]) ?>" maxlength="200" required autocomplete="off"></label>
   <label>Client secret <input name="client_secret" type="password" maxlength="200"<?= $logins[$id] ? '' : ' required' ?> autocomplete="new-password"><?php if ($logins[$id]): ?><small>Saved. Leave this empty to keep it.</small><?php endif ?></label>

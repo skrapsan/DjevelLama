@@ -10,7 +10,7 @@ use DjevelLama\Notes\{Calendar, CampaignDate, Document, NoteException, SameDay, 
 /** Sets up calendars and moves the campaign's current date. NoteController shows the calendar itself. */
 final class CalendarController extends Controller
 {
-    /** What the month view needs, from the address and the campaign's current date. */
+    /** What the month, week and day views need, from the address and the campaign's current date. */
     public static function view(App $app, array $c, array $note, Document $doc, Viewer $v): array
     {
         try {
@@ -34,13 +34,29 @@ final class CalendarController extends Controller
         $day = [$year, $month, $number('day') ?? 0];
         $page = $cal->page($year, $month);
         $chosen = $cal->valid($day) ? $day : null;
-        $shown = $chosen ?? $today;
-        $from = $cal->number([$year, $page['before'][0] ?? $page['month'], 1]);
-        $last = array_last($page['after']) ?? $page['month'];
+        $view = in_array(App::query('view'), ['week', 'day'], true) ? App::query('view') : 'month';
+        $days = [];
+        if ($view !== 'month') {
+            $chosen ??= $number('year') === null && $at !== null && $cal->valid($at) ? $at : [$year, $page['month'], 1];
+            $days = $view === 'week' ? $cal->week($chosen) : [$chosen];
+            [$year] = $chosen;
+            $from = $cal->number($days[0]);
+            $to = $cal->number(array_last($days));
+            [$back, $next] = array_map(fn ($n) => $cal->valid($d = $cal->date($n)) ? $d : null, [$from - 1, $to + 1]);
+        } else {
+            $from = $cal->number([$year, $page['before'][0] ?? $page['month'], 1]);
+            $last = array_last($page['after']) ?? $page['month'];
+            $to = $cal->number([$year, $last, $cal->daysIn($year, $last)]);
+            [$back, $next] = [$cal->turn($year, $page['month'], -1), $cal->turn($year, $page['month'], 1)];
+        }
+        $shown = $view === 'week' ? null : $chosen ?? $today;
         $on = $shown === null ? 0 : $cal->number($shown);
-        return ['calendar' => $cal, 'error' => '', 'year' => $year, 'today' => $today, 'lost' => $mine && $today === null, 'other' => $now !== null && !$mine ? $now['note'] : null,
-            'chosen' => $chosen, 'shown' => $shown, 'events' => CampaignDate::between($dated, $from, $cal->number([$year, $last, $cal->daysIn($year, $last)])),
-            'on_day' => $shown === null ? [] : CampaignDate::between($dated, $on, $on),
+        // Only a campaign has notes of two kinds in its calendars: its own and those of the world.
+        $only = (int) $c['id'] !== 0 && in_array(App::query('only'), ['world', 'campaign'], true) ? App::query('only') : '';
+        $picked = $only === '' ? $dated : array_filter($dated, fn ($d) => ($d['note']['campaign_id'] === null) === ($only === 'world'));
+        return ['calendar' => $cal, 'error' => '', 'view' => $view, 'days' => $days, 'back' => $back, 'next' => $next, 'only' => $only, 'year' => $year, 'today' => $today, 'lost' => $mine && $today === null, 'other' => $now !== null && !$mine ? $now['note'] : null,
+            'chosen' => $chosen, 'shown' => $shown, 'events' => CampaignDate::between($picked, $from, $to),
+            'on_day' => $shown === null ? [] : CampaignDate::between($picked, $on, $on),
             'misfits' => $c['can_edit'] ? array_column(self::misfits($dated, $note['uid']), 'note') : [],
             'elsewhere' => $shown === null ? [] : $app->date->elsewhere($c, $v, $note['uid'], $shown, $shown), 'links' => $c['can_edit'] ? self::links($all = $app->date->calendars($c, $v), $note['uid']) : [],
             'can_link' => $c['can_edit'] && $all[$note['uid']]['same'] === null && count($all) > count($app->date->linked($c, $v, $note['uid'])),

@@ -159,6 +159,28 @@ final class Calendar
         return ((($this->firstWeekday + $this->count($date, true)) % $n) + $n) % $n;
     }
 
+    /**
+     * The days of the week a date is in, with the festival days that fall among them. Without weekdays, up to ten days of the month.
+     *
+     * @return list<array{int,int,int}> at most 30 days
+     */
+    public function week(array $date): array
+    {
+        $n = $this->number($date);
+        if (!$this->weekdays) {
+            $first = $date[2] - ($date[2] - 1) % 10;
+            return array_map(fn ($d) => [$date[0], $date[1], $d], range($first, min($first + 9, $this->daysIn($date[0], $date[1]))));
+        }
+        $days = [$date];
+        for ($i = $n - 1; $this->weekday($days[0]) !== 0 && count($days) < 30 && $this->valid($d = $this->date($i)); $i--) {
+            array_unshift($days, $d);
+        }
+        for ($i = $n + 1; count($days) < 30 && $this->valid($d = $this->date($i)) && $this->weekday($d) !== 0; $i++) {
+            $days[] = $d;
+        }
+        return $days;
+    }
+
     public function format(array $date, bool $weekday = false): string
     {
         $day = $weekday ? $this->weekday($date) : null;
