@@ -83,6 +83,22 @@ final class Document
         return array_filter($this->properties(), fn ($v) => !Hints::in($v));
     }
 
+    /** What is written in the fields of each game system. @return array<string,array<string,string>> */
+    public function stats(): array
+    {
+        $out = [];
+        $stats = $this->meta['stats'] ?? [];
+        foreach (is_array($stats) ? $stats : [] as $system => $fields) {
+            foreach (is_array($fields) ? $fields : [] as $k => $v) {
+                $v = is_array($v) ? implode(', ', array_filter($v, 'is_scalar')) : (string) $v;
+                if (trim($v) !== '') {
+                    $out[(string) $system][(string) $k] = $v;
+                }
+            }
+        }
+        return $out;
+    }
+
     /** @return array<string,string> */
     public function properties(): array
     {

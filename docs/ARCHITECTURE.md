@@ -6,13 +6,14 @@
 data/worlds/<world>/Locations/Harbour Inn.md            shared by every campaign in the world
 data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaign
 data/worlds/<world>/images/…                             pictures; campaigns have their own images folder too
+data/worlds/<world>/.fields/<set>.yaml                   its own sets of fields, and changes to the ready-made ones
 data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
 data/worlds/<world>/.trash/<time>-<random>/…            a deleted note or picture, and info.json with its old path
 ```
 
 Each note is Markdown with YAML properties at the top. File names match titles, so a world folder also opens as an Obsidian vault. After changing files outside DjevelLama, use **Rebuild index**.
 
-The tables `notes`, `note_names`, `note_links`, `note_images`, `note_chunks`, `note_dates` and `images` can be rebuilt from the files. Accounts, memberships, invites, reveals and each campaign's current date exist only in the database.
+The tables `notes`, `note_names`, `note_links`, `note_images`, `note_chunks`, `note_dates`, `note_stats` and `images` can be rebuilt from the files. Accounts, memberships, invites, reveals and each campaign's current date exist only in the database.
 
 The early specification ZIP in this repository describes XML as the source of truth. That was replaced by Markdown.
 
@@ -28,6 +29,8 @@ The early specification ZIP in this repository describes XML as the source of tr
 - `src/Notes/ImageStore.php` opens a picture for a player only if a passage they can see shows it. Addresses use a random id, since file names can be spoilers.
 - `src/Notes/Pins.php` reads a map's pins from its file. A pin that names a note is left out for players who cannot see that note, label included. A pin marked `hidden` also needs a row in `reveals`, with the pin's id as the secret.
 - `src/Notes/CampaignDate.php` gives a campaign's current date only to those who can see the calendar's note. The same goes for the date of a note, `src/Notes/NoteDate.php`, which also needs the note itself to be visible. `src/Notes/SameDay.php` converts between calendars, and `CampaignDate::linked()` leaves out those the viewer cannot see. `src/Notes/Calendar.php` does the arithmetic.
+- `src/Notes/Fields.php` has the sets of fields for game systems, and `src/Notes/Systems.php` the ready-made ones. A note keeps its values under `stats`, by system and field name. In `note_chunks` and `note_links` the secret of such a value is a key for the field (`~…`), not for its group, and `Viewer` asks `Fields::ruler()` which group the field is in now. So a change to a set counts at once without a new index. A hidden group is in `reveals` with a key made from its name (`+…`). A field that is in no group, belongs to another system or is in a set that cannot be read is hidden from players. Renaming a group or field in a ready-made set hides what people have written in it, so do not do that lightly.
+- A list may be filtered only on values the viewer can see, or the filter tells what they are. `NoteStore::stats()` takes care of that.
 - A hidden note and a missing note give players the same page.
 - `src/Notes/Tree.php` places a note at the top level when its parent is hidden, rather than under a visible grandparent.
 - Observers see what the whole party knows. Administrators manage accounts, and see the name, world and game master of every campaign, but cannot read campaigns they are not in.

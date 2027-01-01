@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ImageController, InstallController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, ImageController, InstallController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, ImageStore, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
 final class App
 {
@@ -27,6 +27,7 @@ final class App
     public Mentions $mentions;
     public ImageStore $images;
     public Templates $templates;
+    public Fields $fields;
     public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
@@ -101,6 +102,12 @@ final class App
         ['GET', '/([cw]/[a-z0-9-]+)/templates', TemplateController::class, 'index'],
         ['GET', '/([cw]/[a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'form'],
         ['POST', '/([cw]/[a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'save'],
+        ['GET', '/([cw]/[a-z0-9-]+)/fields', FieldController::class, 'index'],
+        ['POST', '/([cw]/[a-z0-9-]+)/fields', FieldController::class, 'create'],
+        ['GET', '/([cw]/[a-z0-9-]+)/fields/([a-z0-9-]{2,20})', FieldController::class, 'show'],
+        ['POST', '/([cw]/[a-z0-9-]+)/fields/([a-z0-9-]{2,20})', FieldController::class, 'update'],
+        ['GET', '/([cw]/[a-z0-9-]+)/fields/([a-z0-9-]{2,20})/([a-z]+)', FieldController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/fields/([a-z0-9-]{2,20})/([a-z]+)', FieldController::class, 'save'],
         ['GET', '/([cw]/[a-z0-9-]+)/search', NoteController::class, 'search'],
         ['GET', '/([cw]/[a-z0-9-]+)/images', ImageController::class, 'index'],
         ['POST', '/([cw]/[a-z0-9-]+)/images', ImageController::class, 'upload'],
@@ -188,8 +195,9 @@ final class App
             $this->signUps = new SignUps($this->db, $this->settings, $this->mail, $this->auth, $this->identities);
             $this->markdown = new Markdown();
             $files = new WorldFiles($this->dataDir);
+            $this->fields = new Fields($this->db, $files);
             $this->images = new ImageStore($this->db, $files);
-            $this->templates = new Templates($files);
+            $this->templates = new Templates($files, $this->fields);
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
             $this->mentions = new Mentions($this->db, $this->notes, $this->markdown);
             $this->reveals = new Reveals($this->db);

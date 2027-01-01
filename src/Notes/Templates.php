@@ -6,7 +6,7 @@ namespace DjevelLama\Notes;
 /** What a new note of each type starts with. A world's own templates are files in its .templates folder. */
 final class Templates
 {
-    public function __construct(private WorldFiles $files)
+    public function __construct(private WorldFiles $files, private Fields $fields)
     {
     }
 
@@ -21,7 +21,7 @@ final class Templates
             $doc = null;
             $error = $e->getMessage();
         }
-        $doc ??= new Document([], Types::template($type));
+        $doc ??= new Document([], Types::template($type, $this->fields->has($c, $type)));
         return ['body' => $doc->body, 'properties' => $doc->propertyLines(), 'tags' => implode(', ', $doc->list('tags')), 'own' => $raw !== null, 'hash' => sha1((string) $raw), 'error' => $error];
     }
 

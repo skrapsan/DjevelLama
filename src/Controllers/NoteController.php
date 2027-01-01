@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, Document, Hints, ImageStore, NoteDate, NoteException, Pins, Reveals, Secrets, Types, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Fields, Hints, ImageStore, NoteDate, NoteException, Pins, Reveals, Secrets, Types, Viewer, WikiLinks};
 
 final class NoteController extends Controller
 {
@@ -17,8 +17,11 @@ final class NoteController extends Controller
         if (!Types::valid($type)) {
             throw App::notFound();
         }
-        $this->app->render('notes', ['title' => Types::plural($type), 'ctx' => $c, 'type' => $type,
-            'notes' => $this->app->notes->visible($c, $c['viewer'], $type), 'status' => $this->status($c), 'looks' => array_map(Reveals::look(...), $this->audiences($c))]);
+        $notes = $this->app->notes->visible($c, $c['viewer'], $type);
+        [$notes, $list] = $this->byFields($c, $type, $notes);
+        $resolver = $this->resolver($c, $c['viewer']);
+        $this->app->render('notes', ['title' => Types::plural($type), 'ctx' => $c, 'type' => $type, 'list' => $list, 'show' => fn (string $x): string => $this->value($x, $resolver),
+            'notes' => $notes, 'status' => $this->status($c), 'looks' => array_map(Reveals::look(...), $this->audiences($c))]);
     }
 
     public function search(string $slug): void
@@ -54,6 +57,7 @@ final class NoteController extends Controller
         $backlinks = $this->app->notes->backlinks($c, $note, $c['viewer']);
         $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
         $this->app->render('note', ['campaigns' => $c['is_world'] ? array_filter($this->campaignsIn($c), fn ($x) => in_array($x['role'], ['gm', 'cogm'], true)) : [], 'hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
+            'stats' => $this->stats($c, $c['viewer'], $note, $doc, $resolver, $reveals),
             'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $c['viewer']) : null,
             'when' => $this->when($c, $doc),
@@ -78,7 +82,7 @@ final class NoteController extends Controller
         }
         $this->form($c, null, self::dateFields($first, '') + ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'parent' => $parent['uid'] ?? '',
             'scope' => ($parent['campaign_id'] ?? null) !== null ? 'campaign' : Types::defaultScope($type),
-            'aliases' => '', 'image' => '', 'hash' => ''] + $this->app->templates->get($c, $type));
+            'aliases' => '', 'image' => '', 'hash' => '', 'stats' => []] + $this->app->templates->get($c, $type));
     }
 
     public function create(string $slug): void
@@ -138,7 +142,7 @@ final class NoteController extends Controller
         $c = $this->campaignAsGm($slug);
         $note = $this->note($c, $uid);
         $key = App::post('secret');
-        if ($key !== '' && !in_array($key, $this->app->notes->secretKeys($note), true)) {
+        if ($key !== '' && !in_array($key, [...$this->app->notes->secretKeys($note), ...$this->app->fields->groupKeys($c, $note['type'])], true)) {
             throw App::notFound();
         }
         $allowed = [0, ...array_map(fn ($p) => (int) $p['id'], $c['players'])];
@@ -208,6 +212,7 @@ final class NoteController extends Controller
         foreach (['type', 'title', 'scope', 'parent', 'aliases', 'tags', 'properties', 'body', 'image', 'hash', ...array_keys(self::dateFields(null, '')), 'move_today'] as $k) {
             $in[$k] = App::post($k);
         }
+        $in['stats'] = Fields::fromForm($_POST['stats'] ?? []);
         try {
             $props = Document::readProperties($in['properties']);
             $split = fn (string $s): array => (new Document(['x' => $s], ''))->list('x');
@@ -239,8 +244,89 @@ final class NoteController extends Controller
             $parents = array_filter($parents, fn ($p) => $p[1]['campaign_id'] === null);
         }
         $now = $this->app->date->get($c, $gm);
-        $this->app->render('note_form', ['starters' => $note ? null : $this->app->templates->starters($c), 'calendars' => $calendars = $this->app->date->calendars($c, $gm), 'today' => $now && $now['date'] ? self::dateFields(new NoteDate($now['note']['uid'], $now['date'], $now['date']), '') : null,
+        $this->app->render('note_form', ['fieldsets' => $this->fieldsets($c, $in), 'starters' => $note ? null : $this->app->templates->starters($c), 'calendars' => $calendars = $this->app->date->calendars($c, $gm), 'today' => $now && $now['date'] ? self::dateFields(new NoteDate($now['note']['uid'], $now['date'], $now['date']), '') : null,
             'lostCalendar' => $note !== null && $this->datedElsewhere($c, $note, $calendars), 'parents' => $parents, 'title' => $note ? "Edit {$note['title']}" : 'New note', 'ctx' => $c, 'note' => $note, 'in' => $in, 'error' => $error, 'notice' => $notice, 'maxBytes' => ImageStore::maxBytes(), 'images' => array_column($this->app->images->all($c), 'name')]);
+    }
+
+    /**
+     * The fields for every type, so the form can change with the type. A campaign has its own system, a world those of all its
+     * campaigns. What is written for other systems is not in the form, and saving keeps it.
+     *
+     * @return list<array{system:string,name:string,type:string,groups:array,left:array<string,string>}>
+     */
+    private function fieldsets(array $c, array $in): array
+    {
+        $out = [];
+        $sets = $this->app->fields->sets($c);
+        $used = $this->app->fields->used($c);
+        foreach (array_unique([...$used, ...($c['is_world'] ? array_map('strval', array_keys($in['stats'])) : [])]) as $id) {
+            foreach (array_keys(Types::ALL) as $type) {
+                [$groups, $left] = Fields::arrange($sets[$id]['types'][$type] ?? [], $in['stats'][$id] ?? []);
+                $left = $type === $in['type'] ? $left : [];
+                if ($groups || $left) {
+                    $out[] = ['system' => $id, 'name' => $sets[$id]['name'] ?? $id, 'type' => $type, 'groups' => $groups, 'left' => $left];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Filters and sorts a list by the fields chosen in the address. Only what the viewer can see counts, so nobody can find
+     * out a hidden value by filtering on it.
+     *
+     * @return array{list<array>,array{fields:array<string,array{name:string,system:string}>,rows:list<array>,sort:string,down:bool,columns:list<string>,values:array,all:int}}
+     */
+    private function byFields(array $c, string $type, array $notes): array
+    {
+        $values = $this->app->notes->stats($c, $c['viewer'], $type);
+        $used = array_fill_keys(array_merge([], ...array_map(array_keys(...), array_values($values))), true);
+        $fields = [];
+        foreach ($this->app->fields->used($c) as $id) {
+            $set = $this->app->fields->sets($c)[$id];
+            foreach ($set['types'][$type] ?? [] as $g) {
+                foreach ($g['fields'] as $f) {
+                    $key = Fields::fieldKey($id, $type, $f);
+                    if (isset($used[$key])) {
+                        $fields[$key] = ['name' => $f, 'system' => $set['name']];
+                    }
+                }
+            }
+        }
+        $get = fn (string $k, int $i): string => is_string($_GET[$k][$i] ?? null) ? mb_substr(trim($_GET[$k][$i]), 0, 100) : '';
+        $rows = [];
+        for ($i = 0; $i < 4; $i++) {
+            if (isset($fields[$get('field', $i)])) {
+                $rows[] = ['field' => $get('field', $i), 'from' => $get('from', $i), 'to' => $get('to', $i), 'has' => $get('has', $i)];
+            }
+        }
+        $all = count($notes);
+        foreach ($rows as $r) {
+            $from = Fields::number($r['from']);
+            $to = Fields::number($r['to']);
+            if ($from !== null || $to !== null || $r['has'] !== '') {
+                $notes = array_filter($notes, function ($n) use ($r, $from, $to, $values): bool {
+                    $x = $values[$n['uid']][$r['field']] ?? null;
+                    return $x !== null && ($from === null || ($x['number'] !== null && $x['number'] >= $from)) && ($to === null || ($x['number'] !== null && $x['number'] <= $to))
+                        && ($r['has'] === '' || mb_stripos($x['value'], $r['has']) !== false);
+                });
+            }
+        }
+        $sort = isset($fields[App::query('sort')]) ? App::query('sort') : '';
+        $down = App::query('down') === '1';
+        if ($sort !== '') {
+            usort($notes, function ($a, $b) use ($values, $sort, $down): int {
+                [$x, $y] = [$values[$a['uid']][$sort] ?? null, $values[$b['uid']][$sort] ?? null];
+                if ($x === null || $y === null) {
+                    return ($x === null) <=> ($y === null); // those without it are last, whichever way
+                }
+                // Numbers before words.
+                $d = [$x['number'] === null, $x['number']] <=> [$y['number'] === null, $y['number']] ?: strnatcasecmp($x['value'], $y['value']);
+                return $down ? -$d : $d;
+            });
+        }
+        $columns = array_values(array_unique([...array_column($rows, 'field'), ...array_filter([$sort], 'strlen')]));
+        return [array_values($notes), ['fields' => $fields, 'rows' => $rows, 'sort' => $sort, 'down' => $down, 'columns' => $columns, 'values' => $values, 'all' => $all]];
     }
 
     /** The date as the fields of the form. A month is written as calendar:number, so choosing it also chooses the calendar. */
@@ -310,7 +396,7 @@ final class NoteController extends Controller
     private static function toForm(Document $doc, array $note): array
     {
         return ['type' => $note['type'], 'title' => $note['title'], 'parent' => (string) $note['parent_uid'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
-            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $doc->propertyLines(), 'body' => $doc->body,
+            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $doc->propertyLines(), 'body' => $doc->body, 'stats' => $doc->stats(),
             'image' => is_string($doc->meta['image'] ?? null) ? $doc->meta['image'] : ''];
     }
 

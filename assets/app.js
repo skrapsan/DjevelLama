@@ -456,6 +456,7 @@
   const showFields = () => {
     const type = form.elements.type.value;
     form.querySelectorAll('[data-only]').forEach(f => { f.hidden = f.dataset.only !== type; });
+    form.querySelectorAll('[data-fields]').forEach(f => { f.hidden = f.disabled = f.dataset.fields !== type; });
     form.querySelectorAll('[data-not]').forEach(f => { f.hidden = f.dataset.not === type; });
   };
   form.elements.type.addEventListener('change', () => {

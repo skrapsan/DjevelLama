@@ -51,6 +51,14 @@
     <small data-markdown-help>Markdown. Link with [[Note title]] or [[Note title|other words]]. Show a picture with ![[file.jpg]], or ![[file.jpg|300]] for a width. Add <code>|left</code>, <code>|right</code> or <code>|center</code> to place it, with the text around it. Text between <code>:::secret Title</code> and <code>:::</code> stays hidden until you reveal it. Lines with <code>{{hints}}</code> are seen only here.<?php if (!$note): ?> <a href="<?= url("/{$ctx['path']}/templates") ?>">Change what new notes start with</a>.<?php endif ?></small>
     <small data-visual-help hidden>Type <code>[[</code> to link to a note, and click a link to change it. Lines with <code>{{hints}}</code> are seen only here. The note is still saved as Markdown.</small>
   </div>
+  <?php foreach ($fieldsets as $f): $on = $f['type'] === $in['type']; ?>
+  <fieldset class="fields" data-fields="<?= $f['type'] ?>"<?= $on ? '' : ' hidden disabled' ?>><legend><?= e($f['name']) ?></legend>
+    <?php foreach ([...$f['groups'], ...($f['left'] ? [['name' => 'Not fields in this set', 'open' => null, 'fields' => $f['left']]] : [])] as $g): ?>
+    <div class="group" role="group" aria-label="<?= e($g['name']) ?>"><h3><?= e($g['name']) ?></h3> <small><?= $g['open'] === null ? 'Only game masters see these. Empty one to remove it.' : ($g['open'] ? 'Seen by everyone who can see the note.' : 'Hidden until you reveal it.') ?></small>
+      <div class="inputs"><?php foreach ($g['fields'] as $k => $v): ?><label><?= e($k) ?> <input name="stats[<?= e($f['system']) ?>][<?= e(rawurlencode((string) $k)) ?>]" value="<?= e($v) ?>"></label><?php endforeach ?></div></div>
+    <?php endforeach ?>
+  </fieldset>
+  <?php endforeach ?>
   <label>Properties <textarea name="properties" rows="4" placeholder="Region: [[The Northern Reach]]"><?= "\n" . e($in['properties']) ?></textarea><small>One “Name: value” per line. Anyone who can see the note can see these.</small></label>
   <label>Tags <input name="tags" value="<?= e($in['tags']) ?>"><small>Separate with commas. Seen by anyone who can see the note.</small></label>
   <div class="row"><button>Save note</button> <a href="<?= url($note ? "/{$ctx['path']}/note/{$note['uid']}" : "/{$ctx['path']}") ?>">Cancel</a></div>

@@ -17,6 +17,7 @@
       <small><?= $w['campaigns'] === null ? 'No campaigns yet' : 'Used by ' . e($w['campaigns']) ?></small></label>
     <?php endforeach ?>
   </fieldset>
+  <label>Game system <select name="system"><option value="">Same as the world</option><option value="none"<?= ($_POST['system'] ?? '') === 'none' ? ' selected' : '' ?>>None</option><?php foreach (\DjevelLama\Notes\Systems::all() as $k => $s): ?><option value="<?= e($k) ?>"<?= $k === ($_POST['system'] ?? '') ? ' selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach ?></select><small>Gives notes fields for statistics, such as armour class. You can change it later.</small></label>
   <p class="quiet">Only members can read a campaign. Administrators of this site can see its name, its world and who runs it.</p>
   <button>Create campaign</button>
 </form>

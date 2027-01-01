@@ -1,5 +1,5 @@
 <?php use DjevelLama\Notes\Types; ?>
-<h1>Template for <?= e(mb_strtolower(Types::plural($of))) ?></h1>
+<h1>Template for <?= e(lcfirst(Types::plural($of))) ?></h1>
 <?php if ($in['error']): ?><p class="error" role="alert"><?= e($in['error']) ?></p><?php endif ?>
 <form method="post" class="stack editor" action="<?= url("/{$ctx['path']}/templates/$of") ?>"
   data-names="<?= url("/{$ctx['path']}/names") ?>" data-editor="<?= asset('editor.js') ?>" data-choice="<?= url('/visual-editor') ?>"<?= $user['visual_editor'] ? ' data-visual' : '' ?>><?= csrf() ?>

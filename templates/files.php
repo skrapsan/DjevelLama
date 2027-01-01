@@ -1,5 +1,7 @@
 <section><h2>Templates</h2>
   <p>Choose what a new note of each type starts with. <a href="<?= url("/{$ctx['path']}/templates") ?>">Change templates</a></p></section>
+<section><h2>Fields</h2>
+  <p>Each game system gives notes fields for statistics. Change them, or make a set for your own system. <a href="<?= url("/{$ctx['path']}/fields") ?>">Change fields</a></p></section>
 <form method="post" class="stack" action="<?= url("/{$ctx['path']}/reindex") ?>"><?= csrf() ?>
   <h2>Files on disk</h2>
   <p>If you have added or changed Markdown files over FTP, or edited them in Obsidian, rebuild the index so links and search are up to date. The files for this world are in <code>data/worlds/<?= e($ctx['world_slug']) ?></code>.</p>

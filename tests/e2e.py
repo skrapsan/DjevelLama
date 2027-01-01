@@ -999,6 +999,157 @@ gm.post(W + '/wiki', W + '/settings', on='0')
 check('all of it is gone when the wiki is off', all(gone(anon, p) for p in (pw(wm), pw(wc), P + '/timeline', Q + '/timeline', P + '/image/' + pic['pic'])))
 gm.post(W + '/wiki', W + '/settings', on='1')
 
+# Fields for game systems
+F = C + '/fields'
+def system(b, page, name, to): b.post(page, page, name=name, summary='', system=to)
+def stat(sys, **kw): return {f'stats[{sys}][{k.replace("_", "%20")}]': v for k, v in kw.items()}
+def group(path, name, b=None):
+    m = re.search(rf'<h4>{name}</h4>.*?name="secret" value="(\+\w+)"', (b or gm).go(path).text, re.S)
+    return m and m[1]
+bea = join('player', 'Beate'); ids['Beate'] = re.search(r'<option value="(\d+)">Beate<', gm.go(C).text)[1]
+check('without a game system nothing changes', 'class="fields"' not in gm.go(C + '/new?type=opponent').text and 'Game statistics' in gm.text and 'Sort and filter' not in gm.go(C + '/type/opponent').text)
+check('players cannot open the fields', all(alice.go(F + p).status == 404 and try_post(alice, F + p, name='x') == 404 for p in ('', '/dnd5e', '/dnd5e/opponent')) and gm.go(F + '/nothing').status == 404 and gm.go(F + '/dnd5e/nothing').status == 404)
+check('a player cannot choose the system', try_post(alice, C + '/settings', name='x', system='pf2') == 403)
+system(gm, C + '/settings', 'Æsir Rising', 'dnd5e')
+check('the campaign has a system', '<option value="dnd5e" selected>' in gm.go(C + '/settings').text and 'Used by this campaign' in gm.go(F).text)
+gm.go(C + '/new?type=opponent')
+check('so the form has its fields', 'name="stats[dnd5e][Armor%20Class]"' in gm.text and 'Game statistics' not in gm.text.split('<textarea id="body"')[1].split('</textarea>')[0] and 'data-fields="item" hidden disabled' in gm.text and 'stats[pf2]' not in gm.text)
+troll = note('Field Troll', 'TROLLTEXT', 'opponent', **stat('dnd5e', Armor_Class='15 (TROLLHIDE)', Challenge_Rating='5', Strength='18', Gear='[[Field Sword]] GEARWORD', Languages='-'))
+sword = note('Field Sword', 'SWORDTEXT', 'item', **stat('dnd5e', Cost='1,500 gp', Damage='[[Field Troll|TROLLBANE]] 1d8', Charges='7 CHARGEWORD'))
+rat = note('Field Rat', 'RATTEXT', 'opponent', **stat('dnd5e', Armor_Class='12', Challenge_Rating='1/8'))
+t = main(gm, troll)
+check('the game master sees them', all(x in t for x in ('15 (TROLLHIDE)', '<h4>Combat</h4>', '<h4>Abilities</h4>', '<dd>-</dd>', '>Field Sword</a> GEARWORD')) and t.count('class="secret is-hidden"') == 3)
+check('and can change them', 'value="15 (TROLLHIDE)"' in gm.go(troll + '/edit').text)
+saved = [open(f, encoding='utf8').read() for f in glob.glob(MAIL + '/../worlds/midgard/Opponents/Field Troll.md')]
+check('they are in the file', not saved or "stats:\n  dnd5e:\n    'Armor Class': '15 (TROLLHIDE)'" in saved[0] or "Armor Class: '15 (TROLLHIDE)'" in saved[0])
+imp = note('Field Imp', 'IMPTEXT', 'opponent')
+for n in (troll, sword, rat): reveal(n, '', '0')
+LEAK = r'TROLLHIDE|GEARWORD|CHARGEWORD|Armor Class|Challenge|Strength|Charges|Combat|Abilities</h4>|Hidden|secret'
+check('hidden groups stay hidden when the note is revealed', all('TROLLTEXT' in (t := main(b, troll)) and not re.search(LEAK, t) for b in (alice, bea, olav)))
+check('open groups come with the note', '1,500 gp' in (t := main(alice, sword)) and 'TROLLBANE</a> 1d8' in t and not re.search(LEAK, t))
+def finds(b, q): return 'Field ' in b.go(C + '/search?q=' + q).text.split('<main')[1]
+check('search obeys it', finds(gm, 'TROLLHIDE') and finds(gm, 'CHARGEWORD') and not any(finds(b, q) for b in (alice, olav) for q in ('TROLLHIDE', 'GEARWORD', 'CHARGEWORD')) and finds(alice, '1,500'))
+check('so do backlinks', 'Field Troll</a>' not in main(alice, sword).split('Linked from')[1] and 'Field Troll</a>' in main(gm, sword).split('Linked from')[1] and 'Field Sword</a>' in main(alice, troll).split('Linked from')[1])
+L = C + '/type/opponent'
+check('a list offers players no hidden fields', 'Sort and filter' not in alice.go(L).text and 'Sort and filter' in alice.go(C + '/type/item').text and 'Charges' not in alice.text and 'Charges' in gm.go(C + '/type/item').text)
+key = {html.unescape(n): k for k, n in re.findall(r'<option value="(~\w+)">([^<]+)<', gm.go(L).text)}
+def rows_in(b, **q): return re.findall(r'</svg> (Field \w+)</a>', b.go(L + '?' + urllib.parse.urlencode({k.replace('_0', '[0]').replace('_1', '[1]'): v for k, v in q.items()})).text.split('<main')[-1])
+ac, cr = key['Armor Class'], key['Challenge Rating']
+check('a game master can filter', rows_in(gm, field_0=ac, from_0='13') == ['Field Troll'] and '1 of ' in gm.text and '15 (TROLLHIDE)' in gm.text and rows_in(gm, field_0=ac, from_0='12', to_0='15', field_1=cr, to_1='1/4') == ['Field Rat'] and rows_in(gm, field_0=ac, has_0='trollh') == ['Field Troll'])
+check('and sort, with the empty ones last', rows_in(gm, sort=cr)== ['Field Rat', 'Field Troll', 'Field Imp'] and rows_in(gm, sort=cr, down='1') == ['Field Troll', 'Field Rat', 'Field Imp'])
+both = sorted(rows_in(alice))
+check('players learn nothing by asking', both == ['Field Rat', 'Field Troll'] and sorted(rows_in(alice, field_0=ac, from_0='13')) == both and rows_in(alice, sort=cr) == rows_in(alice) and rows_in(alice, sort=cr, down='1') == rows_in(alice) and not re.search('TROLLHIDE|Armor Class', alice.text))
+combat = group(troll, 'Combat')
+check('a player cannot reveal a group', try_post(alice, troll + '/reveal', secret=combat, **{'to[]': '0'}) == 404)
+check('a made-up group cannot be revealed', try_post(gm, troll + '/reveal', secret='+00000000000') == 404 and try_post(gm, troll + '/reveal', secret=ac) == 404 and try_post(gm, troll + '/reveal', secret=group(sword, 'Magic')) == 404)
+reveal(troll, combat, ids['Alice'])
+check('a group is revealed to one player', 'TROLLHIDE' in (t := main(alice, troll)) and not re.search('GEARWORD|Challenge|Strength|Alice', t) and not any('TROLLHIDE' in main(b, troll) for b in (bea, olav)) and 'to-some' in main(gm, troll))
+check('in that note only', '12' not in main(alice, rat).split('RATTEXT')[1].split('<aside')[0])
+check('search and lists follow', finds(alice, 'TROLLHIDE') and not finds(bea, 'TROLLHIDE') and rows_in(alice, field_0=ac, from_0='1') == ['Field Troll'] and 'Challenge' not in alice.text and 'Armor Class' not in bea.go(L).text)
+gm.post(C + '/view-as', C, **{'as': ids['Beate']})
+check('seen as another player it is hidden', not re.search(LEAK, main(gm, troll).replace('view', '')) and 'Sort and filter' not in gm.go(L).text)
+gm.post(C + '/view-as', C, **{'as': ''})
+gear = group(troll, 'Abilities'); reveal(troll, gear, '0')
+check('links in a revealed group count', 'Field Troll</a>' in main(bea, sword).split('Linked from')[1] and 'GEARWORD' in main(olav, troll))
+reveal(troll, gear)
+check('and can be hidden again', 'GEARWORD' not in main(bea, troll) and 'Field Troll</a>' not in main(bea, sword).split('Linked from')[1])
+
+# Changing a set
+def groups(page, *g, b=None, **kw):
+    b = b or gm; b.go(page); d = {'hash': b.field('hash')}
+    for i, (name, is_open, fields) in enumerate(g): d |= {f'group[{i}][name]': name, f'group[{i}][open]': str(int(is_open)), f'group[{i}][fields]': '\n'.join(fields)}
+    return b.post(page, page, **{**d, **kw})
+O = F + '/dnd5e/opponent'
+gm.go(O); old = gm.field('hash')
+check('names must be unique and given', all(groups(O, *g).status == 422 and say in gm.text for g, say in (([('A', 0, ['X', 'x '])], 'two fields'), ([('A', 0, ['X']), ('a', 1, ['Y'])], 'two groups'), ([('', 0, ['X'])], 'a name'))))
+groups(O, ('Basics', 0, ['Challenge Rating']), ('Fight', 0, ['Armor Class']), ('Abilities', 1, ['strength', 'Mood']))
+check('the set is changed', gm.path == F + '/dnd5e' and 'Mood' in gm.text and 'Changed' in gm.go(F).text and 'Mood' in gm.go(C + '/new?type=opponent').text)
+check('but not by two at once', groups(O, ('A', 1, ['Armor Class']), hash=old).status == 422 and 'Someone else' in gm.text)
+t = main(alice, troll)
+check('an opened group is seen, a renamed one is hidden again', '<dt>strength</dt> <dd>18</dd>' in t and not re.search('TROLLHIDE|GEARWORD|Gear|not used here', t) and not finds(alice, 'TROLLHIDE') and not finds(alice, 'GEARWORD'))
+t = main(gm, troll)
+check('a removed field is kept for game masters', 'not used here' in t and 'GEARWORD' in t.split('not used here')[1] and 'GEARWORD' in gm.go(troll + '/edit').text)
+edit(troll, 'Field Troll', 'opponent', body='TROLLTEXT', **stat('dnd5e', strength='19'))
+check('saving keeps what the form left out', 'GEARWORD' in (t := main(gm, troll)) and 'TROLLHIDE' in t and '>19<' in t and '>18<' not in t)
+groups(O, action='reset')
+check('the ready-made fields come back', 'TROLLHIDE' in main(alice, troll) and 'strength' not in gm.go(O).text and 'Ready-made' in gm.go(F).text and '19' in main(gm, troll))
+edit(troll, 'Field Troll', 'opponent', body='TROLLTEXT', **stat('dnd5e', Armor_Class='', Gear='GEARWORD'))
+check('an emptied field is gone', 'TROLLHIDE' not in main(gm, troll) and not finds(gm, 'TROLLHIDE'))
+rev = troll + '/edit?revision=' + re.search(r'/history/([\w-]+)', gm.go(troll + '/history').text)[1]
+gm.go(rev)
+check('an earlier version has its fields', 'value="15 (TROLLHIDE)"' in gm.text)
+gm.post(troll + '/edit', rev, title='Field Troll', type='opponent', scope='world', body='TROLLTEXT', tags='', aliases='', properties='', parent='', hash=gm.field('hash'), **stat('dnd5e', Armor_Class='15 (TROLLHIDE)', Gear='[[Field Sword]] GEARWORD'))
+check('and can be restored', 'TROLLHIDE' in main(alice, troll))
+gm.post(C + '/reindex', C + '/settings')
+check('rebuilding the index keeps it', finds(alice, 'TROLLHIDE') and not finds(alice, 'GEARWORD') and rows_in(gm, field_0=ac, from_0='13') == ['Field Troll'])
+
+# One world, two systems
+wid = re.search(r'name="world_id" value="(\d+)"[^>]*> Midgård', gm.go('/campaigns/new').text)[1]
+gm.post('/campaigns/new', name='Second Table', summary='', world_id=wid, system='pf2'); C2 = gm.path
+check('a campaign starts with a system', '<option value="pf2" selected>' in gm.go(C2 + '/settings').text)
+t2 = C2 + troll[len(C):]
+check('another system has its own fields', 'stats[pf2][AC]' in gm.go(t2 + '/edit').text and 'stats[dnd5e]' not in gm.text and 'TROLLHIDE' in main(gm, t2).split('not used here')[1])
+gm.go(t2 + '/edit')
+gm.post(t2 + '/edit', t2 + '/edit', title='Field Troll', type='opponent', scope='world', body='TROLLTEXT', tags='', aliases='', properties='', parent='', hash=gm.field('hash'), **stat('pf2', AC='22 PFWORD', Traits='[[Field Rat]]'))
+check('a note holds both', 'PFWORD' in main(gm, t2) and 'TROLLHIDE' in main(gm, troll).split('not used here')[0] and 'PFWORD' in main(gm, troll).split('not used here')[1])
+gm.post(C2 + '/invites', C2 + '/settings', role='player')
+carl = Browser(); carl.post(re.search(r'value="http[^"]+?(/invite/\w+)"', gm.text)[1], username='Carl', password=PW)
+for k in ('', group(t2, 'Defenses'), group(t2, 'Basics')): gm.post(t2 + '/reveal', t2, secret=k, **{'to[]': '0'})
+check('each campaign shows its own', 'PFWORD' in main(carl, t2) and 'TROLLHIDE' not in carl.text and 'PFWORD' not in main(alice, troll) and not finds(alice, 'PFWORD') and 'Field Troll' not in main(alice, rat))
+check('the world has both', all(x in gm.go(on_w(troll) + '/edit').text for x in ('stats[pf2][AC]', 'stats[dnd5e][Armor%20Class]')) and '<h3>Pathfinder 2</h3>' in main(gm, on_w(troll)))
+system(gm, C + '/settings', 'Æsir Rising', 'pf2')
+check('after a change of system the old fields are gone for players', not re.search('TROLLHIDE|PFWORD', main(alice, troll)) and '1,500' not in main(alice, sword) and not finds(alice, 'TROLLHIDE'))
+system(gm, C + '/settings', 'Æsir Rising', 'dnd5e')
+check('and come back with it', 'TROLLHIDE' in main(alice, troll))
+
+# In the public wiki
+public(on_w(troll)); public(on_w(sword))
+t = main(anon, pw(on_w(troll)))
+check('the wiki has no hidden fields', 'TROLLTEXT' in t and not re.search(LEAK + '|PFWORD|not used here', t) and '1,500 gp' in main(anon, pw(on_w(sword))) and not any('Field Troll' in main(anon, P + '/search?q=' + q) for q in ('TROLLHIDE', 'PFWORD', 'GEARWORD')) and 'Field Troll</a>' not in main(anon, pw(on_w(sword))).split('Linked from')[-1])
+gm.post(C + f"/members/{ids['Alice']}", C + '/settings', role='cogm')
+try_post(alice, troll + '/reveal', secret=combat, public='1')
+check('a game master cannot publish them', 'TROLLHIDE' not in main(anon, pw(on_w(troll))))
+gm.post(C + f"/members/{ids['Alice']}", C + '/settings', role='player')
+public(on_w(troll), combat)
+check('a public group is there for everyone', 'TROLLHIDE' in main(anon, pw(on_w(troll))) and not re.search('PFWORD|GEARWORD|Gunnar', anon.text) and 'TROLLHIDE' in main(bea, troll) and 'Field Troll' in main(anon, P + '/search?q=TROLLHIDE'))
+public(on_w(troll), combat, on=False)
+own = note('Field Goblin', 'GOBTEXT', 'opponent', 'campaign', **stat('dnd5e', Armor_Class='GOBWORD', Gear='GOBGEAR'))
+public(own); public(own, group(own, 'Combat'))
+check('also in the section of a campaign', 'GOBWORD' in main(anon, Q + own[len(C):]) and 'GOBGEAR' not in anon.text)
+edit(own, 'Field Goblin', 'opponent', body='GOBTEXT')
+check('a note given to the world keeps its groups', 'GOBWORD' in main(anon, pw(on_w(own))) and 'GOBGEAR' not in anon.text)
+own = on_w(own); gm.post(own + '/delete', own + '/edit')
+check('nothing is left in the lists of a deleted note', 'GOBWORD' not in gm.go(L + f'?field[0]={ac}').text and gone(anon, pw(own)))
+back = re.search(r'Field Goblin</strong>.*?action="[^"]*?(/w/[^"]+/restore)"', gm.go(W + '/trash').text, re.S)[1]
+gm.post(back, W + '/trash')
+check('restored, it has its fields and reveals', 'GOBWORD' in main(anon, pw(own)) and 'GOBGEAR' in main(gm, own))
+
+# A set of one's own
+gm.post(W + '/fields', name='Home Rules', copy='')
+X = gm.path; gm.go(X)
+check('a world can have its own set', re.search(r'/fields/own-\w{8}$', X) and gm.text.count('No fields') == 11)
+check('with a name of its own', gm.post(W + '/fields', name='pathfinder 2', copy='').status == 422 and 'already a set' in gm.text)
+groups(X + '/location', ('Town <b>', 1, ['Folk & kin', 'Mood/air', '100%']), ('Rumours', 0, ['Truth']))
+H = X.split('/')[-1]
+system(gm, W + '/settings', 'Midgård', H)
+loc = wnote('Field Town', 'FTOWN', **{f'stats[{H}][Folk%20%26%20kin]': '<i>900', f'stats[{H}][Mood%2Fair]': 'MOODWORD', f'stats[{H}][100%25]': '1', f'stats[{H}][Truth]': 'TRUTHWORD'})
+t = main(gm, loc)
+check('any name works, and nothing is code', '<dt>Folk &amp; kin</dt> <dd>&lt;i&gt;900</dd>' in t and 'MOODWORD' in t and '<dt>100%</dt>' in t and '<h4>Rumours</h4>' in t)
+public(loc)
+check('it counts in the wiki', 'MOODWORD' in main(anon, pw(loc)) and 'TRUTHWORD' not in anon.text)
+check('but not in a campaign with another system', alice.go(C + loc[len(W):]).status == 200 and not re.search('MOODWORD|TRUTHWORD', alice.text))
+check('a set in use cannot be deleted', gm.post(X, X, action='delete').status == 422 and 'in use' in gm.text)
+check('a ready-made set cannot be', try_post(gm, F + '/dnd5e', action='delete') == 404)
+gm.post(X, X, name='House Rules', hash=gm.go(X).field('hash'))
+check('it can be renamed', 'House Rules' in gm.go(W + '/fields').text and 'Home Rules' not in gm.text and 'MOODWORD' in main(anon, pw(loc)))
+gm.post('/campaigns/new', name='Third Table', summary='', world_id=wid, system='')
+check('a new campaign starts with the system of the world', f'<option value="{H}" selected>' in gm.go(gm.path + '/settings').text)
+system(gm, gm.path, 'Third Table', ''); system(gm, W + '/settings', 'Midgård', '')
+check('with no campaign using it, the wiki leaves it out', 'MOODWORD' not in main(anon, pw(loc)))
+gm.post(X, X, action='delete')
+check('then it can be deleted, and the values are kept', 'House Rules' not in gm.go(W + '/fields').text and 'TRUTHWORD' in main(gm, loc).split('not used here')[1] and gm.go(X).status == 404)
+check('another world does not have it', gm.post('/worlds/new', name='Elsewhere', system='general') and 'House Rules' not in gm.go(gm.path + '/fields').text and '<option value="general" selected>' in gm.go('/w/elsewhere/settings').text)
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):
