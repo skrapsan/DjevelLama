@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\HttpError;
-use DjevelLama\Notes\Viewer;
+use DjevelLama\Notes\{Types, Viewer};
 
 abstract class Controller
 {
@@ -19,11 +19,13 @@ abstract class Controller
      * The campaign, the user's real role and what they currently see.
      * Someone who is not a member gets the same answer as for a missing campaign.
      *
-     * @param string $where 'c/' and the campaign's address name, or 'w/' and that of a world
+     * @param string $where 'c/' and the campaign's address name, or 'w/' and that of a world or a library. After a campaign's, '/rules/' and that of a
+     *     library it uses gives the library as the campaign sees it, which nobody can change there.
      */
     protected function campaign(string $where): array
     {
-        [$kind, $slug] = explode('/', $where);
+        [$kind, $slug, , $library] = explode('/', $where) + [2 => '', 3 => ''];
+        $where = "$kind/$slug";
         if ($kind === 'w') {
             return $this->world($slug);
         }
@@ -33,7 +35,7 @@ abstract class Controller
         if (!$c) {
             throw App::notFound();
         }
-        $c += ['path' => $where, 'is_world' => false, 'edits_world' => $this->editsWorld((int) $c['world_id'], (int) $user['id'])];
+        $c += ['path' => $where, 'is_world' => false, 'is_library' => false, 'edits_world' => $this->editsWorld((int) $c['world_id'], (int) $user['id'])];
         $c['is_gm'] = in_array($c['role'], ['gm', 'cogm'], true);
         $c['members'] = $this->app->db->all('SELECT u.id, u.username, u.picture, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
         $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
@@ -48,8 +50,35 @@ abstract class Controller
                 $c['viewer'] = new Viewer($this->app->db, (int) $c['id'], false, $as, $this->app->fields->ruler($c));
             }
         }
-        $c['can_edit'] = $c['is_gm'] && $c['view_as'] === null;
-        return $c;
+        $c['can_edit'] = $c['can_reveal'] = $c['is_gm'] && $c['view_as'] === null;
+        $c['libraries'] = $this->libraries($c, (int) $user['id']);
+        if ($library === '') {
+            return $c;
+        }
+        $x = array_find($c['libraries'], fn ($l) => $l['world_slug'] === $library && $l['viewer']->seesAny());
+        // For a game master who sees what others see, the page explains that it is hidden.
+        $x ??= $c['is_gm'] ? array_find($c['libraries'], fn ($l) => $l['world_slug'] === $library) : null;
+        return ['campaign' => $c] + ($x ?? throw App::notFound());
+    }
+
+    /**
+     * The rules libraries a campaign uses. Each has the same fields as a campaign, with its id, so its reveals count, but the world_id of the library.
+     *
+     * @return list<array>
+     */
+    private function libraries(array $c, int $userId): array
+    {
+        $out = [];
+        foreach ($this->app->db->all('SELECT w.id, w.slug, w.name, w.picture, w.game_system, x.open_types, (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} e WHERE e.world_id = w.id AND e.user_id = ?)) AS edits
+            FROM {campaign_libraries} x JOIN {worlds} w ON w.id = x.library_id WHERE x.campaign_id = ? ORDER BY w.name, w.id', [$userId, $userId, $c['id']]) as $w) {
+            $l = ['world_id' => $w['id'], 'world_slug' => $w['slug'], 'world_name' => $w['name'], 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'game_system' => $w['game_system'],
+                'path' => "{$c['path']}/rules/{$w['slug']}", 'is_library' => true, 'edits_library' => (bool) $w['edits'], 'open_types' => array_values(array_filter(explode(',', $w['open_types']), Types::valid(...))),
+                'can_edit' => false, 'edits_world' => false, 'wiki_on' => 0, 'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'members' => []]
+                + array_intersect_key($c, array_flip(['id', 'slug', 'role', 'is_gm', 'is_world', 'can_reveal', 'players', 'view_as', 'view_as_id']));
+            $l['viewer'] = new Viewer($this->app->db, (int) $c['id'], $c['can_reveal'], $c['view_as_id'] ?? ($c['role'] === 'player' ? $userId : 0), $this->app->fields->ruler($l), [(int) $w['id'], $l['open_types']]);
+            $out[] = $l;
+        }
+        return $out;
     }
 
     /**
@@ -59,10 +88,10 @@ abstract class Controller
     private function world(string $slug): array
     {
         $user = $this->app->auth->requireUser();
-        $w = $this->app->db->one("SELECT w.id, w.name, w.picture, w.wiki_on, w.game_system, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
+        $w = $this->app->db->one("SELECT w.id, w.name, w.picture, w.wiki_on, w.is_library, w.is_shared, w.game_system, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
             WHERE w.slug = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))", [$user['id'], $slug, $user['id'], $user['id']]) ?? throw App::notFound();
         return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'], 'game_system' => $w['game_system'],
-            'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'is_world' => true, 'edits_world' => true, 'is_gm' => true, 'can_edit' => true,
+            'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'is_world' => true, 'is_library' => (bool) $w['is_library'], 'is_shared' => (bool) $w['is_shared'], 'edits_world' => true, 'is_gm' => true, 'can_edit' => true, 'can_reveal' => !$w['is_library'], 'libraries' => [],
             'members' => [], 'players' => [], 'view_as' => null, 'viewer' => new Viewer($this->app->db, 0, true, 0)];
     }
 
@@ -76,13 +105,13 @@ abstract class Controller
     protected function wikis(): array
     {
         return $this->app->db->all("SELECT w.id, w.slug, w.name, w.picture, (SELECT COUNT(*) FROM {notes} n JOIN {public_reveals} p ON p.note_uid = n.uid AND p.campaign_id = COALESCE(n.campaign_id, 0) AND p.secret_key = ''
-            WHERE n.world_id = w.id) AS notes FROM {worlds} w WHERE w.wiki_on = 1 ORDER BY w.name");
+            WHERE n.world_id = w.id) AS notes FROM {worlds} w WHERE w.wiki_on = 1 AND w.is_library = 0 ORDER BY w.name");
     }
 
-    /** @return list<array> the campaigns of this world that the user is in, with their role */
+    /** @return list<array> the campaigns of this world, or those that use this library, that the user is in, with their role */
     protected function campaignsIn(array $c): array
     {
-        return $this->app->db->all('SELECT c.id, c.name, c.slug, c.picture, c.summary, m.role FROM {campaigns} c JOIN {members} m ON m.campaign_id = c.id WHERE c.world_id = ? AND m.user_id = ? ORDER BY c.name', [$c['world_id'], $this->app->auth->user()['id']]);
+        return $this->app->db->all('SELECT c.id, c.name, c.slug, c.picture, c.summary, m.role FROM {campaigns} c JOIN {members} m ON m.campaign_id = c.id WHERE ' . ($c['is_library'] ? 'EXISTS (SELECT 1 FROM {campaign_libraries} x WHERE x.campaign_id = c.id AND x.library_id = ?)' : 'c.world_id = ?') . ' AND m.user_id = ? ORDER BY c.name', [$c['world_id'], $this->app->auth->user()['id']]);
     }
 
     /** For everything that writes or shows unfiltered notes. */
@@ -151,9 +180,9 @@ abstract class Controller
         readfile($file);
     }
 
-    protected function addWorld(string $name, int $ownerId, ?string $system = null): int
+    protected function addWorld(string $name, int $ownerId, ?string $system = null, bool $library = false): int
     {
-        return $this->app->db->insert('INSERT INTO {worlds} (slug, name, owner_id, game_system, created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $name), $name, $ownerId, $system]);
+        return $this->app->db->insert('INSERT INTO {worlds} (slug, name, owner_id, game_system, is_library, created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $name), $name, $ownerId, $system, (int) $library]);
     }
 
     /** The game system chosen in a form, or null for none. */

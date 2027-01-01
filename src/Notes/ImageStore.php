@@ -85,6 +85,17 @@ final class ImageStore
         });
     }
 
+    /** Gives another world, or a campaign in it, a copy of a picture. @return string the name there */
+    public function copy(array $from, array $image, array $to, bool $campaignOnly): string
+    {
+        $file = $this->file($from, $image);
+        $there = $this->all($to)[$image['name_key']] ?? null;
+        if ($there !== null && @sha1_file($this->file($to, $there)) === sha1_file($file)) {
+            return $there['name'];
+        }
+        return $this->add($to, $file, $image['name'], $campaignOnly);
+    }
+
     public function delete(array $c, array $image): void
     {
         $this->files->locked($c, function () use ($c, $image): void {

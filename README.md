@@ -21,6 +21,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Worlds can be written on their own, by their owner and the editors they add
+- Rules libraries with spells, items and opponents that campaigns in any world can use
 - A public wiki for each world, if you turn it on, with only what you have revealed to everyone
 - Four roles per campaign: game master, co-game master, player and observer
 - A trash where deleted notes and pictures can be restored or removed for good
@@ -154,6 +155,18 @@ Choose a **Parent note** in the editor, or use **Add a child note** on the note 
 The file's properties store the place as `parent`, the other note's `id`, and `order`. The sidebar switch between **Tree** and **By type** is remembered for each user.
 
 A revealed note under a hidden one appears at the top level for players, so the hidden parent stays secret. Reveals do not carry over from parent to child.
+
+## Rules libraries
+
+A rules library holds spells, items, opponents and other rules apart from any world, so you write them once and use them in all your campaigns. Make one with **New library** on the front page. Its entries are written like notes, with the fields of the game system you choose for the library. DjevelLama comes without any rules text.
+
+The game master chooses libraries under **Members and settings**, **Choose libraries**, and ticks the types that players can read at once, such as spells. Everything else is hidden until it is revealed, one entry at a time and for each campaign on its own. Secrets and hidden groups of fields stay hidden also in entries that are open.
+
+- **Links** look for a name in the campaign first, then in its world, and then in its libraries. In the world's own pages and the public wiki, links do not look in libraries.
+- **To change an entry for your own game**, open it in the campaign and choose **Copy it to change it**. Links then lead to your copy. Players keep seeing the library's entry, if they could before, until you reveal the copy to them.
+- **Who can use it:** the owner and the editors, until the owner shares it with every game master on the site under **Editors and settings**. The game masters of a campaign that uses it can read all of it, secrets included.
+
+A library is never part of a public wiki. Its files are in `data/worlds/<library>`, like those of a world.
 
 ## Worlds on their own
 

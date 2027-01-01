@@ -656,3 +656,7 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .tag-picks label { display: flex; gap: .4rem; align-items: center; padding: .2rem .7rem; border: 1px solid var(--quiet); border-radius: 4px; cursor: pointer; }
 .tag-picks label:has(:checked) { background: var(--revealed-ground); border-color: var(--revealed); color: var(--revealed); font-weight: 700; }
 .tag-picks small { flex-basis: 100%; }
+.libraries { margin-top: 2.5rem; }
+.library .check .quiet { font-weight: 400; }
+.in-libraries { margin-top: 2rem; }
+.in-libraries ul { list-style: none; padding: 0; margin: .4rem 0 0; }

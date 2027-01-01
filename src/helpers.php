@@ -60,8 +60,8 @@ function csrf(): string
     return '<input type="hidden" name="_csrf" value="' . e($_SESSION['csrf']) . '">';
 }
 
-/** The address of a note, seen from a campaign, a world or a part of the public wiki. World notes are always in the main part of a wiki. */
+/** The address of a note, seen from a campaign, a world or a part of the public wiki. World notes are always in the main part of a wiki, and those in another place than $c say so in `at`. */
 function note_path(array $c, array $note): string
 {
-    return '/' . ($note['campaign_id'] === null ? $c['main_path'] ?? $c['path'] : $c['path']) . "/note/{$note['uid']}";
+    return '/' . ($note['at'] ?? ($note['campaign_id'] === null ? $c['main_path'] ?? $c['path'] : $c['path'])) . "/note/{$note['uid']}";
 }

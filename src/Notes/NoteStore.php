@@ -71,13 +71,9 @@ final class NoteStore
         if (!$keys) {
             return [];
         }
-        $in = implode(',', array_fill(0, count($keys), '?'));
-        $rows = $this->db->all("SELECT n.*, l.secret_path FROM {note_links} l JOIN {notes} n ON n.id = l.note_id
-            WHERE l.target_key IN ($in) AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title",
-            [...array_map('strval', $keys), $c['world_id'], $c['id']]);
         $out = [];
-        foreach ($rows as $r) {
-            if ($r['uid'] !== $note['uid'] && $v->canSee($r['uid'], $r['secret_path'])) {
+        foreach ($this->linking($c, $keys, $v) as $r) {
+            if ($r['uid'] !== $note['uid']) {
                 $out[$r['uid']] = $r;
             }
         }
@@ -219,10 +215,7 @@ final class NoteStore
             }
             // A world note may not become private to one campaign: others may already use it.
             $campaignId = $in['scope'] === 'campaign' && !$c['is_world'] && ($note === null || $note['campaign_id'] !== null) ? (int) $c['id'] : null;
-            $clash = $this->db->one('SELECT n.uid FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
-                WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ? AND n.uid <> ?',
-                [WikiLinks::key($title), $c['world_id'], $campaignId, $note['uid'] ?? '']);
-            if ($clash) {
+            if ($this->isTaken($title, $c, $campaignId, $note['uid'] ?? '')) {
                 throw new NoteException("There is already a note called “{$title}”. Links need titles to be unique, so choose another.");
             }
             $parent = $this->checkParent($c, $in['parent'], $note, $campaignId);
@@ -273,6 +266,74 @@ final class NoteStore
             }
             return $uid;
         });
+    }
+
+    private function isTaken(string $title, array $c, ?int $campaignId, string $exceptUid = ''): bool
+    {
+        return (bool) $this->db->value('SELECT 1 FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
+            WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ? AND n.uid <> ?', [WikiLinks::key($title), $c['world_id'], $campaignId, $exceptUid]);
+    }
+
+    /**
+     * Copies a note and its pictures from a rules library to a campaign or its world. The copy is a new note, so nobody has had it revealed.
+     *
+     * @return string the id of the copy
+     */
+    public function copy(array $from, array $note, array $to, bool $campaignOnly): string
+    {
+        $campaignId = $campaignOnly ? (int) $to['id'] : null;
+        $path = ($campaignOnly ? "campaigns/{$to['slug']}/" : '') . Types::folder($note['type']) . '/' . WorldFiles::name($note['title']) . '.md';
+        $check = function () use ($to, $note, $campaignId, $path): void {
+            if ($this->isTaken($note['title'], $to, $campaignId) || file_exists($this->files->dir($to) . "/$path")) {
+                throw new NoteException("There is already a note called “{$note['title']}” there.");
+            }
+        };
+        $check();
+        [$doc] = $this->read($from, $note);
+        $all = $this->images->all($from);
+        $names = [];
+        foreach ($this->db->all('SELECT DISTINCT name_key FROM {note_images} WHERE note_id = ?', [$note['id']]) as ['name_key' => $key]) {
+            if (isset($all[$key]) && is_file($this->images->file($from, $all[$key]))) {
+                $names[$key] = $this->images->copy($from, $all[$key], $to, $campaignOnly);
+            }
+        }
+        $rename = fn (string $s): string => preg_replace_callback('/!\[\[([^\[\]|#\n]+)/u', fn ($m) => '![[' . ($names[WikiLinks::key($m[1])] ?? $m[1]), $s) ?? $s;
+        // Its place in the library's tree and calendars means nothing elsewhere.
+        $doc->meta = array_diff_key($doc->meta, array_flip(['parent', 'order', 'game_date', 'played', 'same_day']));
+        array_walk_recursive($doc->meta, function (mixed &$v) use ($rename): void {
+            $v = is_string($v) ? $rename($v) : $v;
+        });
+        if (is_string($doc->meta['image'] ?? null)) {
+            $doc->meta['image'] = $names[WikiLinks::key($doc->meta['image'])] ?? $doc->meta['image'];
+        }
+        $doc->body = $rename($doc->body);
+        return $this->files->locked($to, function () use ($to, $campaignId, $path, $doc, $check): string {
+            $check();
+            $doc->meta['id'] = $uid = $this->newUid();
+            WorldFiles::write($this->files->dir($to) . "/$path", $doc->toString());
+            $images = $this->index((int) $to['world_id'], $campaignId, $path, $doc);
+            if ($campaignId === null) {
+                $this->images->shareWithWorld($to, $images);
+            }
+            return $uid;
+        });
+    }
+
+    /** @return list<array> notes here with a link by one of the names, where the viewer can read the link. The link's name is in `target_key`. */
+    public function linking(array $c, array $keys, Viewer $v): array
+    {
+        if (!$keys) {
+            return [];
+        }
+        $rows = $this->db->all('SELECT n.*, l.secret_path, l.target_key FROM {note_links} l JOIN {notes} n ON n.id = l.note_id WHERE l.target_key IN (' . implode(',', array_fill(0, count($keys), '?')) . ')
+            AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title', [...array_map(strval(...), $keys), $c['world_id'], $c['id']]);
+        return array_values(array_filter($rows, fn ($r) => $v->canSee($r['uid'], $r['secret_path'])));
+    }
+
+    /** @return array<string,int> how many notes of each type belong to a world or a library itself */
+    public function counts(int $worldId): array
+    {
+        return array_map(intval(...), array_column($this->db->all('SELECT type, COUNT(*) AS n FROM {notes} WHERE world_id = ? AND campaign_id IS NULL GROUP BY type', [$worldId]), 'n', 'type'));
     }
 
     private function checkParent(array $c, string $uid, ?array $note, ?int $campaignId): ?string

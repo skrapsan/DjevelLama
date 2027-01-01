@@ -1168,6 +1168,83 @@ check('the filter follows changes', tags_in(alice, 'faction', 'guild') == ['Tag 
 gm.post(C + '/reindex', C + '/settings')
 check('also after rebuilding the index', tags_in(alice, 'faction', 'company') == ['Tag One'] and tags_in(gm, 'faction', 'company', at=W) == ['Tag One'])
 
+# Rules libraries
+gm.post('/libraries/new', name='Core Rules', system='dnd5e'); R = gm.path; A = C + '/rules/' + R[3:]
+check('a library is made', re.match(r'/w/core-rules$', R) is not None and 'Rules library' in gm.text and 'Core Rules' in main(gm, '/').split('Your rules libraries')[1] and 'Core Rules' not in main(gm, '/').split('Your rules libraries')[0])
+check('and is not a world', 'Core Rules' not in gm.go('/campaigns/new').text and try_post(gm, '/campaigns/new', name='No', world_id=re.search(r'name="library" value="(\d+)"', gm.go(C + '/rules').text)[1], world_name='') == 404)
+def rule(title, body, type='ability', page=R, b=None, **kw):
+    b = b or gm; b.post(page + '/new', title=title, body=body, type=type, scope='world', **{'tags': '', 'aliases': '', 'properties': '', 'hash': '', **kw}); return b.path
+def inside(path): return A + path[len(R):]
+gm.upload(R + '/images', 'rune.png', png((9, 9, 200)), R + '/images')
+bolt = rule('Fire Bolt', 'BOLTTEXT burns a [[Rule Ogre]] and [[Lost Rule]]. ![[rune.png]]\n\n:::secret Optional\nBOLTSECRET\n:::', tags='fire', aliases='Firebolt')
+ogre = rule('Rule Ogre', 'OGRETEXT', 'opponent', **stat('dnd5e', Armor_Class='11', Challenge_Rating='2'))
+check('entries are written like notes', '/note/' in bolt and '/note/' in ogre and 'Who can see this' not in gm.go(bolt).text and 'wikilink missing' in gm.text and '>Not public<' not in gm.go(ogre).text)
+check('a library has no wiki', gm.go('/wiki/core-rules').status == 404 and try_post(gm, R + '/wiki', on='1') == 404 and 'ublic wiki of' not in gm.go(R).text and try_post(gm, bolt + '/reveal', secret='', public='1') == 404)
+lid = re.search(r'name="library" value="(\d+)"', gm.go(C + '/rules').text)[1]
+check('it is not in a campaign before it is chosen', all(gm.go(p).status == 404 for p in (A, inside(bolt), C + bolt[len(R):])) and 'Fire Bolt' not in gm.go(C + '/search?q=BOLTTEXT').text)
+check('players cannot choose libraries', alice.go(C + '/rules').status in (403, 404) and try_post(alice, C + '/rules', action='add', library=lid) in (403, 404) and alice.go(R).status == 404 and alice.go(bolt).status == 404)
+gm.post(C + '/rules', action='add', library=lid)
+check('the game master reads it in the campaign', 'BOLTTEXT' in gm.go(inside(bolt)).text and 'Core Rules' in gm.go(C).text and 'Fire Bolt</a>' in main(gm, C + '/search?q=BOLTTEXT') and '>2</dd>' in gm.go(inside(ogre)).text)
+caster = note('Caster', 'Casts [[fire bolt]] and [[Firebolt|another]] at a [[Rule Ogre]].', 'opponent'); reveal(caster, '', '0')
+check('links lead to the library', gm.go(caster).text.count(inside(bolt) + '"') >= 2 and 'wikilink missing' not in main(gm, caster) and 'Caster' in main(gm, inside(bolt)).split('Linked from')[1] and 'Fire Bolt' in json.loads(gm.go(C + '/names').text)['notes'])
+rune = re.search(r'/image/\w{12}', gm.go(inside(bolt)).text)[0]
+def shut(b): return all(b.go(p).status == 404 for p in (A, inside(bolt), inside(ogre), A + rune, A + '/type/ability', C + bolt[len(R):], C + rune)) and 'Core Rules' not in b.go(C).text and 'BOLT' not in b.go(C + '/search?q=BOLT').text.split('<main')[1].replace('BOLT”', '') and 'rules/' not in b.go(caster).text and 'rules/' not in b.go(C + '/type/ability').text
+check('players see nothing of it yet', shut(alice) and shut(bea) and shut(olav))
+check('a hidden entry looks like one that does not exist', alice.go(inside(bolt)).text == alice.go(A + '/note/000000000000').text == alice.go(C + '/rules/nothing/note/000000000000').text)
+reveal(inside(bolt), '', ids['Alice'])
+check('an entry is revealed to one player', 'BOLTTEXT' in alice.go(inside(bolt)).text and 'BOLTSECRET' not in alice.text and 'Optional' not in alice.text and 'Rule Ogre</a>' not in alice.text and 'Lost Rule</a>' not in alice.text and alice.go(A + rune).status == 200 and shut(bea) and alice.go(inside(ogre)).status == 404)
+ogres = main(alice, C + '/search?q=OGRE')
+check('and so are links, lists and search', inside(bolt) in alice.go(caster).text and inside(ogre) not in alice.text and 'Opponents' not in main(alice, A) and 'Fire Bolt' in main(alice, A + '/type/ability') and 'Core Rules' in main(alice, C + '/type/ability') and 'Fire Bolt</a>' in main(alice, C + '/search?q=BOLTTEXT') and 'Rule Ogre</a>' not in ogres and 'OGRETEXT' not in ogres and 'Fire Bolt' not in main(alice, C + '/search?q=BOLTSECRET') and 'Nothing here' in main(alice, A + '/type/opponent'))
+key = re.search(r'name="secret" value="(\w{6,})"', main(gm, inside(bolt)))[1]
+reveal(inside(bolt), key, ids['Alice'])
+check('a secret in an entry too', 'BOLTSECRET' in alice.go(inside(bolt)).text)
+gm.post(C + '/rules', action='save', library=lid, **{'open[]': ['opponent', 'bogus']})
+check('a type can be open to players', all('OGRETEXT' in b.go(inside(ogre)).text and 'Armor Class' not in b.text and 'Challenge' not in b.text and 'Armor' not in main(b, A + '/type/opponent') for b in (alice, bea, olav)) and bea.go(inside(bolt)).status == 404 and inside(ogre) in bea.go(caster).text and inside(bolt) not in bea.text and inside(ogre) in alice.go(inside(bolt)).text)
+check('the game master is told so', 'Open to players' in gm.go(inside(ogre)).text and try_post(gm, inside(ogre) + '/reveal', secret='') == 422 and 'Revealed to the whole party' in main(gm, A + '/type/opponent'))
+g = group(inside(ogre), 'Combat')
+reveal(inside(ogre), g, ids['Beate'])
+check('hidden fields are still revealed one by one', 'Armor Class' in bea.go(inside(ogre)).text and 'Challenge' not in bea.text and 'Armor Class' not in alice.go(inside(ogre)).text and 'Armor Class' in main(bea, A + '/type/opponent?sort=' + urllib.parse.quote(ac)) and 'Armor Class' not in main(alice, A + '/type/opponent?sort=' + urllib.parse.quote(ac)))
+check('nothing in it can be changed from the campaign', all(gm.go(inside(bolt) + p).status == 404 for p in ('/edit', '/history', '/mentions', '/pin')) and all(try_post(gm, inside(bolt) + p, title='x', body='x', type='ability') == 404 for p in ('/edit', '/delete', '/move')) and try_post(gm, A + '/new', title='x', body='x', type='ability') == 404 and try_post(gm, C + bolt[len(R):] + '/edit', title='x', body='x', type='ability') == 404)
+check('players cannot reveal or copy', try_post(alice, inside(bolt) + '/reveal', secret='', **{'to[]': '0'}) == 404 and try_post(alice, inside(bolt) + '/copy', scope='world') == 404)
+gm.post(C + '/view-as', C, **{'as': ids['Beate'], 'back': inside(bolt)})
+check('the view of a player counts there', gm.path == inside(bolt) and 'hidden from Beate' in gm.text and 'BOLTTEXT' not in gm.text and 'OGRETEXT' in gm.go(inside(ogre)).text and 'name="secret"' not in gm.text)
+gm.post(C + '/view-as', C, **{'as': ''})
+hers = note('Rule Ogre', 'HEROGRE', 'opponent', 'campaign')
+check('the campaign comes first, but a hidden note takes no link away', hers in gm.go(caster).text and inside(ogre) not in main(gm, caster) and inside(ogre) in alice.go(caster).text and hers not in alice.text and 'Caster' not in main(gm, inside(ogre)).split('Linked from')[1] and 'Caster' in main(alice, inside(ogre)).split('Linked from')[1])
+gm.post(inside(bolt) + '/copy', inside(bolt), scope='world'); copy = gm.path
+check('an entry can be copied', copy.startswith(C + '/note/') and copy[-12:] != bolt[-12:] and 'BOLTTEXT' in gm.text and '#fire' in gm.text and C + '/image/' in gm.text and gm.go(re.search(re.escape(C) + r'/image/\w{12}', gm.text)[0]).status == 200 and copy in gm.go(caster).text)
+check('and the copy is hidden', all(b.go(copy).status == 404 and copy not in b.go(caster).text for b in (alice, bea)) and inside(bolt) in alice.go(caster).text)
+gm.post(inside(bolt) + '/copy', inside(bolt), scope='world')
+check('but not twice', gm.path == inside(bolt) and 'already a note called' in gm.text)
+edit(copy, 'Fire Bolt', 'ability', body='CHANGEDBOLT')
+check('changing the copy leaves the library alone', 'CHANGEDBOLT' in gm.go(copy).text and 'BOLTTEXT' in gm.go(bolt).text and 'CHANGEDBOLT' not in gm.text)
+gm.post(C + '/reindex', C + '/settings'); gm.post(R + '/reindex', R + '/settings')
+check('rebuilding keeps it all', 'BOLTSECRET' in alice.go(inside(bolt)).text and bea.go(inside(bolt)).status == 404 and 'CHANGEDBOLT' in gm.go(copy).text)
+check('the public wiki has nothing from it', 'Core Rules' not in Browser().go('/wiki').text and 'rules/' not in gm.go(P).text and 'Rule Ogre' not in gm.go(P + '/search?q=OGRETEXT').text)
+bea.post('/campaigns/new', name='Hers', summary='', world_name='Her World', world_id='0'); H = bea.path
+check('others cannot use it', 'Core Rules' not in bea.go(H + '/rules').text and try_post(bea, H + '/rules', action='add', library=lid) == 404 and try_post(bea, H + '/rules', action='save', library=lid) == 404 and try_post(bea, R + '/share', on='1') == 404)
+gm.post(R + '/share', R + '/settings', on='1')
+bea.post(H + '/rules', action='add', library=lid)
+check('until it is shared', 'BOLTSECRET' in bea.go(H + inside(bolt)[len(C):]).text and 'Edit in the library' not in bea.text and bea.go(R).status == 404 and bea.go(inside(bolt)).status == 404 and bea.go(bolt + '/edit').status == 404)
+gm.post(R + '/share', R + '/settings', on='0')
+check('campaigns that use it keep it', bea.go(H + inside(bolt)[len(C):]).status == 200 and '2 campaigns use it' in gm.go(R + '/settings').text)
+chart = rule('Rule Chart', 'CHARTTEXT', 'map', image='rune.png'); cal5 = rule('Rule Calendar', 'CALTEXT', 'calendar')
+gm.post(cal5 + '/calendar/start', cal5, start='gregorian' if 'value="gregorian"' in gm.go(cal5).text else re.search(r'name="start" value="([^"]+)"|<option value="([^"]+)"', gm.text.split('calendar/start')[1]).group(1) or re.search(r'<option value="([^"]+)"', gm.text.split('calendar/start')[1])[1])
+gm.post(chart + '/pin', label='OPENPIN', note='', who='open', x='10', y='10'); gm.post(chart + '/pin', label='HIDDENPIN', note='', who='chosen', x='20', y='20')
+check('maps and calendars have no reveal controls in the library', 'HIDDENPIN' in gm.go(chart).text and 'name="secret"' not in gm.text and gm.go(cal5).status == 200)
+reveal(inside(chart), '', '0'); reveal(inside(cal5), '', '0')
+check('they can be read in the campaign', 'OPENPIN' in alice.go(inside(chart)).text and 'HIDDENPIN' not in alice.text and 'CALTEXT' in alice.go(inside(cal5)).text and 'id="calendar"' in alice.text and 'id="calendar"' in gm.go(inside(cal5)).text)
+pk = re.search(r'name="secret" value="(p\w{6})"', gm.go(inside(chart)).text)[1]; reveal(inside(chart), pk, ids['Alice'])
+check('and a pin revealed', 'HIDDENPIN' in alice.go(inside(chart)).text and 'HIDDENPIN' not in bea.go(inside(chart)).text)
+gm.post(inside(chart) + '/copy', inside(chart), scope='campaign'); own = gm.path
+check('a copied map keeps its picture and pins', 'HIDDENPIN' in gm.go(own).text and C + '/image/' in gm.text and 'only in this campaign' in gm.text and alice.go(own).status == 404)
+gm.post(C + '/rules', action='remove', library=lid)
+check('a campaign can stop using it', gm.go(inside(bolt)).status == 404 and alice.go(inside(bolt)).status == 404 and alice.go(A + rune).status == 404 and 'rules/' not in alice.go(caster).text)
+gm.post(C + '/rules', action='add', library=lid)
+check('what was revealed is remembered, and nothing is open', 'BOLTTEXT' in alice.go(inside(bolt)).text and alice.go(inside(ogre)).status == 404)
+gm.post(bolt + '/delete', bolt + '/edit')
+check('a deleted entry is gone', alice.go(inside(bolt)).status == 404 and inside(bolt) not in alice.go(caster).text and 'Fire Bolt' not in alice.go(A + '/type/ability').text and 'Spells' not in main(alice, A))
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

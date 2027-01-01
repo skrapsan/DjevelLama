@@ -18,7 +18,7 @@ Each milestone ends with something you can use at the table.
    3. Done: maps with their open pins, calendars and timelines in the wiki.
 7. **Libraries.** Game rules and statistics.
    1. Done: fields for each type of entry, such as armour class for opponents, with a game system for each campaign, ready-made and own sets, groups that are open or hidden until revealed, and lists that can be sorted and filtered.
-   2. Rules libraries: spells, items, opponents and other rules kept apart from any world, with an owner and editors. A campaign switches on the ones it uses, and its game master chooses for each type whether players can read it at once or only when it is revealed. Links look in the campaign first, then the world, then the libraries. An entry can be copied to the world to be changed there. Libraries are never part of a public wiki.
+   2. Done: rules libraries, with spells, items, opponents and other rules kept apart from any world. They have an owner and editors, and can be shared with every game master on the site. A campaign chooses the ones it uses, and what players can read in them.
    3. Encounters built from opponents with counts, with totals of the fields that can be added up, and a printable view of notes and encounters.
    4. An initiative tracker started from an encounter: turn order, rounds, health and conditions. Players can follow the order on their own screens, where names not revealed to them are "Unknown" and health is never sent.
    5. Random tables, and a generator that makes NPCs from them and saves the ones worth keeping.

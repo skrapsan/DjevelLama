@@ -29,11 +29,43 @@ final class WorldController extends Controller
         throw new Redirect('/w/' . $this->app->db->value('SELECT slug FROM {worlds} WHERE id = ?', [$id]));
     }
 
+    public function libraryForm(string $error = ''): void
+    {
+        $this->app->auth->requireUser();
+        $this->app->render('library_new', ['title' => 'New rules library', 'error' => $error]);
+    }
+
+    public function createLibrary(): void
+    {
+        $u = $this->app->auth->requireUser();
+        $name = trim(App::post('name'));
+        if (!self::validName($name)) {
+            http_response_code(422);
+            $this->libraryForm('Give the library a name of up to 120 characters.');
+            return;
+        }
+        $id = $this->addWorld($name, (int) $u['id'], isset(Systems::all()[App::post('system')]) ? App::post('system') : null, true);
+        throw new Redirect('/w/' . $this->app->db->value('SELECT slug FROM {worlds} WHERE id = ?', [$id]));
+    }
+
+    /** Lets every game master here use a library, or only those who edit it. */
+    public function share(string $slug): void
+    {
+        $c = $this->worldAsOwner($slug);
+        if (!$c['is_library']) {
+            throw App::notFound();
+        }
+        $on = App::post('on') === '1';
+        $this->app->db->run('UPDATE {worlds} SET is_shared = ? WHERE id = ?', [(int) $on, $c['world_id']]);
+        App::flash($on ? 'Every game master here can now use this library.' : 'Only you and the editors can add this library to campaigns now. Campaigns that already use it keep it.');
+        throw new Redirect("/$slug/settings");
+    }
+
     public function settings(string $slug): void
     {
         $c = $this->campaignAsGm($slug);
         $me = (int) $this->app->auth->user()['id'];
-        $this->app->render('world_settings', ['systems' => $this->app->fields->sets($c), 'title' => 'Editors and settings', 'ctx' => $c, 'people' => $this->app->db->all('SELECT u.id, u.username, u.picture, u.id = w.owner_id AS is_owner FROM {worlds} w
+        $this->app->render('world_settings', ['systems' => $this->app->fields->sets($c), 'title' => 'Editors and settings', 'ctx' => $c, 'uses' => (int) $this->app->db->value('SELECT COUNT(*) FROM {campaign_libraries} WHERE library_id = ?', [$c['world_id']]), 'people' => $this->app->db->all('SELECT u.id, u.username, u.picture, u.id = w.owner_id AS is_owner FROM {worlds} w
                 JOIN {users} u ON u.id = w.owner_id OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = u.id) WHERE w.id = ? ORDER BY is_owner DESC, u.username', [$c['world_id']]),
             'known' => $c['role'] !== 'owner' ? [] : array_column($this->app->db->all('SELECT DISTINCT u.username FROM {members} a JOIN {members} b ON b.campaign_id = a.campaign_id JOIN {users} u ON u.id = b.user_id
                 WHERE a.user_id = ? AND u.id <> ? AND u.is_active = 1 ORDER BY u.username', [$me, $me]), 'username')]);
@@ -44,7 +76,7 @@ final class WorldController extends Controller
         $c = $this->worldAsOwner($slug);
         $name = trim(App::post('name'));
         if (!self::validName($name)) {
-            throw new HttpError(422, 'World names need 1 to 120 characters.');
+            throw new HttpError(422, 'Names need 1 to 120 characters.');
         }
         $this->app->db->run('UPDATE {worlds} SET name = ?, game_system = ? WHERE id = ?', [$name, $this->gameSystem($c), $c['world_id']]);
         App::flash('Settings saved.');
@@ -54,6 +86,9 @@ final class WorldController extends Controller
     public function wiki(string $slug): void
     {
         $c = $this->campaignAsGm($slug);
+        if ($c['is_library']) {
+            throw App::notFound();
+        }
         $on = App::post('on') === '1';
         $this->app->db->run('UPDATE {worlds} SET wiki_on = ? WHERE id = ?', [(int) $on, $c['world_id']]);
         App::flash($on ? 'The public wiki is on. Anyone can read what is revealed to everyone.' : 'The public wiki is off.');
@@ -67,7 +102,7 @@ final class WorldController extends Controller
         if ($u) {
             $this->app->db->run('INSERT IGNORE INTO {world_editors} VALUES (?,?)', [$c['world_id'], $u['id']]);
         }
-        App::flash($u ? "{$u['username']} can now edit this world." : 'Nobody else here has that username.');
+        App::flash($u ? "{$u['username']} can now edit this " . self::word($c) . '.' : 'Nobody else here has that username.');
         throw new Redirect("/$slug/settings");
     }
 
@@ -80,15 +115,20 @@ final class WorldController extends Controller
             $this->worldAsOwner($slug);
         }
         $this->app->db->run('DELETE FROM {world_editors} WHERE world_id = ? AND user_id = ?', [$c['world_id'], $userId]);
-        App::flash($leaves ? "You are no longer an editor of {$c['name']}." : 'They can no longer edit this world.');
+        App::flash($leaves ? "You are no longer an editor of {$c['name']}." : 'They can no longer edit this ' . self::word($c) . '.');
         throw new Redirect($leaves ? '/' : "/$slug/settings");
+    }
+
+    private static function word(array $c): string
+    {
+        return $c['is_library'] ? 'library' : 'world';
     }
 
     private function worldAsOwner(string $slug): array
     {
         $c = $this->campaignAsGm($slug);
         if ($c['role'] !== 'owner') {
-            throw new HttpError(403, 'Only the owner of the world can change this.');
+            throw new HttpError(403, 'Only the owner of the ' . self::word($c) . ' can change this.');
         }
         return $c;
     }

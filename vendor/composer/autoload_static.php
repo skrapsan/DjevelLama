@@ -152,6 +152,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Controllers\\FieldController' => __DIR__ . '/../..' . '/src/Controllers/FieldController.php',
         'DjevelLama\\Controllers\\ImageController' => __DIR__ . '/../..' . '/src/Controllers/ImageController.php',
         'DjevelLama\\Controllers\\InstallController' => __DIR__ . '/../..' . '/src/Controllers/InstallController.php',
+        'DjevelLama\\Controllers\\LibraryController' => __DIR__ . '/../..' . '/src/Controllers/LibraryController.php',
         'DjevelLama\\Controllers\\MapController' => __DIR__ . '/../..' . '/src/Controllers/MapController.php',
         'DjevelLama\\Controllers\\MentionController' => __DIR__ . '/../..' . '/src/Controllers/MentionController.php',
         'DjevelLama\\Controllers\\NoteController' => __DIR__ . '/../..' . '/src/Controllers/NoteController.php',

@@ -119,7 +119,7 @@ final class WikiController extends Controller
     {
         [$slug, $campaign] = explode('/c/', $where) + [1 => ''];
         $db = $this->app->db;
-        $w = $db->one('SELECT id, slug, name, picture, wiki_on FROM {worlds} WHERE slug = ?', [$slug]) ?? throw App::notFound();
+        $w = $db->one('SELECT id, slug, name, picture, wiki_on FROM {worlds} WHERE slug = ? AND is_library = 0', [$slug]) ?? throw App::notFound();
         // A section exists only once something in it is public.
         $sections = $db->all("SELECT c.id, c.slug, c.name, c.picture FROM {campaigns} c WHERE c.world_id = ? AND EXISTS (SELECT 1 FROM {notes} n
             JOIN {public_reveals} p ON p.note_uid = n.uid AND p.campaign_id = n.campaign_id AND p.secret_key = '' WHERE n.campaign_id = c.id) ORDER BY c.name", [$w['id']]);
@@ -136,7 +136,7 @@ final class WikiController extends Controller
         $c = ['id' => $id, 'world_id' => $w['id'], 'world_slug' => $w['slug'], 'slug' => $campaign, 'path' => "wiki/$where", 'main_path' => "wiki/$slug", 'name' => $section['name'] ?? $w['name'], 'world_name' => $w['name'], 'picture' => $section === null ? $w['picture'] : $section['picture'],
             'sections' => $sections, 'is_preview' => !$w['wiki_on'], 'viewer' => Viewer::forPublic($db, $id, $this->app->fields->ruler(['id' => $id, 'world_id' => $w['id'], 'world_slug' => $w['slug']])),
             // No current date, since nobody has made that public.
-            'calendar_uid' => null, 'can_edit' => false, 'is_gm' => false, 'is_world' => false, 'players' => []];
+            'calendar_uid' => null, 'can_edit' => false, 'can_reveal' => false, 'is_gm' => false, 'is_world' => false, 'is_library' => false, 'players' => []];
         $visible = $this->app->notes->visible($c, $c['viewer']);
         return $c + ['has_calendar' => array_any($visible, fn ($n) => $n['type'] === 'calendar'), 'tree' => new \DjevelLama\Notes\Tree(array_values(array_filter($visible, fn ($n) => $section === null || $n['campaign_id'] !== null)))];
     }

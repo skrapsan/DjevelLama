@@ -45,7 +45,7 @@ final class PictureController extends Controller
     {
         $c = $this->campaignAsGm($where);
         if (!in_array($c['role'], ['gm', 'owner'], true)) {
-            throw new HttpError(403, $c['is_world'] ? 'Only the owner of the world can change this.' : 'Only the game master can change this.');
+            throw new HttpError(403, $c['is_library'] ? 'Only the owner of the library can change this.' : ($c['is_world'] ? 'Only the owner of the world can change this.' : 'Only the game master can change this.'));
         }
         [$table, $row] = $c['is_world'] ? ['worlds', ['id' => $c['world_id']] + $c] : ['campaigns', $c];
         $this->handle($row, $table);

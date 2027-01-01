@@ -36,6 +36,9 @@ final class Reveals
         foreach ($this->db->all('SELECT secret_key, user_id FROM {reveals} WHERE campaign_id = ? AND note_uid = ?', [$c['id'], $note['uid']]) as $r) {
             $by[$r['secret_key']][] = (int) $r['user_id'];
         }
+        if (in_array($note['type'], $c['open_types'] ?? [], true)) {
+            $by[''] = [0];
+        }
         return $by;
     }
 
@@ -49,6 +52,11 @@ final class Reveals
         }
         foreach ($this->db->all("SELECT note_uid, user_id FROM {reveals} WHERE campaign_id = ? AND secret_key = ''", [$c['id']]) as $r) {
             $by[$r['note_uid']][] = (int) $r['user_id'];
+        }
+        foreach ($c['open_types'] ?? [] as $type) {
+            foreach ($this->db->all('SELECT uid FROM {notes} WHERE world_id = ? AND type = ?', [$c['world_id'], $type]) as $r) {
+                $by[$r['uid']] = [0];
+            }
         }
         return $by;
     }
@@ -74,10 +82,10 @@ final class Reveals
         }
     }
 
-    /** A campaign's game masters decide for its own notes, and those who edit the world for the world's. */
+    /** A campaign's game masters decide for its own notes, and those who edit the world for the world's. Rules libraries are never public. */
     public static function mayPublish(array $c, array $note): bool
     {
-        return $c['can_edit'] && ($note['campaign_id'] !== null || $c['edits_world']);
+        return $c['can_edit'] && !$c['is_library'] && ($note['campaign_id'] !== null || $c['edits_world']);
     }
 
     /** After a note has been given from a campaign to the world. What was public stays so only if the person may decide that. */

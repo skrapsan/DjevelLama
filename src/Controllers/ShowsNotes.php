@@ -57,16 +57,41 @@ trait ShowsNotes
         return preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($text, $resolver, $pictures));
     }
 
+    /**
+     * Looks up a name in the campaign and its world first, and then in its rules libraries, starting with the one that is open. What the
+     * viewer cannot see is passed over, so a hidden note never makes a link to a library disappear.
+     *
+     * @return \Closure(string): ?array the note's row, with the address of the library it is in as `at`
+     */
+    private function finder(array $c, Viewer $v): \Closure
+    {
+        $home = $c['campaign'] ?? $c;
+        $libraries = $home['libraries'] ?? [];
+        usort($libraries, fn ($a, $b) => ($b['path'] === $c['path']) <=> ($a['path'] === $c['path']));
+        $places = [$home, ...$libraries];
+        $names = [];
+        return function (string $key) use ($c, $v, $places, &$names): ?array {
+            foreach ($places as $i => $p) {
+                $names[$i] ??= $this->app->notes->names($p);
+                $hit = $names[$i][$key] ?? null;
+                if ($hit !== null && ($v->seesAll || ($p['path'] === $c['path'] ? $v : $p['viewer'])->canSee($hit['uid']))) {
+                    return $hit + ($p['path'] === $c['path'] ? [] : ['at' => $p['path'], 'place' => $p]);
+                }
+            }
+            return null;
+        };
+    }
+
     /** Players see links to hidden or missing notes as plain text, so the two look the same. */
     private function resolver(array $c, Viewer $v): callable
     {
-        $names = $this->app->notes->names($c);
-        return function (string $name) use ($c, $v, $names): ?array {
-            $hit = $names[WikiLinks::key($name)] ?? null;
-            if ($hit !== null && $v->canSee($hit['uid'])) {
+        $find = $this->finder($c, $v);
+        return function (string $name) use ($c, $v, $find): ?array {
+            $hit = $find(WikiLinks::key($name));
+            if ($hit !== null) {
                 return [App::$base . note_path($c, $hit), 'wikilink'];
             }
-            return $v->seesAll ? [App::$base . "/{$c['path']}/new?title=" . rawurlencode($name), 'wikilink missing'] : null;
+            return $v->seesAll && !isset($c['campaign']) ? [App::$base . "/{$c['path']}/new?title=" . rawurlencode($name), 'wikilink missing'] : null;
         };
     }
 
@@ -147,22 +172,22 @@ trait ShowsNotes
             return null;
         }
         $base = App::$base . "/{$c['path']}";
-        $names = $this->app->notes->names($c);
+        $find = $this->finder($c, $v);
         $audiences = $this->audiences($c);
         $pins = [];
         foreach (Pins::read($doc->meta) as $id => $p) {
-            $hit = $p['note'] === '' ? null : $names[WikiLinks::key($p['note'])] ?? null;
-            if (($p['note'] !== '' && !$v->seesAll && ($hit === null || !$v->canSee($hit['uid']))) || ($p['hidden'] && !$v->canSee($uid, $id))) {
+            $hit = $p['note'] === '' ? null : $find(WikiLinks::key($p['note']));
+            if (($p['note'] !== '' && !$v->seesAll && $hit === null) || ($p['hidden'] && !$v->canSee($uid, $id))) {
                 continue;
             }
             // Who is let in by the pin itself, and by its note. Null means there is no such barrier.
             $to = $p['hidden'] ? $reveals[$id] ?? [] : null;
-            $noteTo = $p['note'] === '' ? null : ($hit === null ? [] : $audiences[$hit['uid']] ?? []);
+            $noteTo = $p['note'] === '' ? null : ($hit === null ? [] : (isset($hit['place']) ? $this->audiences($hit['place']) : $audiences)[$hit['uid']] ?? []);
             $pins[$id] = $p + [
                 'title' => $p['label'] !== '' ? $p['label'] : ($hit['title'] ?? $p['note']),
                 'type' => $hit['type'] ?? '',
-                'url' => $hit !== null ? App::$base . note_path($c, $hit) : ($p['note'] !== '' ? "$base/new?title=" . rawurlencode($p['note']) : ''),
-                'choice' => $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
+                'url' => $hit !== null ? App::$base . note_path($c, $hit) : ($p['note'] !== '' && !isset($c['campaign']) ? "$base/new?title=" . rawurlencode($p['note']) : ''),
+                'choice' => isset($hit['at']) ? 'keep' : $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
                 'to' => $to,
                 'note_hidden' => $noteTo === [] && !$c['is_world'],
                 'state' => $c['is_world'] ? ($hit === null && $p['note'] !== '' ? 'is-missing' : ($to === null ? '' : Reveals::look($to))) : (!$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
@@ -192,6 +217,6 @@ trait ShowsNotes
     /** @return array<string,list<int>> note uid => the users it is revealed to, 0 being the whole party. Only for game masters. */
     private function audiences(array $c): array
     {
-        return $c['can_edit'] ? $this->app->reveals->notes($c) : [];
+        return $c['can_reveal'] ? $this->app->reveals->notes($c) : [];
     }
 }

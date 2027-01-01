@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, ImageController, InstallController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, ImageController, InstallController, LibraryController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
@@ -74,6 +74,18 @@ final class App
         ['POST', '/admin/users/(\d+)', AdminController::class, 'updateUser'],
         ['GET', '/worlds/new', WorldController::class, 'createForm'],
         ['POST', '/worlds/new', WorldController::class, 'create'],
+        ['GET', '/libraries/new', WorldController::class, 'libraryForm'],
+        ['POST', '/libraries/new', WorldController::class, 'createLibrary'],
+        ['POST', '/(w/[a-z0-9-]+)/share', WorldController::class, 'share'],
+        ['GET', '/(c/[a-z0-9-]+)/rules', LibraryController::class, 'index'],
+        ['POST', '/(c/[a-z0-9-]+)/rules', LibraryController::class, 'change'],
+        // A library as a campaign sees it. Everything that changes the library itself is left out.
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)', LibraryController::class, 'home'],
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/type/([a-z]+)', NoteController::class, 'index'],
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/note/([a-z0-9]{12})', NoteController::class, 'show'],
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/image/([a-z0-9]{12})', ImageController::class, 'show'],
+        ['POST', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
+        ['POST', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/note/([a-z0-9]{12})/copy', LibraryController::class, 'copy'],
         ['GET', '/(w/[a-z0-9-]+)/settings', WorldController::class, 'settings'],
         ['POST', '/(w/[a-z0-9-]+)/settings', WorldController::class, 'updateSettings'],
         ['POST', '/(w/[a-z0-9-]+)/wiki', WorldController::class, 'wiki'],

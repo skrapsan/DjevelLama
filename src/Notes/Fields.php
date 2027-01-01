@@ -136,7 +136,7 @@ final class Fields
     }
 
     /**
-     * The systems that count here. In a campaign it is its own. In the world, and the main part of its wiki, it is the
+     * The systems that count here. In a campaign it is its own, and in a rules library that of the library. In the world, and the main part of its wiki, it is the
      * world's and those of all its campaigns.
      *
      * @return list<string> ids of sets that exist
@@ -144,7 +144,7 @@ final class Fields
     public function used(array $c): array
     {
         return $this->used["{$c['world_id']}/{$c['id']}"] ??= array_values(array_intersect(array_map('strval', array_keys($this->sets($c))),
-            array_column((int) $c['id'] !== 0 ? $this->db->all('SELECT game_system FROM {campaigns} WHERE id = ? AND world_id = ?', [$c['id'], $c['world_id']])
+            array_column((int) $c['id'] !== 0 && !($c['is_library'] ?? false) ? $this->db->all('SELECT game_system FROM {campaigns} WHERE id = ? AND world_id = ?', [$c['id'], $c['world_id']])
                 : $this->db->all('SELECT game_system FROM {worlds} WHERE id = ? UNION SELECT game_system FROM {campaigns} WHERE world_id = ?', [$c['world_id'], $c['world_id']]), 'game_system')));
     }
 

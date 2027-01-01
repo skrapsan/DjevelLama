@@ -21,14 +21,37 @@ final class NoteController extends Controller
         [$notes, $list] = $this->byFields($c, $type, $notes);
         $resolver = $this->resolver($c, $c['viewer']);
         $this->app->render('notes', ['title' => Types::plural($type), 'ctx' => $c, 'type' => $type, 'list' => $list, 'show' => fn (string $x): string => $this->value($x, $resolver),
-            'notes' => $notes, 'status' => $this->status($c), 'looks' => array_map(Reveals::look(...), $this->audiences($c))]);
+            'inLibraries' => $this->inLibraries($c, $type), 'notes' => $notes, 'status' => $this->status($c), 'looks' => array_map(Reveals::look(...), $this->audiences($c))]);
     }
 
     public function search(string $slug): void
     {
         $c = $this->campaign($slug);
         $q = mb_substr(App::query('q'), 0, 200);
-        $this->app->render('search', ['title' => 'Search', 'ctx' => $c, 'q' => $q, 'results' => $this->app->notes->search($c, $c['viewer'], $q)]);
+        $this->app->render('search', ['title' => 'Search', 'ctx' => $c, 'q' => $q, 'results' => array_merge($this->app->notes->search($c, $c['viewer'], $q),
+            ...array_map(fn ($l) => array_map(fn ($n) => $n + ['at' => $l['path'], 'library' => $l['name']], $this->app->notes->search($l, $l['viewer'], $q)), $c['libraries']))]);
+    }
+
+    /** @return list<array{path:string,name:string,notes:int}> the rules libraries with notes of this type that the viewer can see */
+    private function inLibraries(array $c, string $type): array
+    {
+        $out = array_map(fn ($l) => ['path' => "{$l['path']}/type/$type", 'name' => $l['name'], 'notes' => count($this->app->notes->visible($l, $l['viewer'], $type))], $c['libraries'] ?? []);
+        return array_values(array_filter($out, fn ($l) => $l['notes'] > 0));
+    }
+
+    /** What links to an entry of a rules library from the campaign, when the link leads to this library and not to a note of the campaign's own. */
+    private function linksFromCampaign(array $l, array $note): array
+    {
+        $c = $l['campaign'];
+        $find = $this->finder($c, $c['viewer']);
+        $keys = array_keys(array_filter($this->app->notes->names($l), fn ($n) => $n['uid'] === $note['uid']));
+        $out = [];
+        foreach ($this->app->notes->linking($c, $keys, $c['viewer']) as $n) {
+            if (($find((string) $n['target_key'])['uid'] ?? null) === $note['uid']) {
+                $out[$n['uid']] = $n + ['at' => $c['path']];
+            }
+        }
+        return array_values($out);
     }
 
     public function show(string $slug, string $uid): void
@@ -50,15 +73,15 @@ final class NoteController extends Controller
         $resolver = $this->resolver($c, $c['viewer']);
         $pictures = $this->pictures($c, $c['viewer']);
         $props = $this->properties($doc, $resolver, $pictures);
-        $reveals = $c['can_edit'] ? $this->app->reveals->of($c, $note) : [];
+        $reveals = $c['can_reveal'] ? $this->app->reveals->of($c, $note) : ($c['can_edit'] ? null : []);
         $c['may_publish'] = Reveals::mayPublish($c, $note);
         $c['public_reach'] = ($note['campaign_id'] === null ? "Players in all campaigns of the world" : 'Everyone in this campaign') . ($c['wiki_on'] ? ', and anyone who opens the public wiki.' : '. Also anyone at all, if the public wiki is turned on.');
         $tree = $this->app->notes->tree($c, $c['viewer']);
-        $backlinks = $this->app->notes->backlinks($c, $note, $c['viewer']);
+        $backlinks = [...isset($c['campaign']) ? $this->linksFromCampaign($c, $note) : [], ...$this->app->notes->backlinks($c, $note, $c['viewer'])];
         $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
-        $this->app->render('note', ['campaigns' => $c['is_world'] ? array_filter($this->campaignsIn($c), fn ($x) => in_array($x['role'], ['gm', 'cogm'], true)) : [], 'hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
-            'stats' => $this->stats($c, $c['viewer'], $note, $doc, $resolver, $reveals),
-            'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals) : null,
+        $this->app->render('note', ['campaigns' => $c['is_world'] ? array_filter($this->campaignsIn($c), fn ($x) => in_array($x['role'], ['gm', 'cogm'], true)) : [], 'hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals ?? [],
+            'stats' => $this->stats($c, $c['viewer'], $note, $doc, $resolver, $reveals ?? []),
+            'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals ?? []) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $c['viewer']) : null,
             'when' => $this->when($c, $doc),
             'played' => $note['type'] === 'session' ? self::realDate($doc->meta['played'] ?? '') : null,
@@ -142,6 +165,12 @@ final class NoteController extends Controller
         $c = $this->campaignAsGm($slug);
         $note = $this->note($c, $uid);
         $key = App::post('secret');
+        if (!$c['can_reveal'] && $c['is_library'] && $c['is_world']) {
+            throw App::notFound();
+        }
+        if ($key === '' && in_array($note['type'], $c['open_types'] ?? [], true)) {
+            throw new HttpError(422, 'Players can read everything of this type in the library.');
+        }
         if ($key !== '' && !in_array($key, [...$this->app->notes->secretKeys($note), ...$this->app->fields->groupKeys($c, $note['type'])], true)) {
             throw App::notFound();
         }
@@ -185,8 +214,9 @@ final class NoteController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         $images = $this->app->images->all($c);
+        $titles = array_merge(...array_map(fn ($x) => array_column($this->app->notes->names($x), 'title'), [$c, ...$c['libraries']]));
         header('Content-Type: application/json');
-        echo json_encode(['notes' => array_values(array_unique(array_column($this->app->notes->names($c), 'title'))),
+        echo json_encode(['notes' => array_values(array_unique($titles)),
             'images' => array_column(array_values($images), 'name'),
             'pictures' => (object) array_map(fn ($i) => App::$base . "/{$c['path']}/image/{$i['uid']}", $images)], JSON_THROW_ON_ERROR);
     }

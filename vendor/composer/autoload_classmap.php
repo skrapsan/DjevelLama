@@ -69,6 +69,7 @@ return array(
     'DjevelLama\\Controllers\\FieldController' => $baseDir . '/src/Controllers/FieldController.php',
     'DjevelLama\\Controllers\\ImageController' => $baseDir . '/src/Controllers/ImageController.php',
     'DjevelLama\\Controllers\\InstallController' => $baseDir . '/src/Controllers/InstallController.php',
+    'DjevelLama\\Controllers\\LibraryController' => $baseDir . '/src/Controllers/LibraryController.php',
     'DjevelLama\\Controllers\\MapController' => $baseDir . '/src/Controllers/MapController.php',
     'DjevelLama\\Controllers\\MentionController' => $baseDir . '/src/Controllers/MentionController.php',
     'DjevelLama\\Controllers\\NoteController' => $baseDir . '/src/Controllers/NoteController.php',

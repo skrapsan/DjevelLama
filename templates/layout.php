@@ -14,9 +14,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="<?= url('/') ?>">DjevelLama</a>
-  <?php if ($ctx): ?>
-  <form class="find" action="<?= url("/{$ctx['path']}/search") ?>" role="search">
-    <input type="search" name="q" value="<?= e($q ?? '') ?>" placeholder="<?= $w = $ctx['is_world'] ? 'Search this world' : 'Search this campaign' ?>" aria-label="<?= $w ?>">
+  <?php if ($ctx): $home = $ctx['campaign'] ?? $ctx; ?>
+  <form class="find" action="<?= url("/{$home['path']}/search") ?>" role="search">
+    <input type="search" name="q" value="<?= e($q ?? '') ?>" placeholder="<?= $w = $home['is_library'] ? 'Search this library' : ($home['is_world'] ? 'Search this world' : 'Search this campaign') ?>" aria-label="<?= $w ?>">
   </form>
   <?php endif ?>
   <?php if ($user): ?>
@@ -29,11 +29,12 @@
   <nav aria-label="Account"><a href="<?= url('/login') ?>">Log in</a></nav>
   <?php endif ?>
 </header>
-<?php if ($ctx): $c = $ctx; ?>
-<nav class="rail" aria-label="<?= $c['is_world'] ? 'World' : 'Campaign' ?>">
+<?php // While a library is read in a campaign, the sidebar is still that of the campaign.
+if ($ctx): $c = $home; $own = $c === $ctx; ?>
+<nav class="rail" aria-label="<?= $c['is_library'] ? 'Library' : ($c['is_world'] ? 'World' : 'Campaign') ?>">
   <?php if ($c['picture'] !== null): ?><?= cover($c) ?><?php endif ?>
   <a class="campaign" href="<?= url("/{$c['path']}") ?>"><?= e($c['name']) ?></a>
-  <p><?php if ($c['is_world']): ?>World<?php elseif ($c['edits_world'] && $c['is_gm']): ?><a href="<?= url("/w/{$c['world_slug']}") ?>"><?= e($c['world_name']) ?></a><?php else: ?><?= e($c['world_name']) ?><?php endif ?></p>
+  <p><?php if ($c['is_world']): ?><?= $c['is_library'] ? 'Rules library' : 'World' ?><?php elseif ($c['edits_world'] && $c['is_gm']): ?><a href="<?= url("/w/{$c['world_slug']}") ?>"><?= e($c['world_name']) ?></a><?php else: ?><?= e($c['world_name']) ?><?php endif ?></p>
   <input type="checkbox" id="contents"><label for="contents">Contents</label>
   <div class="contents">
   <form class="switch" method="post" action="<?= url('/navigation') ?>" aria-label="Arrange notes"><?= csrf() ?>
@@ -44,25 +45,26 @@
   <?php if ($user['nav_mode'] === 'type'): ?>
   <ul>
   <?php foreach (Types::ALL as $key => $t): ?>
-    <li><a href="<?= url("/{$c['path']}/type/$key") ?>"<?= ($type ?? $note['type'] ?? '') === $key ? ' aria-current="true"' : '' ?>><?= icon($key) ?> <?= e($t[0]) ?></a></li>
+    <li><a href="<?= url("/{$c['path']}/type/$key") ?>"<?= $own && ($type ?? $note['type'] ?? '') === $key ? ' aria-current="true"' : '' ?>><?= icon($key) ?> <?= e($t[0]) ?></a></li>
   <?php endforeach ?>
   </ul>
   <?php else:
-    $navTree = $tree ?? $this->notes->tree($c, $c['viewer']);
-    $here = $note['uid'] ?? '';
+    $navTree = ($own ? $tree ?? null : null) ?? $this->notes->tree($c, $c['viewer']);
+    $here = $own ? $note['uid'] ?? '' : '';
     [$treePath, $treeKey, $treeMoves] = [$c['path'], $c['is_world'] ? $c['path'] : $c['slug'], $c['can_edit']];
     require __DIR__ . '/tree.php';
   endif ?>
   <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/{$c['path']}/new") ?>">New note</a><?php endif ?>
   </div>
   <a href="<?= url("/{$c['path']}/timeline") ?>"<?= $title === 'Timeline' && isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a>
+  <?php foreach ($c['libraries'] as $l): if ($l['viewer']->seesAny()): ?><a href="<?= url("/{$l['path']}") ?>"<?= $l['path'] === $ctx['path'] ? ' aria-current="true"' : '' ?>><?= icon('knowledge') ?> <?= e($l['name']) ?></a><?php endif; endforeach ?>
   <?php if ($c['is_gm']): ?>
   <a href="<?= url("/{$c['path']}/images") ?>">Images</a>
   <a href="<?= url("/{$c['path']}/trash") ?>"<?= $title === 'Trash' && isset($items) ? ' aria-current="page"' : '' ?>>Trash</a>
   <a href="<?= url("/{$c['path']}/settings") ?>"><?= $c['is_world'] ? 'Editors and settings' : 'Members and settings' ?></a>
   <?php if (!$c['is_world']): ?>
   <form class="viewas" method="post" action="<?= url("/{$c['path']}/view-as") ?>"><?= csrf() ?>
-    <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/<?= e($c['path']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
+    <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/<?= e($ctx['path']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
     <label for="as">See the campaign as</label>
     <select id="as" name="as">
       <option value="">Yourself</option>
@@ -77,7 +79,7 @@
 <?php endif ?>
 <main id="main">
 <?php if ($ctx && $ctx['view_as'] !== null): ?>
-  <form class="banner" method="post" action="<?= url("/{$ctx['path']}/view-as") ?>"><?= csrf() ?>
+  <form class="banner" method="post" action="<?= url("/{$home['path']}/view-as") ?>"><?= csrf() ?>
     <?php if (isset($note['uid'])): ?><input type="hidden" name="back" value="/<?= e($ctx['path']) ?>/note/<?= e($note['uid']) ?>"><?php endif ?>
     <span>You are seeing what <?= e($ctx['view_as']) ?> can see.</span> <button>Back to your own view</button>
   </form>

@@ -12,9 +12,9 @@
   <li>
     <a href="<?= $src ?>"><img src="<?= $src ?>" alt="" width="<?= (int) $i['width'] ?>" height="<?= (int) $i['height'] ?>" loading="lazy"></a>
     <input readonly value="![[<?= e($i['name']) ?>]]" aria-label="Code for <?= e($i['name']) ?>" data-select>
-    <p><?php if ($i['uses']): ?>Shown in <?php $n = 0; foreach ($i['uses'] as $u): ?><?= $n++ ? ', ' : '' ?><a href="<?= url("/{$ctx['path']}/note/{$u['uid']}") ?>"><?= e($u['title']) ?></a><?php endforeach ?><?php else: ?>Not used <?= $ctx['is_world'] ? 'in this world\'s own notes' : ($i['campaign_id'] === null ? 'in this campaign' : 'yet') ?><?php endif ?></p>
+    <p><?php if ($i['uses']): ?>Shown in <?php $n = 0; foreach ($i['uses'] as $u): ?><?= $n++ ? ', ' : '' ?><a href="<?= url("/{$ctx['path']}/note/{$u['uid']}") ?>"><?= e($u['title']) ?></a><?php endforeach ?><?php else: ?>Not used <?= $ctx['is_library'] ? 'yet' : ($ctx['is_world'] ? 'in this world\'s own notes' : ($i['campaign_id'] === null ? 'in this campaign' : 'yet')) ?><?php endif ?></p>
     <details class="danger"><summary>Delete</summary><form method="post" action="<?= url("/{$ctx['path']}/image/{$i['uid']}/delete") ?>"><?= csrf() ?>
-      <p>Notes that show it will have a gap<?= $i['campaign_id'] === null ? ', also in other campaigns in ' . e($ctx['world_name']) : '' ?>.</p><button>Delete picture</button></form></details>
+      <p>Notes that show it will have a gap<?= $i['campaign_id'] === null && !$ctx['is_library'] ? ', also in other campaigns in ' . e($ctx['world_name']) : '' ?>.</p><button>Delete picture</button></form></details>
   </li>
 <?php endforeach ?>
 </ul>
