@@ -54,7 +54,7 @@ final class WikiController extends Controller
         $this->page('wiki_note', ['when' => $this->when($c, $doc), 'played' => null, 'onMaps' => $onMaps,
             'map' => $note['type'] === 'map' ? $this->map($c, $v, $uid, $doc, []) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $v) : null,
-            'title' => $note['title'], 'note' => $note, 'doc' => $doc, 'props' => $this->properties($doc, $resolver, $pictures),
+            'title' => $note['title'], 'note' => $note, 'doc' => $doc, 'props' => $this->properties($doc, $resolver, $pictures), 'stats' => $this->stats($c, $v, $note, $doc, $resolver, []),
             'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $v, $uid, $resolver, $pictures, null),
             'backlinks' => array_filter($backlinks, fn ($b) => !in_array($b['uid'], array_column($onMaps, 'uid'), true))], $c);
     }
@@ -93,7 +93,7 @@ final class WikiController extends Controller
         $results = $this->app->notes->search($c, $c['viewer'], $q);
         foreach ($c['sections'] as $s) {
             $in = ['id' => (int) $s['id']] + $c;
-            foreach ($this->app->notes->search($in, Viewer::forPublic($this->app->db, $in['id']), $q) as $n) {
+            foreach ($this->app->notes->search($in, Viewer::forPublic($this->app->db, $in['id'], $this->app->fields->ruler($in)), $q) as $n) {
                 if ($n['campaign_id'] !== null) {
                     $results[] = $n + ['section' => $s];
                 }
@@ -134,7 +134,7 @@ final class WikiController extends Controller
         $section = $campaign === '' ? null : array_find($sections, fn ($s) => $s['slug'] === $campaign) ?? throw App::notFound();
         $id = (int) ($section['id'] ?? 0);
         $c = ['id' => $id, 'world_id' => $w['id'], 'world_slug' => $w['slug'], 'slug' => $campaign, 'path' => "wiki/$where", 'main_path' => "wiki/$slug", 'name' => $section['name'] ?? $w['name'], 'world_name' => $w['name'], 'picture' => $section === null ? $w['picture'] : $section['picture'],
-            'sections' => $sections, 'is_preview' => !$w['wiki_on'], 'viewer' => Viewer::forPublic($db, $id),
+            'sections' => $sections, 'is_preview' => !$w['wiki_on'], 'viewer' => Viewer::forPublic($db, $id, $this->app->fields->ruler(['id' => $id, 'world_id' => $w['id'], 'world_slug' => $w['slug']])),
             // No current date, since nobody has made that public.
             'calendar_uid' => null, 'can_edit' => false, 'is_gm' => false, 'is_world' => false, 'players' => []];
         $visible = $this->app->notes->visible($c, $c['viewer']);

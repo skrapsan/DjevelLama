@@ -22,6 +22,7 @@
 <form method="post" class="stack" action="<?= url("$at/settings") ?>"><?= csrf() ?>
   <h2>World</h2>
   <label>Name <input name="name" value="<?= e($ctx['name']) ?>" maxlength="120" required></label>
+  <?php $system = $ctx['game_system']; $about = 'New campaigns start with this one. Each campaign can choose another, and the notes of the world have fields for all of them.'; require __DIR__ . '/system_select.php' ?>
   <button>Save settings</button>
 </form>
 <?php require __DIR__ . '/logo_form.php' ?>

@@ -5,6 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
+use DjevelLama\Notes\Systems;
 
 /** Worlds themselves. Their notes, pictures and so on use the same pages as those of campaigns. */
 final class WorldController extends Controller
@@ -24,7 +25,7 @@ final class WorldController extends Controller
             $this->createForm('Give the world a name of up to 120 characters.');
             return;
         }
-        $id = $this->addWorld($name, (int) $u['id']);
+        $id = $this->addWorld($name, (int) $u['id'], isset(Systems::all()[App::post('system')]) ? App::post('system') : null);
         throw new Redirect('/w/' . $this->app->db->value('SELECT slug FROM {worlds} WHERE id = ?', [$id]));
     }
 
@@ -32,7 +33,7 @@ final class WorldController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         $me = (int) $this->app->auth->user()['id'];
-        $this->app->render('world_settings', ['title' => 'Editors and settings', 'ctx' => $c, 'people' => $this->app->db->all('SELECT u.id, u.username, u.picture, u.id = w.owner_id AS is_owner FROM {worlds} w
+        $this->app->render('world_settings', ['systems' => $this->app->fields->sets($c), 'title' => 'Editors and settings', 'ctx' => $c, 'people' => $this->app->db->all('SELECT u.id, u.username, u.picture, u.id = w.owner_id AS is_owner FROM {worlds} w
                 JOIN {users} u ON u.id = w.owner_id OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = u.id) WHERE w.id = ? ORDER BY is_owner DESC, u.username', [$c['world_id']]),
             'known' => $c['role'] !== 'owner' ? [] : array_column($this->app->db->all('SELECT DISTINCT u.username FROM {members} a JOIN {members} b ON b.campaign_id = a.campaign_id JOIN {users} u ON u.id = b.user_id
                 WHERE a.user_id = ? AND u.id <> ? AND u.is_active = 1 ORDER BY u.username', [$me, $me]), 'username')]);
@@ -45,7 +46,7 @@ final class WorldController extends Controller
         if (!self::validName($name)) {
             throw new HttpError(422, 'World names need 1 to 120 characters.');
         }
-        $this->app->db->run('UPDATE {worlds} SET name = ? WHERE id = ?', [$name, $c['world_id']]);
+        $this->app->db->run('UPDATE {worlds} SET name = ?, game_system = ? WHERE id = ?', [$name, $this->gameSystem($c), $c['world_id']]);
         App::flash('Settings saved.');
         throw new Redirect("/$slug/settings");
     }

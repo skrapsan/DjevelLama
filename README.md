@@ -10,6 +10,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - A tree of notes, where any note can have child notes, with a switch to browse by type instead
 - Entry types, each with its own icon, for knowledge, locations, factions, opponents and NPCs, encounters, items, spells and abilities, maps, calendars, events, and sessions
 - Templates for each entry type, with hints that only show in the editor
+- Fields for statistics in D&D 5e, Pathfinder 1 and 2, Draw Steel, Shadowdark, Cypher and your own system, hidden from players until you reveal them, and lists that can be sorted and filtered by them
 - A visual editor, if you would rather not write Markdown
 - Email addresses for accounts, so people can choose a new password when they forget theirs
 - Pictures in notes, beside the text or on their own, which players can open only when the text showing them is revealed
@@ -78,6 +79,20 @@ In the editor, use **Add image**, paste a picture, or drop one on the text. It i
 Players can open a picture only when they can read text that shows it, so a picture inside a secret stays secret until you reveal that passage. The page never shows players the file name. Hidden details in photos, such as where they were taken, are removed on upload.
 
 The files are in `images` folders in `data/worlds`. You can also upload pictures there over FTP and choose **Rebuild index**, but then those hidden details are not removed.
+
+## Fields for a game system
+
+Choose a game system under **Members and settings**, and the notes of the campaign get fields for statistics, such as armour class for opponents and price for items. A world can have a main system that new campaigns start with. The notes of a world have fields for the systems of all its campaigns, and each campaign shows its own.
+
+Fields are in groups. An open group is seen by everyone who can see the note. A hidden group is revealed like a secret, in each note, to the whole party or to some players. Statistics of opponents are hidden from the start.
+
+Each list of notes has **Sort and filter**. Players can only use fields they have seen something in, and what is still hidden never counts.
+
+Change the sets, or make your own, under **Change fields**. They hold names of fields only, no rules. All campaigns in the world share them, and a change counts at once in every note. The files are in `data/worlds/<world>/.fields`.
+
+## Tags
+
+The note form suggests standard tags for each type, such as `town` and `inn` for locations. Click one to add or remove it, or write your own. Anyone who can see the note can see its tags, so do not put a secret in them. Each list of notes can be filtered by its tags.
 
 ## Templates
 

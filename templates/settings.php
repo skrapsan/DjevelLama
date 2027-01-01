@@ -23,6 +23,7 @@
   <h2>Campaign</h2>
   <label>Name <input name="name" value="<?= e($ctx['name']) ?>" maxlength="120" required></label>
   <label>Summary <textarea name="summary" rows="3" maxlength="1000"><?= "\n" . e($ctx['summary']) ?></textarea></label>
+  <?php $system = $ctx['game_system']; $about = 'Gives notes fields for statistics, such as armour class. Nothing you have written is lost if you change it.'; require __DIR__ . '/system_select.php' ?>
   <button>Save settings</button>
 </form>
 <?php require __DIR__ . '/logo_form.php' ?>

@@ -7,7 +7,7 @@
   <?php require __DIR__ . '/note_places.php' ?>
   <?php if ($map): ?><div class="map-area"><?php require __DIR__ . '/map.php' ?></div><?php endif ?>
   <?php if ($cal): ?><div class="map-area"><?php require __DIR__ . '/calendar.php' ?></div><?php endif ?>
-  <div class="prose"><?= $body ?></div>
+  <div class="prose"><?php $stat = 'open'; require __DIR__ . '/stats.php' ?><?= $body ?><?php $stat = 'hidden'; require __DIR__ . '/stats.php' ?></div>
   <?php $pins = $map['pins'] ?? []; $shownOn = $note['type'] === 'map' ? [] : $onMaps; if ($pins || $shownOn || $children || $props || $tags || $backlinks): ?>
   <aside>
     <?php if ($pins): ?><section class="on-map"><h2>On this map</h2><ul><?php foreach ($pins as $p): ?><li><?php if ($p['url']): ?><a href="<?= e($p['url']) ?>"><?= $p['type'] ? icon($p['type'], true) . ' ' : '' ?><?= e($p['title']) ?></a><?php else: ?><?= e($p['title']) ?><?php endif ?></li><?php endforeach ?></ul></section><?php endif ?>

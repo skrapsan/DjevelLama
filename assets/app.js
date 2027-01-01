@@ -456,6 +456,7 @@
   const showFields = () => {
     const type = form.elements.type.value;
     form.querySelectorAll('[data-only]').forEach(f => { f.hidden = f.dataset.only !== type; });
+    form.querySelectorAll('[data-fields]').forEach(f => { f.hidden = f.disabled = f.dataset.fields !== type; });
     form.querySelectorAll('[data-not]').forEach(f => { f.hidden = f.dataset.not === type; });
   };
   form.elements.type.addEventListener('change', () => {
@@ -618,4 +619,21 @@
 document.querySelectorAll('[data-tick]').forEach(button => {
   button.hidden = false;
   button.addEventListener('click', () => button.form.querySelectorAll('[name="link[]"]').forEach(box => { box.checked = button.dataset.tick !== ''; }));
+});
+
+// Standard tags are added to and removed from the list of tags with a click.
+document.querySelectorAll('.tag-field').forEach(field => {
+  const input = field.querySelector('input'), buttons = [...field.querySelectorAll('button')];
+  const tags = () => input.value.split(',').map(t => t.trim().replace(/^#+/, '')).filter(Boolean);
+  const is = button => tag => tag.toLowerCase() === button.textContent;
+  const show = () => buttons.forEach(b => b.setAttribute('aria-pressed', tags().some(is(b))));
+  buttons.forEach(b => b.addEventListener('click', () => {
+    const now = tags(), rest = now.filter(t => !is(b)(t));
+    input.value = (rest.length < now.length ? rest : [...now, b.textContent]).join(', ');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }));
+  // A new type may also bring the tags of its template.
+  ['input', 'change'].forEach(what => input.form.addEventListener(what, show));
+  field.querySelectorAll('[data-for]').forEach(c => { c.hidden = false; });
+  show();
 });

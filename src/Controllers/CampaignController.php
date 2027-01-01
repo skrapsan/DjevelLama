@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, Types};
+use DjevelLama\Notes\{CampaignDate, Systems, Types};
 
 final class CampaignController extends Controller
 {
@@ -50,12 +50,15 @@ final class CampaignController extends Controller
         if ($worldId !== 0 && !$db->value('SELECT 1 FROM {worlds} WHERE id = ? AND owner_id = ?', [$worldId, $u['id']])) {
             throw App::notFound();
         }
-        $slug = $db->transaction(function () use ($db, $u, $name, $worldName, $worldId): string {
+        $system = App::post('system');
+        $slug = $db->transaction(function () use ($db, $u, $name, $worldName, $worldId, $system): string {
+            $ready = isset(Systems::all()[$system]) ? $system : null;
             if ($worldId === 0) {
-                $worldId = $this->addWorld($worldName, (int) $u['id']);
+                $worldId = $this->addWorld($worldName, (int) $u['id'], $ready);
             }
+            $system = $system === 'none' ? null : $ready ?? $db->value('SELECT game_system FROM {worlds} WHERE id = ?', [$worldId]);
             $slug = $this->slug('campaigns', $name);
-            $id = $db->insert('INSERT INTO {campaigns} (world_id, slug, name, summary, created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())', [$worldId, $slug, $name, mb_substr(trim(App::post('summary')), 0, 1000)]);
+            $id = $db->insert('INSERT INTO {campaigns} (world_id, slug, name, summary, game_system, created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP())', [$worldId, $slug, $name, mb_substr(trim(App::post('summary')), 0, 1000), $system]);
             $db->run('INSERT INTO {members} VALUES (?,?,?)', [$id, $u['id'], 'gm']);
             return $slug;
         });
@@ -84,7 +87,7 @@ final class CampaignController extends Controller
         $c = $this->campaignAsGm($slug);
         $invite = $_SESSION['new_invite'] ?? null;
         unset($_SESSION['new_invite']);
-        $this->app->render('settings', ['title' => 'Members and settings', 'ctx' => $c, 'invite' => $invite,
+        $this->app->render('settings', ['systems' => $this->app->fields->sets($c), 'title' => 'Members and settings', 'ctx' => $c, 'invite' => $invite,
             'openInvites' => (int) $this->app->db->value('SELECT COUNT(*) FROM {invites} WHERE campaign_id = ? AND expires_at > UTC_TIMESTAMP()', [$c['id']])]);
     }
 
@@ -95,7 +98,7 @@ final class CampaignController extends Controller
         if (!self::validName($name)) {
             throw new HttpError(422, 'Campaign names need 1 to 120 characters.');
         }
-        $this->app->db->run('UPDATE {campaigns} SET name = ?, summary = ? WHERE id = ?', [$name, mb_substr(trim(App::post('summary')), 0, 1000), $c['id']]);
+        $this->app->db->run('UPDATE {campaigns} SET name = ?, summary = ?, game_system = ? WHERE id = ?', [$name, mb_substr(trim(App::post('summary')), 0, 1000), $this->gameSystem($c), $c['id']]);
         App::flash('Settings saved.');
         throw new Redirect("/$slug/settings");
     }

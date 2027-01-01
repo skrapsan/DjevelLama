@@ -38,14 +38,14 @@ abstract class Controller
         $c['members'] = $this->app->db->all('SELECT u.id, u.username, u.picture, m.role FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = ? ORDER BY m.role, u.username', [$c['id']]);
         $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
         $c['view_as'] = null;
-        $c['viewer'] = Viewer::forRole($this->app->db, (int) $c['id'], $c['role'], (int) $user['id']);
+        $c['viewer'] = Viewer::forRole($this->app->db, (int) $c['id'], $c['role'], (int) $user['id'], $this->app->fields->ruler($c));
         $as = $c['is_gm'] ? ($_SESSION['view_as'][$c['id']] ?? null) : null;
         if ($as !== null) {
             $names = [0 => 'the whole party'] + array_column($c['players'], 'username', 'id');
             if (isset($names[$as])) {
                 $c['view_as'] = $names[$as];
                 $c['view_as_id'] = $as;
-                $c['viewer'] = new Viewer($this->app->db, (int) $c['id'], false, $as);
+                $c['viewer'] = new Viewer($this->app->db, (int) $c['id'], false, $as, $this->app->fields->ruler($c));
             }
         }
         $c['can_edit'] = $c['is_gm'] && $c['view_as'] === null;
@@ -59,9 +59,9 @@ abstract class Controller
     private function world(string $slug): array
     {
         $user = $this->app->auth->requireUser();
-        $w = $this->app->db->one("SELECT w.id, w.name, w.picture, w.wiki_on, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
+        $w = $this->app->db->one("SELECT w.id, w.name, w.picture, w.wiki_on, w.game_system, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
             WHERE w.slug = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))", [$user['id'], $slug, $user['id'], $user['id']]) ?? throw App::notFound();
-        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'],
+        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'], 'game_system' => $w['game_system'],
             'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'is_world' => true, 'edits_world' => true, 'is_gm' => true, 'can_edit' => true,
             'members' => [], 'players' => [], 'view_as' => null, 'viewer' => new Viewer($this->app->db, 0, true, 0)];
     }
@@ -151,9 +151,15 @@ abstract class Controller
         readfile($file);
     }
 
-    protected function addWorld(string $name, int $ownerId): int
+    protected function addWorld(string $name, int $ownerId, ?string $system = null): int
     {
-        return $this->app->db->insert('INSERT INTO {worlds} (slug, name, owner_id, created_at) VALUES (?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $name), $name, $ownerId]);
+        return $this->app->db->insert('INSERT INTO {worlds} (slug, name, owner_id, game_system, created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $name), $name, $ownerId, $system]);
+    }
+
+    /** The game system chosen in a form, or null for none. */
+    protected function gameSystem(array $c): ?string
+    {
+        return isset($this->app->fields->sets($c)[App::post('system')]) ? App::post('system') : (isset($_POST['system']) ? null : $c['game_system']);
     }
 
     protected static function validName(string $name): bool

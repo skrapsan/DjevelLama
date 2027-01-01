@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use DjevelLama\Notes\{Document, Markdown, Secrets, WikiLinks};
+use DjevelLama\Db;
+use DjevelLama\Notes\{Document, Fields, Markdown, Secrets, StandardTags, Systems, Types, WikiLinks, WorldFiles};
 
 $fail = 0;
 $check = function (string $name, bool $ok) use (&$fail): void {
@@ -30,6 +31,41 @@ $check('every secret gets a unique key', count(array_unique($m[1])) === 3 && $m[
 $check('keys are stable', Secrets::ensureKeys($keyed) === $keyed);
 $dup = Secrets::parse(":::secret {#aaaaaa}\na\n:::\n:::secret {#aaaaaa}\nb\n:::");
 $check('a duplicated key cannot be revealed', $dup[1]['key'] === Secrets::UNKEYED);
+
+foreach (['15 (natural armor)' => 15.0, '1/4 (50 XP)' => .25, '½' => .5, '7/10' => 7.0, '1,800 XP' => 1800.0, '−2' => -2.0, '+5' => 5.0, 'CR5' => 5.0, 'low-5' => 5.0, '2.5 lb.' => 2.5, 'none' => null, str_repeat('9', 400) => null] as $text => $n) {
+    $check('the number in ' . mb_substr((string) $text, 0, 20), Fields::number((string) $text) === $n);
+}
+$names = [];
+foreach (Systems::all() as $id => $set) {
+    foreach ($set['types'] as $type => $groups) {
+        $fields = array_map(Fields::key(...), array_merge(...array_column($groups, 'fields')));
+        if (!Types::valid($type) || count(array_unique($fields)) !== count($fields) || count(array_unique(array_column($groups, 'name'))) !== count($groups)) {
+            $names[] = "$id $type";
+        }
+    }
+}
+$check('no ready-made set has a field twice ' . implode(', ', $names), $names === []);
+$check('merging fields', Fields::merge(['a' => ['X' => '1', 'Y' => '2'], 'b' => ['Z' => '3']], ['a' => ['x' => '4', 'Y' => '']]) === ['a' => ['x' => '4'], 'b' => ['Z' => '3']]);
+
+// A damaged file must hide what is in the fields, never open it.
+$data = sys_get_temp_dir() . '/dl' . bin2hex(random_bytes(4));
+mkdir("$data/worlds/w/.fields", 0777, true);
+$item = function (string $yaml) use ($data): array {
+    file_put_contents("$data/worlds/w/.fields/dnd5e.yaml", $yaml);
+    $fields = new Fields((new ReflectionClass(Db::class))->newInstanceWithoutConstructor(), new WorldFiles($data));
+    return $fields->sets(['world_slug' => 'w'])['dnd5e'];
+};
+foreach (['{{{', 'text', '', 'types: 3', 'types: {item: 7}', "types: {item: [{name: A, fields: [Cost]}]}\n\xFF"] as $yaml) {
+    $check('no fields from a damaged file: ' . json_encode($yaml, JSON_INVALID_UTF8_SUBSTITUTE), ($item($yaml)['types']['item'] ?? []) === []);
+}
+$check('only a clear "open: true" opens a group', $item('types: {item: [{name: A, open: "yes", fields: [Cost]}]}')['types']['item'][0]['open'] === false);
+$check('what is no name is left out', $item('types: {item: [{name: A, open: true, fields: [Cost, {a: 1}, null, cost]}]}')['types']['item'] === [['name' => 'A', 'open' => true, 'fields' => ['Cost']]]);
+$check('the other types stay', count($item('types: {item: []}')['types']['opponent']) === 3);
+unlink("$data/worlds/w/.fields/dnd5e.yaml");
+array_map('rmdir', ["$data/worlds/w/.fields", "$data/worlds/w", "$data/worlds", $data]);
+
+$bad = array_filter(array_keys(Types::ALL), fn ($t) => StandardTags::for($t) !== (new Document(['x' => implode(',', array_map('mb_strtolower', StandardTags::for($t)))], ''))->list('x'));
+$check('standard tags are saved as they are written ' . implode(', ', $bad), $bad === []);
 
 $md = new Markdown();
 $html = fn (string $s): string => $md->html($s, fn ($n) => $n === 'Hidden' ? null : ["/x/$n", 'wikilink']);

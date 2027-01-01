@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
-use DjevelLama\Notes\{CampaignDate, Document, Hints, NoteDate, NoteException, Pins, Reveals, Secrets, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Fields, Hints, NoteDate, NoteException, Pins, Reveals, Secrets, Viewer, WikiLinks};
 
 /** Turns the text of notes into HTML with only what the viewer may see. */
 trait ShowsNotes
@@ -12,7 +12,49 @@ trait ShowsNotes
     /** @return array<string,string> HTML by name */
     private function properties(Document $doc, callable $resolver, callable $pictures): array
     {
-        return array_map(fn ($v) => preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($v, $resolver, $pictures)), $doc->shownProperties());
+        return array_map(fn ($v) => $this->inline($v, $resolver, $pictures), $doc->shownProperties());
+    }
+
+    /**
+     * What this person may see in the fields of the game systems that count here. Groups with nothing in them are left out.
+     *
+     * @return array{open:array,hidden:array,rest:array<string,array<string,string>>} groups by system, and for game masters the
+     *     values no field here is for, by the name of the system
+     */
+    private function stats(array $c, Viewer $v, array $note, Document $doc, callable $resolver, array $reveals): array
+    {
+        $out = ['open' => [], 'hidden' => [], 'rest' => []];
+        $sets = $this->app->fields->sets($c);
+        $used = $this->app->fields->used($c);
+        $values = $doc->stats();
+        // In the order of the sets, and then those that no longer exist.
+        foreach (array_unique([...$used, ...array_map('strval', array_keys($values))]) as $id) {
+            $mine = array_filter($values[$id] ?? [], fn ($x) => !Hints::in($x));
+            [$groups, $left] = Fields::arrange(in_array($id, $used, true) ? $sets[$id]['types'][$note['type']] ?? [] : [], $mine);
+            foreach ($groups as $g) {
+                $key = $g['open'] ? '' : Fields::groupKey($id, $note['type'], $g['name']);
+                $fields = array_filter($g['fields'], fn ($x) => $x !== '');
+                if ($fields && $v->canSee($note['uid'], $key)) {
+                    $out[$g['open'] ? 'open' : 'hidden'][$sets[$id]['name']][] = ['name' => $g['name'], 'key' => $key, 'to' => $reveals[$key] ?? [],
+                        'fields' => array_map(fn ($x) => $this->value($x, $resolver), $fields)];
+                }
+            }
+            if ($left && $v->seesAll) {
+                $out['rest'][$sets[$id]['name'] ?? $id] = array_map(fn ($x) => $this->value($x, $resolver), $left);
+            }
+        }
+        return $out;
+    }
+
+    /** One line of text. A value such as "-" or "3." is not the start of a list. */
+    private function value(string $text, callable $resolver): string
+    {
+        return $this->inline(preg_replace(['/^(\d*)([-+*#>.)])(?=\s|$)/', '/^(?=[-*_=\s]{2,}$)/'], ['$1\\\\$2', '\\\\'], trim($text)), $resolver);
+    }
+
+    private function inline(string $text, callable $resolver, ?callable $pictures = null): string
+    {
+        return preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($text, $resolver, $pictures));
     }
 
     /** Players see links to hidden or missing notes as plain text, so the two look the same. */

@@ -141,6 +141,43 @@ final class NoteStore
         return array_slice($out, 0, 100);
     }
 
+    /**
+     * What the viewer can see in the fields of the notes of a type.
+     *
+     * @return array<string,array<string,array{value:string,number:?float}>> note uid => field key => value
+     */
+    public function stats(array $c, Viewer $v, string $type): array
+    {
+        $out = [];
+        foreach ($this->db->all('SELECT n.uid, s.field_key, s.value, s.number FROM {note_stats} s JOIN {notes} n ON n.id = s.note_id
+            WHERE n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) AND n.type = ?', [$c['world_id'], $c['id'], $type]) as $r) {
+            if ($v->canSee($r['uid'], $r['field_key'])) {
+                $out[$r['uid']][$r['field_key']] = ['value' => $r['value'], 'number' => $r['number'] === null ? null : (float) $r['number']];
+            }
+        }
+        return $out;
+    }
+
+    /** @param list<array> $notes rows that the viewer can see @return array<string,list<string>> uid => tags */
+    public function tags(array $c, array $notes): array
+    {
+        $out = [];
+        foreach ($notes as $n) {
+            if ($n['tags'] === null) {
+                // Saved before tags were in the index.
+                try {
+                    $tags = $this->read($c, $n)[0]->list('tags');
+                } catch (NoteException) {
+                    continue; // its own page explains what is wrong
+                }
+                $this->db->run('UPDATE {notes} SET tags = ? WHERE id = ? AND tags IS NULL', [json_encode($tags, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $n['id']]);
+            }
+            $out[$n['uid']] = $tags ?? json_decode($n['tags'], true) ?: [];
+            unset($tags);
+        }
+        return $out;
+    }
+
     /** Every secret key in a note, for checking reveal requests. */
     public function secretKeys(array $note): array
     {
@@ -151,14 +188,14 @@ final class NoteStore
             }
         }
         unset($keys[''], $keys[Secrets::UNKEYED]);
-        return array_map('strval', array_keys($keys));
+        return array_values(array_filter(array_map('strval', array_keys($keys)), fn ($k) => $k[0] !== '~'));
     }
 
     // ---- Writing -------------------------------------------------------
 
     /**
      * @param ?array $note null to create
-     * @param array{type:string,title:string,scope:string,parent:string,aliases:list<string>,tags:list<string>,properties:array,body:string,image:string} $in
+     * @param array{type:string,title:string,scope:string,parent:string,aliases:list<string>,tags:list<string>,properties:array,body:string,image:string,stats?:array} $in  `stats` only has the fields to change
      */
     public function save(array $c, ?array $note, array $in, string $baseHash = ''): string
     {
@@ -201,6 +238,9 @@ final class NoteStore
             ]);
             if ($parent !== ($note['parent_uid'] ?? null)) {
                 unset($doc->meta['order']); // its place was among the old siblings
+            }
+            if (isset($in['stats'])) {
+                $doc->meta['stats'] = Fields::merge($doc->stats(), $in['stats']);
             }
             if ($in['type'] === 'map') {
                 $doc->meta['image'] = $in['image'] === '' ? [] : $in['image'];
@@ -571,6 +611,20 @@ final class NoteStore
         foreach ($doc->shownProperties() as $value) {
             $addLinks($value, '');
         }
+        $stats = [];
+        foreach ($doc->stats() as $system => $fields) {
+            foreach ($fields as $name => $value) {
+                if (Hints::in($value)) {
+                    continue;
+                }
+                $key = Fields::fieldKey((string) $system, $doc->meta['type'], (string) $name);
+                $chunks[$key] = "$name: " . ImageEmbeds::strip($value);
+                $stats[$key] = $value;
+                foreach ($this->markdown->references($value)[0] as $link) {
+                    $links["$key|$link"] = [$link, $key];
+                }
+            }
+        }
         if ($doc->meta['type'] === 'calendar') {
             try {
                 $calendar = CampaignDate::calendar($doc);
@@ -603,12 +657,12 @@ final class NoteStore
                 $addLinks($text, $path);
             }
         });
-        $this->db->transaction(function () use ($uid, $title, $parent, $order, $worldId, $campaignId, $path, $doc, $chunks, $links, $images): void {
-            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, parent_uid, sort_order, type, title, path, updated_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP())
-                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), sort_order = VALUES(sort_order), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
-                [$uid, $worldId, $campaignId, $parent, $order, $doc->meta['type'], $title, $path]);
+        $this->db->transaction(function () use ($uid, $title, $parent, $order, $worldId, $campaignId, $path, $doc, $chunks, $links, $images, $stats): void {
+            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, parent_uid, sort_order, type, title, path, tags, updated_at) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), sort_order = VALUES(sort_order), type = VALUES(type), title = VALUES(title), path = VALUES(path), tags = VALUES(tags), updated_at = VALUES(updated_at)',
+                [$uid, $worldId, $campaignId, $parent, $order, $doc->meta['type'], $title, $path, json_encode($doc->list('tags'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
             $id = (int) $this->db->value('SELECT id FROM {notes} WHERE uid = ?', [$uid]);
-            foreach (['note_names', 'note_links', 'note_images', 'note_chunks', 'note_dates'] as $t) {
+            foreach (['note_names', 'note_links', 'note_images', 'note_chunks', 'note_dates', 'note_stats'] as $t) {
                 $this->db->run("DELETE FROM {{$t}} WHERE note_id = ?", [$id]);
             }
             if ($date = NoteDate::read($doc->meta)) {
@@ -626,6 +680,9 @@ final class NoteStore
             }
             foreach ($images as [$name, $secretPath]) {
                 $this->db->run('INSERT INTO {note_images} (note_id, name_key, secret_path) VALUES (?,?,?)', [$id, $name, $secretPath]);
+            }
+            foreach ($stats as $key => $value) {
+                $this->db->run('INSERT INTO {note_stats} VALUES (?,?,?,?)', [$id, $key, mb_strcut($value, 0, 60000), Fields::number($value)]);
             }
             foreach ($chunks as $secretPath => $text) {
                 $this->db->run('INSERT INTO {note_chunks} (note_id, secret_path, body) VALUES (?,?,?)', [$id, (string) $secretPath, $text]);
