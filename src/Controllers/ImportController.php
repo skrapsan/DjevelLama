@@ -120,7 +120,7 @@ final class ImportController extends Controller
     /** @return list<array> the rules libraries here that the user may use in a campaign */
     private function libraries(int $userId): array
     {
-        return $this->app->db->all('SELECT w.id, w.slug, w.name FROM {worlds} w WHERE w.is_library = 1 AND (w.is_shared = 1 OR w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} e WHERE e.world_id = w.id AND e.user_id = ?)) ORDER BY w.name, w.id', [$userId, $userId]);
+        return $this->app->db->all('SELECT w.id, w.slug, w.name FROM {worlds} w WHERE w.is_library = 1 AND w.deleted_at IS NULL AND (w.is_shared = 1 OR w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} e WHERE e.world_id = w.id AND e.user_id = ?)) ORDER BY w.name, w.id', [$userId, $userId]);
     }
 
     /** @return list<string> the usernames of the user and those they are in a campaign with */

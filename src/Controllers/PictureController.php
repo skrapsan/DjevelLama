@@ -32,9 +32,9 @@ final class PictureController extends Controller
         $db = $this->app->db;
         $me = $this->app->auth->user();
         [$user, $admin] = [(int) ($me['id'] ?? 0), (int) ($me['is_admin'] ?? 0)];
-        $db->value("SELECT 1 FROM {worlds} w WHERE w.picture = ? AND (w.wiki_on = 1 OR ? = 1 OR w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?)
+        $db->value("SELECT 1 FROM {worlds} w WHERE w.picture = ? AND w.deleted_at IS NULL AND (w.wiki_on = 1 OR ? = 1 OR w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?)
                 OR EXISTS (SELECT 1 FROM {members} m JOIN {campaigns} c ON c.id = m.campaign_id WHERE c.world_id = w.id AND m.user_id = ?))", [$id, $admin, $user, $user, $user])
-            ?? $db->value("SELECT 1 FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id WHERE c.picture = ? AND (? = 1 OR EXISTS (SELECT 1 FROM {members} m WHERE m.campaign_id = c.id AND m.user_id = ?)
+            ?? $db->value("SELECT 1 FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id WHERE c.picture = ? AND w.deleted_at IS NULL AND (? = 1 OR EXISTS (SELECT 1 FROM {members} m WHERE m.campaign_id = c.id AND m.user_id = ?)
                 OR (w.wiki_on = 1 AND EXISTS (SELECT 1 FROM {notes} n JOIN {public_reveals} p ON p.note_uid = n.uid AND p.campaign_id = n.campaign_id AND p.secret_key = '' WHERE n.campaign_id = c.id)))", [$id, $admin, $user])
             ?? throw App::notFound();
         $this->send($id);

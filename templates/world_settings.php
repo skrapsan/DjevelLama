@@ -36,4 +36,6 @@
 <?php require __DIR__ . '/logo_form.php' ?>
 <?php endif ?>
 <?php require __DIR__ . '/files.php' ?>
+<?php if ($owner): ?><section class="danger"><h2>Delete this <?= $word ?></h2>
+  <p>You see what goes with it first, and can restore it for 30 days. <a href="<?= url("$at/delete") ?>">Delete <?= $word ?></a></p></section><?php endif ?>
 </div>

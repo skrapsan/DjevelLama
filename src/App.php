@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TodoController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
@@ -32,6 +32,8 @@ final class App
     public Journal $journal;
     public Talk $talk;
     public Backup $backup;
+    public Todo $todo;
+    public WorldTrash $worldTrash;
     public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
@@ -79,6 +81,11 @@ final class App
         ['POST', '/admin/backups/(' . Backup::ID . ')', BackupController::class, 'one'],
         ['POST', '/admin/users', AdminController::class, 'createUser'],
         ['POST', '/admin/users/(\d+)', AdminController::class, 'updateUser'],
+        ['POST', '/todo', TodoController::class, 'change'],
+        ['GET', '/worlds/deleted', WorldController::class, 'deleted'],
+        ['POST', '/worlds/deleted/(\d+)', WorldController::class, 'decideDeleted'],
+        ['GET', '/(w/[a-z0-9-]+)/delete', WorldController::class, 'deleteForm'],
+        ['POST', '/(w/[a-z0-9-]+)/delete', WorldController::class, 'delete'],
         ['GET', '/worlds/new', WorldController::class, 'createForm'],
         ['POST', '/worlds/new', WorldController::class, 'create'],
         ['GET', '/libraries/new', WorldController::class, 'libraryForm'],
@@ -252,6 +259,8 @@ final class App
             $this->journal = new Journal($this->db, $files);
             $this->talk = new Talk($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
+            $this->todo = new Todo($this->db);
+            $this->worldTrash = new WorldTrash($this->db, $files, $this->dataDir);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->backup = new Backup($this->db, $this->settings, $files, $this->dataDir);
             if ($method === 'GET' && $this->backup->isDue()) {
@@ -409,6 +418,13 @@ final class App
     }
 
     /** Sends the user back to the campaign page they came from. */
+    /** What is inside the to-do panel, for a page about this campaign or world, or about none. */
+    public function todoPanel(?array $home, string $problem = ''): void
+    {
+        $user = $this->auth->user();
+        require $this->root . '/templates/todo.php';
+    }
+
     public static function back(): Redirect
     {
         $back = self::post('back');

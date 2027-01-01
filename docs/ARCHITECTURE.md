@@ -44,6 +44,8 @@ The early specification ZIP in this repository describes XML as the source of tr
 - `Journal::readable()` decides who reads a journal entry. Every page that shows entries gets them from there. Entries for the writer alone are left out for game masters, also when they see the campaign as that player. A rebuilt index makes an entry private when its file does not say clearly who can read it.
 - Comments follow their note: ask `Viewer` about the note first. Links in comments, messages and entries are resolved for the reader, not the writer, and pictures are not shown, since the writer may not be allowed to see them.
 - `NewsController` compares what the reader can see now in the note as it is and as it was. If it cannot be sure, it says nothing. Never let it hint at a change or a reveal that the reader cannot find in the note.
+- `Todo` has a list for each person (`user_id`) or for the game masters of a campaign (`campaign_id`). `TodoController::shares()` tells who sees the shared one. `templates/todo.php` is on every page, so it must never say anything about the page's address: a hidden page and a missing one are the same.
+- A world with `deleted_at` does not exist for anyone. `Controller::campaign()` takes care of that for its pages. A query that lists worlds, campaigns or libraries across the site must leave them out itself. `WorldTrash` restores them, or removes them after 30 days.
 - `/print` shows a note through the viewer, like the note's own page, but with no forms.
 
 - What everyone may see is in `public_reveals`. A row counts only while the note still belongs to the campaign, or the world, that made it public, so a note that changes hands is never public by accident. `Reveals::mayPublish()` tells who may decide.

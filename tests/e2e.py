@@ -1732,6 +1732,61 @@ check('the secret is kept when left empty', through(Browser(), G).path == '/?log
 gm.post('/admin/login/google', '/admin', action='off')
 check('turned off again', Browser().go('/login/google').status == 404 and 'Continue with Google' not in Browser().go('/login').text and 'turned off on this site' in gm.go('/account').text)
 
+# To-do lists
+def todo(b, page='/'): m = re.search(r'<details class="todo.*?</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
+def do(b, where='', list='mine', **kw): b.go('/'); return b.post('/todo', None, _csrf=b.field('_csrf'), list=list, where=where, **kw)
+def items(t, done='done'): return dict(reversed(x) for x in re.findall(rf'name="{done}" value="(\d+)"[^>]*><span>(.*?)</span>', t))
+CP = C[1:]; do(gm, text='TODOMINE  <b>'); do(gm, CP, 'shared', text='TODOSHARED')
+check('a private list follows its owner everywhere', all('TODOMINE <b>' in items(todo(gm, p)) for p in ('/', '/account', C, W, R)) and '<b>' not in gm.text.split('class="todo')[1])
+check('a shared one is in its campaign only', 'TODOSHARED' in items(todo(gm, C)) and not any('TODOSHARED' in todo(gm, p) for p in ('/', W, R)))
+check('players see neither', all('TODO' not in alice.go(p).text for p in ('/', C)) and 'list" value="mine' in alice.text and 'value="shared"' not in alice.text)
+its = items(todo(gm, C)); do(alice, text='ALICETODO')
+check('nobody reads the list of someone else', all('ALICETODO' not in gm.go(p).text for p in ('/', C, '/admin')))
+check('nor changes one', [do(alice, CP, 'shared', **k).status for k in (dict(text='x'), dict(done=its['TODOSHARED']), dict(clear='1'))] == [404] * 3 and do(alice, done=its['TODOMINE <b>']) is not None and do(alice, done=its['TODOSHARED']) is not None and items(todo(gm, C)) == its)
+check('a list needs a login, and a campaign that is there', 'class="todo"' not in Browser().go('/login').text and do(gm, 'c/nothing', 'shared', text='x').status == 404 and do(gm, W[1:], 'shared', text='x').status == 404)
+gm.post(C + '/view-as', C, **{'as': '0'}); seen = todo(gm, C); tried = do(gm, CP, 'shared', text='x').status; gm.post(C + '/view-as', C, **{'as': ''})
+check('it is away while looking as a player', 'TODOSHARED' not in seen and tried == 404)
+do(gm, CP, 'shared', done=its['TODOSHARED']); t = todo(gm, C); ok = 'TODOSHARED' in items(t, 'undone') and 'TODOSHARED' not in items(t)
+do(gm, CP, 'shared', undone=its['TODOSHARED']); check('things are ticked and unticked', ok and 'TODOSHARED' in items(todo(gm, C)))
+do(gm, done=its['TODOMINE <b>']); do(gm, clear='1'); check('what is done can be removed', 'TODOMINE' not in todo(gm) and 'TODOSHARED' in todo(gm, C))
+do(gm, text=' '); empty = 'Write what to do' in gm.text; do(gm, text='x' * 301); check('empty and far too long ones are refused', empty and 'Write what to do' in gm.text and 'xxx' not in todo(gm))
+do(gm, CP, 'shared', text='PANELONLY', panel='1'); check('scripts get the list alone', '<html' not in gm.text and 'PANELONLY' in gm.text and 'TODOSHARED' in gm.text)
+do(gm, open='1'); ok = 'class="todo" open' in gm.go('/').text; do(gm, open='0'); check('whether it is open is remembered', ok and 'class="todo" open' not in gm.go('/').text)
+def after(b, referer): b.go('/'); return b.go('/todo', {'_csrf': b.field('_csrf'), 'list': 'mine', 'open': '0'}, {'Referer': referer}).path
+host = re.match(r'https?://[^/]+', BASE)[0]; check('one comes back to the same page, never to another site', after(gm, f'{BASE}{C}/type/item?sort=name') == C + '/type/item?sort=name' and after(gm, host + '//evil.example/') == '/' and after(gm, 'https://evil.example/c/x//y') in ('/', '/c/x//y'))
+e = info(export(gm, C, parts='todo')); check('the shared list can be exported, never a private one', [x['text'] for x in e['campaigns'][0]['todo']] == ['TODOSHARED', 'PANELONLY'] and 'todo' not in info(export(gm, C, parts='comments'))['campaigns'][0])
+
+# Deleting a world
+gm.post('/worlds/new', name='Doomed World'); DW = gm.path; dnote = (gm.post(DW + '/new', DW + '/new?type=location', title='Doomed Note', type='location', body='DOOMEDWORDS', scope='world'), gm.path)[1]
+wid = re.search(r'name="world_id" value="(\d+)"> Doomed World', gm.go('/campaigns/new').text)[1]
+gm.post('/campaigns/new', world_id=wid, name='Doomed Campaign', world_name=''); DC = gm.path; cnote = (gm.post(DC + '/new', DC + '/new?type=location', title='Campaign Note', type='location', body='ALSODOOMED', scope='campaign'), gm.path)[1]
+gm.post(DC + '/invites', DC + '/settings', role='player'); inv = re.search(r'value="http[^"]+?(/invite/\w+)"', gm.text)[1]; alice.go(inv); alice.post(inv, inv)
+gm.post(DC + '/invites', DC + '/settings', role='player'); inv = re.search(r'value="http[^"]+?(/invite/\w+)"', gm.text)[1]
+do(gm, DC[1:], 'shared', text='DOOMEDTODO'); gm.upload(DW + '/picture', 'l.png', png((7, 7, 7)), DW + '/settings'); dl = logo(gm, '/') and re.findall(r'/logo/\w{24}', gm.go(DW).text)[0]
+gm.post(DW + '/wiki', DW + '/settings', on='1'); DP = '/wiki' + DW[2:]
+pages = [DW, DC, dnote, cnote, DP, DW + '/settings', DW + '/delete', DC + '/messages', DC + '/export', dl]
+check('the world to delete is there', all(gm.go(p).status == 200 for p in pages) and alice.go(DC).status == 200 and Browser().go(DP).status == 200)
+check('only the owner can delete a world', alice.go(DW + '/delete').status == 404 and try_post(alice, DW + '/delete', name='Doomed World') == 404 and gm.go(DW).status == 200)
+t = gm.go(DW + '/delete').text; check('the owner sees what goes with it', all(x in t for x in ('2 notes', 'Doomed Campaign', '2 people', 'public wiki', DW + '/export')))
+check('its name has to be written', gm.post(DW + '/delete', DW + '/delete', name='Doomed').status == 422 and gm.go(DW).status == 200)
+gm.post(DW + '/delete', DW + '/delete', name=' doomed  WORLD ')
+check('then it waits among the deleted', gm.path == '/worlds/deleted' and 'Doomed World' in gm.text and 'one campaign' in gm.text and 'Deleted worlds' in gm.go('/').text)
+check('nobody can open any of it', [p for p in pages for b in (gm, alice, Browser()) if b.go(p).status != 404 and b.path != '/login'] == [] and Browser().go(inv).status == 404)
+lists = ('/', '/campaigns/new', '/admin', '/wiki', '/libraries/new', '/import'); check('nor see that it was there', not [p for p in lists for b in (gm, alice) if 'Doomed' in b.go(p).text] and 'Deleted worlds' not in alice.go('/').text)
+did = re.search(r'/worlds/deleted/\d+', gm.go('/worlds/deleted').text)[0]
+check('nobody else can restore or remove it', 'Doomed' not in alice.go('/worlds/deleted').text and [try_post(alice, did, action=a) for a in ('restore', 'remove')] == [404] * 2)
+gm.post(did, '/worlds/deleted', action='restore'); check('restored, all is as before', gm.path == DW and all(gm.go(p).status == 200 for p in pages) and alice.go(DC).status == 200 and 'DOOMEDTODO' in todo(gm, DC) and try_post(gm, did, action='remove') == 404)
+gm.post('/libraries/new', name='Doomed Rules'); DL = gm.path; gm.post(DL + '/new', DL + '/new?type=knowledge', title='Doomed Rule', type='knowledge', body='RULEWORDS', scope='world')
+gm.post(DC + '/rules', action='add', library=re.findall(r'name="library" value="(\d+)"', gm.go(DC + '/rules').text.split('<strong>Doomed Rules')[1])[0]); DR = f'{DC}/rules/{DL[3:]}'; ok = gm.go(DR).status == 200
+gm.post(DL + '/delete', DL + '/delete', name='Doomed Rules'); check('a library can be deleted too, also where it is used', ok and [gm.go(p).status for p in (DL, DR, DC)] == [404, 404, 200] and 'Doomed Rules' not in gm.text + gm.go(DC + '/rules').text + gm.go(DC + '/search?q=RULEWORDS').text and 'Doomed Rules' in gm.go('/worlds/deleted').text)
+ld = re.search(r'/worlds/deleted/\d+', gm.text)[0]; gm.post(ld, '/worlds/deleted', action='restore'); check('and comes back there', gm.go(DR).status == 200)
+gm.post(DL + '/delete', DL + '/delete', name='Doomed Rules'); gm.post(ld, '/worlds/deleted', action='remove'); copy = packed(export(gm, DC, parts='world todo'))
+gm.post(DW + '/delete', DW + '/delete', name='Doomed World'); wdir = next(d for d in (MAIL + '/..', MAIL + '/../../rpg/data') if os.path.isdir(d + '/worlds')); had = os.path.isdir(f'{wdir}/worlds{DW[2:]}')
+gm.post(did, '/worlds/deleted', action='remove'); check('removed for good, its files are gone', had and not os.path.exists(f'{wdir}/worlds{DW[2:]}') and not os.path.exists(f'{wdir}/pictures/{dl[6:]}') and not glob.glob(wdir + '/worlds/doomed*') and 'There are none' in gm.go('/worlds/deleted').text)
+confirm(gm, bring(gm, copy), 'Doomed Copy', {'Alice': ''} if 'Alice' in gm.text else {}); DC2, DW2 = (opened(gm) + ['/c/x', '/w/x'])[:2]; check('an imported campaign keeps its shared list', 'DOOMEDTODO' in todo(gm, DC2) and 'DOOMEDTODO' not in todo(gm))
+gm.post(DW2 + '/delete', DW2 + '/delete', name='Doomed Copy'); gm.post(re.search(r'/worlds/deleted/\d+', gm.text)[0], '/worlds/deleted', action='remove')
+check('and the other worlds are untouched', gm.go(C).status == 200 and alice.go(C).status == 200 and 'TODOSHARED' in todo(gm, C))
+
 # Backup of the whole site, and restoring it in an empty installation
 import shutil
 K = '/admin/backups'
@@ -1743,7 +1798,7 @@ check('one can be made', gm.status == 200 and len(made) == 1 and 'made by hand' 
 check('and downloaded by administrators with their password', try_post(alice, f'{K}/{made[0]}', action='download', password='x') == 404 and gm.post(f'{K}/{made[0]}', K, action='download', password='wrong').status == 422 and 'PK' not in gm.text[:2])
 gm.post(f'{K}/{made[0]}', K, action='download', password=PW); whole = gm.raw
 bz = zipfile.ZipFile(io.BytesIO(whole)); names = bz.namelist(); about = json.loads(bz.read('djevellama-backup.json')); alltext = b'\n'.join(bz.read(n) for n in names if not n.endswith('.png')).decode(errors='replace')
-check('it holds everything', bz.testzip() is None and all(x in alltext for x in ('EXPMINE', 'EXPGMMINE', 'MSGONE', 'DEEPWORDS', 'EXPCOMMENT')) and any('/.history/' in n for n in names) and any(n.startswith('pictures/') for n in names) and not [n for n in names if 'session' in n.lower().split('/')[0] or n.startswith(('config', 'logs', 'mail', 'imports', 'backups'))])
+check('it holds everything', bz.testzip() is None and all(x in alltext for x in ('EXPMINE', 'ALICETODO', 'TODOSHARED', 'EXPGMMINE', 'MSGONE', 'DEEPWORDS', 'EXPCOMMENT')) and any('/.history/' in n for n in names) and any(n.startswith('pictures/') for n in names) and not [n for n in names if 'session' in n.lower().split('/')[0] or n.startswith(('config', 'logs', 'mail', 'imports', 'backups'))])
 site = next(d for d in (MAIL + '/../..', MAIL + '/../../rpg') if os.path.exists(d + '/config/config.php')); dd = site + '/data'
 gm.post(K, K, action='schedule', every='1', keep='2')
 for _ in range(20):

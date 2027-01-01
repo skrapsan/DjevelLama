@@ -3,7 +3,7 @@
 <nav class="path" aria-label="Path"><ol><li><a href="<?= url('/admin') ?>">Administration</a></li></ol></nav>
 <h1>Backups</h1>
 <p>A backup holds the whole site: all worlds and campaigns, pictures, accounts and settings. You can restore it in a new installation of DjevelLama.</p>
-<p><strong>It also holds private text</strong>, such as journal entries for “Only me”, messages between players and game masters, and campaigns you are not part of. Keep the file where nobody else can open it. It has email addresses and the keys for login with Google and Discord too, and passwords in a form that cannot be read.</p>
+<p><strong>It also holds private text</strong>, such as journal entries for “Only me”, messages between players and game masters, private to-do lists, and campaigns you are not part of. Keep the file where nobody else can open it. It has email addresses and the keys for login with Google and Discord too, and passwords in a form that cannot be read.</p>
 <?php if ($problem): ?><p class="error" role="alert">The scheduled backup <?= when(gmdate('Y-m-d H:i:s', $tried)) ?> failed. <?= e($problem) ?></p><?php endif ?>
 <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif ?>
 <form method="post" action="<?= url('/admin/backups') ?>"><?= csrf() ?><button name="action" value="make">Make a backup now</button></form>

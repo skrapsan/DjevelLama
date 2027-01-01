@@ -18,7 +18,7 @@ final class Backup
 
     /** All tables but those with what soon expires. A new table must be added here. */
     public const TABLES = ['users', 'identities', 'sign_ups', 'settings', 'worlds', 'world_editors', 'campaigns', 'members', 'campaign_libraries', 'invites', 'notes', 'note_names', 'note_links',
-        'note_chunks', 'note_images', 'note_dates', 'note_stats', 'images', 'reveals', 'public_reveals', 'journal', 'comments', 'messages', 'message_reads', 'fights'];
+        'note_chunks', 'note_images', 'note_dates', 'note_stats', 'images', 'reveals', 'public_reveals', 'journal', 'comments', 'messages', 'message_reads', 'fights', 'todos'];
     public const LEFT_OUT = ['login_failures', 'email_links', 'migrations'];
     private const PICTURE = '/\.(jpe?g|png|gif|webp)$/i';
     private const ROWS = 2000;

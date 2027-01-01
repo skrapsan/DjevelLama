@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama\Controllers;
 
-use DjevelLama\{App, Unzip};
+use DjevelLama\{App, Todo, Unzip};
 use DjevelLama\Notes\{Document, Fields, ImageCleaner, ImageStore, Journal, NoteException, Types, WorldFiles};
 
 /**
@@ -191,6 +191,9 @@ final class SiteImport extends Controller
                 if ($uid !== null && $to !== null) {
                     $db->run('INSERT IGNORE INTO {reveals} VALUES (?,?,?,?,?)', [$x['id'], $uid, $r['part'], $to, $r['at']]);
                 }
+            }
+            foreach ($x['todo'] as $r) {
+                $db->run('INSERT INTO {todos} (campaign_id, body, created_at, done_at) VALUES (?,?,?,?)', [$x['id'], $r['text'], $r['at'], $r['done']]);
             }
             foreach ($x['comments'] as $r) {
                 $who = $accounts[$r['by']] ?? null;
@@ -471,7 +474,9 @@ final class SiteImport extends Controller
                 'reveals' => array_values(array_filter(array_map(fn ($r) => ['note' => self::text($r['note'] ?? null), 'part' => self::part($r), 'to' => array_key_exists('to', $r) && $r['to'] === null ? null : self::text($r['to'] ?? null), 'at' => self::time($r['at'] ?? null) ?? gmdate('Y-m-d H:i:s')],
                     self::rows($x['reveals'] ?? null)), fn ($r) => $r['part'] !== null && $r['to'] !== '')), // when it is unclear who it is for, nobody gets it
                 'comments' => array_values(array_filter(array_map(fn ($r) => ['note' => self::text($r['note'] ?? null), 'by' => self::text($r['by'] ?? null), 'text' => mb_substr(is_string($r['text'] ?? null) ? trim($r['text']) : '', 0, 5000), 'at' => self::time($r['at'] ?? null) ?? gmdate('Y-m-d H:i:s'), 'edited' => self::time($r['edited'] ?? null)],
-                    self::rows($x['comments'] ?? null)), fn ($r) => $r['text'] !== '' && $r['by'] !== ''))];
+                    self::rows($x['comments'] ?? null)), fn ($r) => $r['text'] !== '' && $r['by'] !== '')),
+                'todo' => array_slice(array_values(array_filter(array_map(fn ($r) => ['text' => mb_substr(self::text($r['text'] ?? null), 0, Todo::LONGEST), 'at' => self::time($r['at'] ?? null) ?? gmdate('Y-m-d H:i:s'), 'done' => self::time($r['done'] ?? null)],
+                    self::rows($x['todo'] ?? null)), fn ($r) => $r['text'] !== '')), 0, 300)];
         }
         return $this->campaigns = array_values($out);
     }

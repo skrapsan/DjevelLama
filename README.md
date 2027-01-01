@@ -29,9 +29,10 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Rules libraries with spells, items and opponents that campaigns in any world can use
 - A public wiki for each world, if you turn it on, with only what you have revealed to everyone
 - Export of worlds, campaigns and libraries, as a file for DjevelLama or as plain Markdown, and import of the first kind
+- To-do lists beside every page: one of your own, and one that the game masters of a campaign share
 - Backups of the whole site, by hand or on a schedule, which can be restored in a new installation
 - Four roles per campaign: game master, co-game master, player and observer
-- A trash where deleted notes and pictures can be restored or removed for good
+- A trash where deleted notes and pictures can be restored or removed for good, and the same for whole worlds
 - "See the campaign as" any player, to check what they can read
 - Sign-up for people without an invite, if you open it, where an administrator approves each one
 - Login with Google and Discord, if you add their keys
@@ -216,6 +217,17 @@ Open a world under **Your worlds** on the front page, or from its name above the
 
 The owner is whoever created the world. Under **Editors and settings**, the owner can rename it and add other users as editors. Editors can read and change all notes of the world, secrets included, but not notes that belong to a campaign they are not in.
 
+**To delete a world or a library,** the owner chooses **Delete** at the bottom of **Editors and settings**. The page shows what goes with it, such as campaigns that others run, and asks for the name. It then disappears for everyone at once. The owner can restore it from **Deleted worlds and libraries** on the front page for 30 days, or remove it for good before that. After 30 days it is removed with all its files. This happens when somebody opens the front page.
+
+## To-do lists
+
+**To do** at the right edge of every page opens beside the page, and stays open until you hide it. On small screens it is in the corner, and opens over the page.
+
+- **Only for you** is the same list everywhere on the site. Nobody else can see it there, but a backup of the whole site includes it.
+- In a campaign you run, the list above it is shared by its game masters and co-game masters. Players and observers never see it. It can be part of an export for DjevelLama.
+
+Tick what is done. It stays at the bottom of the list until you choose **Remove what is done**.
+
 ## Pictures of campaigns and worlds
 
 A campaign's game master and a world's owner can add a logo or picture under **Members and settings** or **Editors and settings**. It is shown on the cards on the front page and above the sidebar. Members can see it. Others can see the picture of a world while its wiki is on, and of a campaign once it has something in that wiki.
@@ -257,7 +269,7 @@ The largest file is set by `upload_max_filesize` and `post_max_size` in PHP. If 
 
 ## Backups
 
-Administrators find **Backups** at the top of **Administration**. One holds the whole site: worlds, campaigns, pictures, accounts and settings. **It also holds text that administrators cannot read on the site**, such as journal entries for "Only me" and messages, and the pages where people write those say so. Keep the files private. You need your password to download one.
+Administrators find **Backups** at the top of **Administration**. One holds the whole site: worlds, campaigns, pictures, accounts and settings. **It also holds text that administrators cannot read on the site**, such as journal entries for "Only me", messages and private to-do lists, and the pages where people write those say so. Keep the files private. You need your password to download one.
 
 - **Schedule:** every day, week or month, and how many to keep. No cron job is needed. It is made right after somebody opens a page, and administrators see on the front page if it failed.
 - Backups are kept in `data/backups` on the same server. Download one now and then, so you have it if the server is lost.

@@ -30,4 +30,6 @@ Each milestone ends with something you can use at the table.
 9. **Player side.** Done: player journals, private conversations with the game masters, comments under notes, and a "new since last time" list.
 10. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.
 
+Done since: deleting a whole world or library, with 30 days to restore it, and to-do lists beside every page.
+
 Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), archiving campaigns, a graph of links. Finding places in other notes that could link to a note is done.

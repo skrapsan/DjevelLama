@@ -77,7 +77,7 @@ final class LibraryController extends Controller
     {
         $me = $this->app->auth->user()['id'];
         return $this->app->db->all('SELECT w.id AS world_id, w.slug, w.name, w.game_system, w.is_shared, o.username AS owner, (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} e WHERE e.world_id = w.id AND e.user_id = ?)) AS edits
-            FROM {worlds} w JOIN {users} o ON o.id = w.owner_id WHERE w.is_library = 1 AND NOT EXISTS (SELECT 1 FROM {campaign_libraries} x WHERE x.library_id = w.id AND x.campaign_id = ?)
+            FROM {worlds} w JOIN {users} o ON o.id = w.owner_id WHERE w.is_library = 1 AND w.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM {campaign_libraries} x WHERE x.library_id = w.id AND x.campaign_id = ?)
             HAVING edits OR is_shared ORDER BY w.name, w.id', [$me, $me, $c['id']]);
     }
 }

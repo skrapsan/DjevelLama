@@ -31,4 +31,5 @@
 <?php endif ?>
 </section>
 <p class="quiet"><a href="<?= url('/import') ?>">Import a world, campaign or library</a> from a file that DjevelLama exported.</p>
+<?php if ($deleted): ?><p class="quiet"><a href="<?= url('/worlds/deleted') ?>">Deleted worlds and libraries</a> can be restored for a while. You have <?= $deleted === 1 ? 'one' : $deleted ?>.</p><?php endif ?>
 <?php require __DIR__ . '/wikis.php' ?>

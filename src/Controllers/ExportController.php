@@ -23,6 +23,7 @@ final class ExportController extends Controller
         'reveals' => ['What is revealed, and to whom', 'Holds the usernames and roles of everyone in the campaign.', true, false, false],
         'journal' => ['Journal entries', 'Those you can read. Entries for “Only me” are never included. You find your own under Journal.', true, true, false],
         'comments' => ['Comments', '', true, true, false],
+        'todo' => ['The to-do list the game masters share', 'Your own list is never included.', true, false, false],
         'history' => ['Earlier versions of notes', 'Can make the file much larger.', false, false, false],
     ];
 
@@ -32,7 +33,7 @@ final class ExportController extends Controller
         $campaigns = $this->mine($c);
         $parts = array_filter(self::PARTS, fn ($p, $k) => match (true) {
             $p[4] => !$c['is_world'],
-            in_array($k, ['reveals', 'journal', 'comments'], true) => !$c['is_world'] || $campaigns || ($k === 'reveals' && !$c['is_library']),
+            in_array($k, ['reveals', 'journal', 'comments', 'todo'], true) => !$c['is_world'] || $campaigns || ($k === 'reveals' && !$c['is_library']),
             default => true,
         }, ARRAY_FILTER_USE_BOTH);
         $this->app->render('export', ['title' => 'Export', 'ctx' => $c, 'parts' => $parts, 'campaigns' => $campaigns, 'libraries' => $this->ownLibraries($c),
@@ -199,6 +200,9 @@ final class ExportController extends Controller
                 $about['campaigns'][$i]['reveals'] = array_map(fn ($r) => ['note' => $r['note_uid'], 'part' => $r['secret_key'], 'to' => (int) $r['user_id'] === 0 ? null : $person($r['user_id']), 'at' => $r['created_at']],
                     array_values(array_filter($this->app->db->all('SELECT * FROM {reveals} WHERE campaign_id = ? ORDER BY created_at, note_uid, secret_key, user_id', [$x['id']]),
                         fn ($r) => $has($r) && ((int) $r['user_id'] === 0 || $person($r['user_id']) !== null))));
+            }
+            if (isset($parts['todo'])) {
+                $about['campaigns'][$i]['todo'] = array_map(fn ($r) => ['text' => $r['body'], 'at' => $r['created_at'], 'done' => $r['done_at']], $this->app->todo->all(['campaign_id' => (int) $x['id']]));
             }
             if (isset($parts['comments'])) {
                 $about['campaigns'][$i]['comments'] = array_map(fn ($r) => ['note' => $r['note_uid'], 'by' => $person($r['user_id']), 'text' => $r['body'], 'at' => $r['created_at'], 'edited' => $r['edited_at']],
