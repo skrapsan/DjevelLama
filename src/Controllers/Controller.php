@@ -30,7 +30,7 @@ abstract class Controller
             return $this->world($slug);
         }
         $user = $this->app->auth->requireUser();
-        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, w.wiki_on, m.role FROM {campaigns} c
+        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, w.wiki_on, m.role, (SELECT f.round FROM {fights} f WHERE f.campaign_id = c.id) AS fight_round FROM {campaigns} c
             JOIN {worlds} w ON w.id = c.world_id JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? WHERE c.slug = ?', [$user['id'], $slug]);
         if (!$c) {
             throw App::notFound();

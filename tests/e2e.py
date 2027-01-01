@@ -1284,6 +1284,73 @@ check('the wiki does not show opponents', 'FIGHTTEXT' in gm.go(pw(W + fight[len(
 refit(**foes())
 check('all rows can be removed', table(gm, fight) is None and 'No opponents have been added' in gm.text)
 
+# The initiative tracker
+I = C + '/fight'
+lurker = note('Ini Lurker', 'x', 'opponent', **stat('dnd5e', Hit_Points='33', Initiative='+2 (12)'))
+sprite = rule('Ini Sprite', 'x', 'opponent', **stat('dnd5e', Hit_Points='19'))
+brawl = note('Ini Brawl', 'x', 'encounter', **foes((2, 'Ini Lurker'), (1, 'Ini Sprite'), (1, 'Ini Stranger')))
+def fighters(b=None):
+    t = (b or gm).go(I).text; out = {}
+    for id, k, v in re.findall(r'name="row\[(f\d+)\]\[(\w+)\]" value="([^"]*)"', t):
+        if k != 'out': out.setdefault(id, {})[k] = html.unescape(v)
+    for id, s in re.findall(r'name="row\[(f\d+)\]\[see\]">(.*?)</select>', t, re.S): out[id]['see'] = re.search(r'value="(\w+)" selected', s)[1]
+    for id in re.findall(r'name="row\[(f\d+)\]\[out\]" value="1" checked', t): out[id]['out'] = '1'
+    return out
+def act(action, change={}, b=None, who='', **kw):
+    b = b or gm; f = fighters(b); by = {r['name']: id for id, r in f.items()}
+    for name, c in change.items(): f[by[name]].update(c)
+    return b.post(I + '/change', I, action=action + by.get(who, ''), version=b.field('version'), **{f'row[{id}][{k}]': v for id, r in f.items() for k, v in r.items()}, **kw)
+def turns(b, path=I + '/now'):
+    t = b.go(path).text
+    return [re.sub('<[^>]+>', '', x).strip() + ('*' if 'aria-current' in a else '') for a, x in re.findall(r'<li([^>]*)>(.*?)</li>', t.split('class="order"')[1])] if 'class="order"' in t else None
+check('players see nothing to start', 'Set up the fight' in main(gm, brawl) and 'Set up the fight' not in main(gm, on_w(brawl)) and 'Initiative</a>' in gm.go(C).text and 'Initiative' not in alice.go(C).text and turns(alice) is None and 'Set up' not in main(alice, I))
+check('players cannot run a fight', all(try_post(b, p, **d) == 404 for b in (alice, olav) for p, d in ((I, {'note': brawl[-12:]}), (I + '/change', {'action': 'end'}))) and olav.go(I).status == 200 and Browser().go(I).path == '/login')
+gm.post(I, brawl, note=brawl[-12:])
+names = [r['name'] for r in fighters().values()]
+check('a fight is set up from an encounter', names[-4:] == ['Ini Lurker 1', 'Ini Lurker 2', 'Ini Sprite', 'Ini Stranger'] and {'Alice', 'Beate'} < set(names) and [r['health'] for r in fighters().values()][-4:] == ['33', '33', '19', ''])
+check('and players do not know yet', turns(alice) is None and 'Initiative' not in alice.go(C).text.split('<main')[0] and alice.go(I + '/now').text == '')
+act('roll')
+r = {x['name']: x for x in fighters().values()}
+check('it rolls for opponents', r['Ini Lurker 1']['init'] == r['Ini Lurker 2']['init'] and 3 <= int(r['Ini Lurker 1']['init']) <= 22 and 1 <= int(r['Ini Stranger']['init']) <= 20 and r['Alice']['init'] == '')
+act('begin', {'Alice': {'init': '30'}, 'Ini Lurker 1': {'init': '25', 'conditions': 'PRONEMARK'}, 'Ini Lurker 2': {'init': '24', 'health': '-7'}, 'Ini Sprite': {'init': '23.5'}, 'Ini Stranger': {'init': '22'}, 'Beate': {'init': '21'}})
+check('round 1 begins', list(x['name'] for x in fighters().values())[:6] == ['Alice', 'Ini Lurker 1', 'Ini Lurker 2', 'Ini Sprite', 'Ini Stranger', 'Beate'] and 'value="26"' in gm.text and 'Health of 33' in gm.text and 'Initiative, round 1' in gm.text)
+check('players see the order, and not who is unknown', turns(bea)[:6] == ['Alice*', 'Unknown', 'Unknown', 'Unknown', 'Unknown', 'Beate you'] and turns(alice)[0] == 'Alice you*' and turns(olav)[0] == 'Alice*' and 'data-mine' in alice.text and 'data-mine' not in bea.text and 'Initiative</a>' in bea.go(C).text)
+def quiet(b): return all(not re.search(r'Ini (?!Brawl)|PRONEMARK|\b(33|26|25|24|23\.5|22|21|30)\b(?!rem)|Health|Conditions|' + lurker[-12:] + '|' + sprite[-12:] + r'|row\[|version"', b.go(p).text.split('<main')[-1]) for p in (I, I + '/now'))
+check('nothing else is sent to them', all(quiet(b) for b in (bea, alice, olav)))
+k = re.search('data-key="(\\w+)"', bea.go(I).text)[1]
+check('their screens ask for changes only', bea.go(I + '/now?have=' + k).status == 204)
+act('next', {'Ini Lurker 2': {'health': '-100'}})
+check('the turn goes on', turns(bea)[:2] == ['Alice', 'Unknown*'] and bea.go(I + '/now?have=' + k).status == 200 and quiet(bea))
+k = re.search('data-key="(\\w+)"', bea.go(I).text)[1]
+act('save', {'Ini Lurker 1': {'health': '-3', 'conditions': 'on fire'}})
+check('a change they may not know of is not noticed', bea.go(I + '/now?have=' + k).status == 204)
+act('save', {'Ini Lurker 2': {'see': 'hidden'}}); act('next')
+check('nor is the turn of someone hidden', turns(bea)[:5] == ['Alice', 'Unknown*', 'Unknown', 'Unknown', 'Beate you'])
+reveal(lurker, '', ids['Alice']); reveal(inside(sprite), '', '0')
+check('a name shows once its note is revealed', turns(alice)[1:3] == ['Ini Lurker 1*', 'Ini Sprite'] and turns(bea)[1:3] == ['Unknown*', 'Ini Sprite'] and inside(sprite) in bea.text and lurker not in bea.text and lurker in alice.text)
+act('save', {'Ini Stranger': {'see': 'name', 'name': 'A Hooded Stranger'}})
+check('or when the game master lets it', turns(bea)[3] == 'A Hooded Stranger')
+gm.post(C + '/view-as', C, **{'as': ids['Beate']})
+check('the game master can look as a player', turns(gm) == turns(bea) and not re.search('Health|on fire|PRONEMARK', main(gm, I)) and 'class="fighters"' not in gm.go(I).text and try_post(gm, I + '/change', action='next') == 404)
+gm.post(C + '/view-as', C, **{'as': ''})
+fighters(); old = gm.field('version'); act('next')
+check('an old page saves nothing', gm.post(I + '/change', I, action='end2', version=old, **{'row[f1][name]': 'LOST'}).status == 422 and 'changed somewhere else' in gm.text and 'LOST' not in gm.text)
+check('a mistake keeps what was written', act('next', {'Alice': {'health': 'lots', 'conditions': 'KEPTWORDS'}}).status == 422 and 'value="lots"' in gm.text and 'KEPTWORDS' in gm.text and 'KEPTWORDS' not in gm.go(I).text)
+act('save', add='Ini Lurker', add_count='2'); act('save', add='<b>Rat</b>')
+check('others can join', [x['name'] for x in fighters().values()][-3:] == ['Ini Lurker 3', 'Ini Lurker 4', '<b>Rat</b>'] and '<b>Rat' not in gm.text)
+act('up:', who='<b>Rat</b>'); check('and be moved', [x['name'] for x in fighters().values()][-2:] == ['<b>Rat</b>', 'Ini Lurker 4'])
+act('save', {'<b>Rat</b>': {'name': ''}, 'Alice': {'out': '1'}})
+check('or leave', '<b>Rat</b>' not in [x['name'] for x in fighters().values()] and not any('Alice' in x for x in turns(bea)))
+check('only one fight at a time', 'already going on' in gm.post(I, brawl, note=brawl[-12:]).text and len(fighters()) > 6)
+check('another campaign knows nothing of it', bea.go(H + '/fight/now').text == '' and 'None, only the player characters' in bea.go(H + '/fight').text and 'Ini Brawl' not in bea.text and try_post(bea, H + '/fight', note=brawl[-12:]) == 404 and bea.go(W + '/fight').status == 404)
+gm.post(I + '/change', I, action='end')
+check('the fight ends', gm.path == brawl and turns(bea) is None and 'Initiative' not in bea.go(C).text.split('<main')[0])
+gm.post(I, I, note='')
+check('a fight without an encounter', {'Alice', 'Beate'} <= {x['name'] for x in fighters().values()} and not any('Ini' in x['name'] for x in fighters().values()))
+act('save', {x['name']: {'name': ''} for x in fighters().values()})
+check('nobody is left to begin', act('begin').status == 422 and 'Add someone' in gm.text)
+gm.post(I + '/change', I, action='end')
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

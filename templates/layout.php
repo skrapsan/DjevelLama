@@ -57,6 +57,7 @@ if ($ctx): $c = $home; $own = $c === $ctx; ?>
   <?php if ($c['can_edit']): ?><a class="add" href="<?= url("/{$c['path']}/new") ?>">New note</a><?php endif ?>
   </div>
   <a href="<?= url("/{$c['path']}/timeline") ?>"<?= $title === 'Timeline' && isset($years) ? ' aria-current="page"' : '' ?>>Timeline</a>
+  <?php if (!$c['is_world'] && ($c['is_gm'] || $c['fight_round'])): ?><a href="<?= url("/{$c['path']}/fight") ?>"<?= isset($onFight) ? ' aria-current="page"' : '' ?>>Initiative<?= $c['fight_round'] && $c['viewer']->seesAll ? ", round {$c['fight_round']}" : '' ?></a><?php endif ?>
   <?php foreach ($c['libraries'] as $l): if ($l['viewer']->seesAny()): ?><a href="<?= url("/{$l['path']}") ?>"<?= $l['path'] === $ctx['path'] ? ' aria-current="true"' : '' ?>><?= icon('knowledge') ?> <?= e($l['name']) ?></a><?php endif; endforeach ?>
   <?php if ($c['is_gm']): ?>
   <a href="<?= url("/{$c['path']}/images") ?>">Images</a>

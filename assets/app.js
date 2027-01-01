@@ -643,11 +643,11 @@ document.querySelectorAll('.foe-rows').forEach(rows => {
   const names = () => [...rows.querySelectorAll('[name="foe[]"]')];
   rows.addEventListener('focusin', async () => {
     try {
-      const { opponents } = await (await fetch(rows.closest('form').dataset.names)).json();
+      const { opponents } = await (await fetch(rows.dataset.names || rows.closest('form').dataset.names)).json();
       rows.querySelector('datalist').append(...opponents.map(n => new Option(n, n)));
     } catch { /* The names can still be written. */ }
   }, { once: true });
-  rows.addEventListener('input', () => {
+  if (names().length) rows.addEventListener('input', () => {
     const last = names().at(-1);
     if (last.value.trim() === '') return;
     const row = last.closest('.foe-row'), next = row.cloneNode(true);
@@ -659,4 +659,29 @@ document.querySelectorAll('.foe-rows').forEach(rows => {
 document.querySelectorAll('[data-print]').forEach(button => {
   button.hidden = false;
   button.addEventListener('click', () => window.print());
+});
+
+// The turn order on the players' screens. It asks only while the page is in view.
+document.querySelectorAll('[data-live]').forEach(live => {
+  const say = document.querySelector('[data-say]'), title = document.title;
+  const mark = () => { document.title = live.querySelector('[data-mine]') ? `Your turn | ${title}` : title; };
+  let asking = false;
+  const ask = async () => {
+    if (document.hidden || asking) return;
+    asking = true;
+    try {
+      const answer = await fetch(`${live.dataset.live}?have=${live.dataset.key}`);
+      if (answer.redirected || answer.status === 404) { location.reload(); return; }
+      if (answer.status === 200) {
+        live.innerHTML = await answer.text();
+        live.dataset.key = answer.headers.get('X-Order');
+        say.textContent = live.querySelector('.fight-now')?.textContent ?? '';
+        mark();
+      }
+    } catch { /* It asks again soon. */ }
+    asking = false;
+  };
+  mark();
+  setInterval(ask, 4000);
+  document.addEventListener('visibilitychange', ask);
 });

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, ImageController, InstallController, LibraryController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, FightController, ImageController, InstallController, LibraryController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
@@ -105,6 +105,10 @@ final class App
         ['POST', '/(c/[a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
         ['POST', '/(c/[a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
         ['POST', '/(c/[a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
+        ['GET', '/(c/[a-z0-9-]+)/fight', FightController::class, 'show'],
+        ['GET', '/(c/[a-z0-9-]+)/fight/now', FightController::class, 'now'],
+        ['POST', '/(c/[a-z0-9-]+)/fight', FightController::class, 'start'],
+        ['POST', '/(c/[a-z0-9-]+)/fight/change', FightController::class, 'change'],
         ['GET', '/([cw]/[a-z0-9-]+)/trash', TrashController::class, 'index'],
         ['POST', '/([cw]/[a-z0-9-]+)/trash', TrashController::class, 'empty'],
         ['GET', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})', TrashController::class, 'picture'],
@@ -314,6 +318,15 @@ final class App
         require $this->root . "/templates/$template.php";
         $content = ob_get_clean();
         require $this->root . "/templates/$layout.php";
+    }
+
+    /** A template on its own, without a page around it. */
+    public function part(string $template, array $vars): string
+    {
+        extract($vars);
+        ob_start();
+        require $this->root . "/templates/$template.php";
+        return (string) ob_get_clean();
     }
 
     public static function post(string $key): string

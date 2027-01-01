@@ -1,0 +1,4 @@
+<?php // What players see of a fight. Only what Fight::order() gives is known here.
+$now = array_find($order['rows'], fn ($r) => $r['now']); $mine = $now && $now['user'] === $me; ?>
+<p class="fight-now"<?= $mine ? ' data-mine' : '' ?>><span>Round <?= $order['round'] ?></span> <?php if ($now): ?><strong><?= $mine ? 'It is your turn' : e($now['name']) . ($now['unknown'] ? ' has the turn' : '’s turn') ?></strong><?php endif ?></p>
+<ol class="order"><?php foreach ($order['rows'] as $r): ?><li<?= $r['now'] ? ' aria-current="true"' : '' ?><?= $r['unknown'] ? ' class="is-unknown"' : '' ?>><?php if ($r['uid'] !== ''): ?><a href="<?= url($link($r)) ?>"><?= e($r['name']) ?></a><?php else: ?><?= e($r['name']) ?><?php endif ?><?= $r['user'] === $me ? ' <small>you</small>' : '' ?></li><?php endforeach ?></ol>

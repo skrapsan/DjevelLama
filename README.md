@@ -22,6 +22,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Worlds can be written on their own, by their owner and the editors they add
 - Encounters with their opponents counted and added up, ready to print
+- An initiative tracker that players can follow on their own screens
 - Rules libraries with spells, items and opponents that campaigns in any world can use
 - A public wiki for each world, if you turn it on, with only what you have revealed to everyone
 - Four roles per campaign: game master, co-game master, player and observer
@@ -166,6 +167,19 @@ To choose which fields are added up, open **Fields**, the game system, and **Tot
 **Print** on a note opens it on a plain page for paper, with what you can read yourself. An encounter is followed by each of its opponents. For something to hand to players, first choose **See the campaign as**.
 
 The rows are stored as `opponents` in the file, each with `note` and `count`. What is added up is `totals` in the file of the set of fields.
+
+## Initiative
+
+Open an encounter and choose **Set up the fight**, or choose **Initiative** in the sidebar to start with only the player characters. Write the initiative of each one, or let DjevelLama roll a d20 for the opponents, and choose **Begin round 1**. Then **Next turn** goes through the order and counts the rounds.
+
+- **Health** comes from the opponent's fields: Hit Points, HP, Stamina or Health. Write `-7` to take away 7, or `+5` to add 5.
+- **Rolls** add the number in the opponent's Initiative, Init or Perception field. Opponents of the same kind share one roll.
+- **Games without initiative numbers:** arrange everyone with the arrows instead.
+- **Out** passes over someone who has fallen or fled, and leaves them out of the players' list.
+
+Players see **Initiative** in their sidebar once the first round begins. Their page follows along by itself and shows only the order, the round and whose turn it is. An opponent is "Unknown" until its note is revealed to that player. For each one, you can also let players see the name you wrote, or nothing at all. When someone they see nothing of has the turn, their marker stays where it was. Health, conditions and initiative numbers are never sent to them.
+
+A campaign has one fight at a time. It is kept in the database, not in your notes, and is gone when you end it.
 
 ## Rules libraries
 
