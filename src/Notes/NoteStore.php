@@ -567,6 +567,7 @@ final class NoteStore
         if (preg_match('/^[a-z0-9]{12}$/D', $uid) && !$this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid])) {
             $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$uid]);
             $this->db->run('DELETE FROM {public_reveals} WHERE note_uid = ?', [$uid]);
+            $this->db->run('DELETE FROM {comments} WHERE note_uid = ?', [$uid]);
             WorldFiles::removeFolder($this->files->dir($c) . "/.history/$uid");
         }
     }

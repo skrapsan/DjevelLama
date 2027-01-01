@@ -23,7 +23,7 @@ Each milestone ends with something you can use at the table.
    4. Done: an initiative tracker started from an encounter: turn order, rounds, health and conditions. Players can follow the order on their own screens, where names not revealed to them are "Unknown" and health is never sent.
    5. Random tables, and a generator that makes NPCs from them and saves the ones worth keeping.
 8. **Export and import.** Move DjevelLama content between sites, or export it as plain Markdown. Choose everything, a world, a campaign or a player, and then which parts. For a player, their own things are chosen from the start, and what has been revealed to them can be added. Scheduled backups.
-9. **Player side.** Player journals, private notes to the game master, comments, and a "new since last time" list after reveals.
+9. **Player side.** Done: player journals, private conversations with the game masters, comments under notes, and a "new since last time" list.
 10. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.
 
 Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), archiving campaigns, a graph of links. Finding places in other notes that could link to a note is done.

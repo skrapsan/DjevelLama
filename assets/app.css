@@ -737,3 +737,32 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .order li[aria-current] { border-left-color: var(--marigold); background: var(--raised); font-weight: 800; }
 .order .is-unknown { font-style: italic; color: var(--quiet); }
 .order small { display: inline; font-family: var(--sans); }
+
+/* Journal, comments, messages and news */
+.talk { max-width: 68ch; }
+.note > .talk { grid-column: 1; margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.talk h2 { margin-top: 0; }
+.talk ol { list-style: none; margin: 0 0 1.6rem; padding: 0; }
+.talk li { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); gap: .8rem; padding: .8rem 0; scroll-margin-top: 2rem; }
+.talk li + li { border-top: 1px solid var(--line); }
+.talk .by { margin: 0; }
+.talk .by small, .people small { display: inline; }
+.said { font-family: var(--serif); overflow-wrap: anywhere; }
+.said > :first-child { margin-top: .2rem; }
+.said > :last-child { margin-bottom: .2rem; }
+.said :is(h1, h2, h3, h4) { font-size: 1.15rem; margin: .8rem 0 .2rem; }
+.talk summary { cursor: pointer; font-size: 1rem; color: var(--quiet); }
+.people { list-style: none; margin: 1rem 0; padding: 0; max-width: 48rem; }
+.people li { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.people a { font: 600 1.2rem var(--serif); }
+.people strong { color: var(--some); }
+.news { margin: 2rem 0; padding: 1rem 1.3rem 1.2rem; border-left: 6px solid var(--marigold); background: var(--raised); max-width: 48rem; }
+.news h2 { margin: 0 0 .5rem; }
+.news ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+.news li { padding: .35rem 0; }
+.news li a { font: 600 1.15rem var(--serif); margin-right: .5rem; }
+.news li span { color: var(--quiet); }
+@media print { .talk { display: none; } }
+.readers { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: .4rem; justify-items: start; }
+.readers .check { font-weight: 400; }
+.by-writer { align-items: end; justify-content: flex-start; }

@@ -1351,6 +1351,106 @@ act('save', {x['name']: {'name': ''} for x in fighters().values()})
 check('nobody is left to begin', act('begin').status == 422 and 'Add someone' in gm.text)
 gm.post(I + '/change', I, action='end')
 
+# Journals
+J = C + '/journal'
+cora = join('cogm', 'Cora')
+def entry(b, title, body, readers, page=J): b.post(page + '/new', page + '/new', title=title, body=body, readers=readers); return b.path
+def jfiles(): return ''.join(open(f, encoding='utf8').read() for f in glob.glob(MAIL + '/../worlds/midgard/.journals/aesir-rising/*.md'))
+knows1 = note('Jou Known', 'x'); hidden1 = note('Jou Hidden', 'x'); reveal(knows1, '', '0')
+secret = entry(alice, 'My Doubts', 'DOUBTTEXT about [[Jou Known]]', 'me')
+shared = entry(alice, 'The Road North', 'ROADTEXT [[Jou Known]] [[Jou Hidden]] ![[wiki pic.png]] <script>x</script>', 'party')
+plan = entry(alice, 'A Secret Plan', 'PLANTEXT', 'gm')
+def reads(b): t = main(b, J); return [x in t for x in ('My Doubts', 'A Secret Plan', 'The Road North')]
+check('each entry has its own readers', reads(alice) == [True] * 3 and all(reads(b) == [False, True, True] for b in (gm, cora)) and all(reads(b) == [False, False, True] for b in (bea, olav)))
+check('and so do their pages', [[b.go(p).status for p in (secret, plan, shared)] for b in (alice, gm, cora, bea, olav)] == [[200] * 3, [404, 200, 200], [404, 200, 200], [404, 404, 200], [404, 404, 200]] and Browser().go(shared).path == '/login')
+check('an entry for the writer alone is nowhere for a game master', all('DOUBTTEXT' not in b.go(p).text and 'My Doubts' not in b.text and secret not in b.text for b in (gm, cora) for p in (C, J, J + '/names', C + '/search?q=doubttext', C + '/search?q=Doubts', C + '/trash')) and 'My Doubts' in alice.go(C + '/search?q=DOUBTTEXT').text and 'The Road North' in main(bea, C + '/search?q=ROADTEXT') and 'Secret Plan' not in main(bea, C + '/search?q=PLANTEXT'))
+gm.post(C + '/view-as', C, **{'as': ids['Alice']})
+check('also not when they look as the writer', reads(gm) == [False, True, True] and gm.go(secret).status == 404 and gm.go(J + '/new').status == 403 and gm.go(shared + '/edit').status == 403)
+gm.post(C + '/view-as', C, **{'as': ids['Beate']})
+check('and what they see as another player is right', reads(gm) == [False, False, True])
+gm.post(C + '/view-as', C, **{'as': ''})
+t = main(bea, shared)
+check('links lead to what the reader knows', knows1 + '"' in t and 'Jou Hidden' in t and hidden1 not in t and '/image/' not in t and '<script>x' not in t and hidden1 in gm.go(shared).text)
+check('only titles the writer knows are suggested', 'Jou Known' in json.loads(alice.go(J + '/names').text)['notes'] and 'Jou Hidden' not in alice.text and 'wiki pic' not in alice.text)
+check('only the writer can change it', all(try_post(b, shared + p, title='x', body='x', readers='me') == 404 for b in (gm, bea) for p in ('/edit', '/delete')) and gm.go(shared + '/edit').status == 404 and 'Edit</a>' not in main(gm, shared))
+alice.go(shared + '/edit'); h = alice.field('hash')
+alice.post(shared + '/edit', shared + '/edit', title='The Road South', body='SOUTHTEXT', readers='party', hash=h)
+check('an entry can be changed', 'SOUTHTEXT' in bea.go(shared).text and 'The Road South' in main(bea, J))
+check('but not over a newer one', alice.post(shared + '/edit', shared + '/edit', title='Old', body='KEEPME', readers='party', hash=h).status == 422 and 'KEEPME' in alice.text and 'SOUTHTEXT' in bea.go(shared).text)
+check('a reader has to be chosen', alice.post(J + '/new', J + '/new', title='No one', body='NOTLOST').status == 422 and 'NOTLOST' in alice.text and alice.post(J + '/new', J + '/new', title='No one', body='x', readers='all').status == 422)
+check('entries are files', not jfiles() or 'readers: me' in jfiles() and 'author: Alice' in jfiles() and 'DOUBTTEXT' in jfiles())
+gm.post(C + '/reindex', C + '/settings')
+check('and survive a rebuild', reads(gm)[:2] == [False, True] and reads(alice)[:2] == [True, True] and 'Doubts' not in gm.go(C + '/trash').text and bea.go(secret).status == 404)
+alice.post(secret + '/delete', secret + '/edit')
+check('a deleted entry is gone', alice.go(secret).status == 404 and 'DOUBTTEXT' not in jfiles() and 'My Doubts' not in gm.go(C + '/trash').text)
+check('another campaign has its own journal', 'The Road' not in bea.go(H + '/journal').text and bea.go(H + shared[len(C):]).status == 404 and gm.go(W + '/journal').status == 404)
+
+# Comments
+def say(b, path, text): b.post(path + '/comments', path, body=text); return b.status
+def said(b, path): return re.findall(r'<div class="said">(.*?)</div>', b.go(path).text, re.S)
+def cid(b, path, text): return re.search(r'/comments/(\d+)"', b.go(path).text.split(text)[1])[1]
+say(alice, knows1, 'ALICESAYS [[Jou Hidden]] <b>x</b>'); say(olav, knows1, 'OLAVSAYS'); say(gm, knows1, 'GMSAYS [[Jou Hidden]]')
+check('all who see a note share its comments', all(len(said(b, knows1)) == 3 for b in (gm, cora, alice, bea, olav)) and hidden1 in gm.go(knows1).text and hidden1 not in bea.go(knows1).text and '<b>x' not in bea.text and gm.path == knows1)
+check('nobody can comment on what they cannot see', all(try_post(b, hidden1 + '/comments', body='x') == 404 for b in (alice, olav)) and try_post(alice, C + '/note/000000000000/comments', body='x') == 404)
+say(gm, hidden1, 'EARLYWORDS')
+check('comments on a hidden note are hidden with it', 'This note is hidden' in gm.go(hidden1).text and 'This note is hidden' not in gm.go(knows1).text and bea.go(hidden1).status == 404 and 'EARLYWORDS' not in bea.text)
+i = cid(alice, knows1, 'ALICESAYS')
+check('others cannot change a comment', all(try_post(b, f'{knows1}/comments/{i}', body='CHANGED') == 404 for b in (bea, gm)) and try_post(bea, f'{knows1}/comments/{i}', action='delete') == 404 and try_post(alice, f'{hidden1}/comments/{i}', body='x') == 404 and '/comments/' + i not in bea.go(knows1).text)
+alice.post(f'{knows1}/comments/{i}', knows1, body='BETTERWORDS')
+check('the writer can', 'BETTERWORDS' in bea.go(knows1).text and 'ALICESAYS' not in bea.text and ', edited' in bea.text)
+gm.post(f'{knows1}/comments/{cid(gm, knows1, "OLAVSAYS")}', knows1, action='delete'); alice.post(f'{knows1}/comments/{i}', knows1, action='delete', body='')
+check('game masters can delete all, and others their own', len(said(bea, knows1)) == 1 and try_post(bea, knows1 + '/comments', body='  ') == 422 and try_post(bea, knows1 + '/comments', body='x' * 5001) == 422)
+say(bea, inside(sprite), 'SPRITESAYS')
+check('library entries have them too, in each campaign', len(said(gm, inside(sprite))) == 1 and 'SPRITESAYS' not in gm.go(sprite).text and 'id="comments"' not in gm.text and 'id="comments"' not in gm.go(on_w(knows1)).text)
+public(knows1)
+check('the wiki never shows comments', 'Jou Known' in Browser().go(pw(on_w(knows1))).text and all(x not in Browser().go(pw(on_w(knows1))).text for x in ('GMSAYS', 'omment')))
+
+# Messages
+M = C + '/messages'
+alice.post(M, M, body='MSGONE [[Jou Hidden]]'); alice.post(M, M, body='MSGTWO')
+check('game masters are told of new messages', all('Messages, 2 new' in b.go(C).text for b in (gm, cora)) and all('new</a>' not in b.go(C).text and 'MSGONE' not in b.go(M).text for b in (bea,)) and 'Messages</a>' in alice.go(C).text and 'Messages' not in olav.go(C).text and olav.go(M).status == 404)
+aid = M + '/' + ids['Alice']
+check('others cannot open the conversation', all(b.go(p).status == 404 for b in (bea, olav) for p in (aid, M + '/' + ids['Beate'])) and try_post(bea, aid, body='x') == 404 and try_post(olav, M, body='x') == 404 and alice.go(aid).status == 404 and gm.go(M + '/99999').status == 404 and try_post(gm, M, body='x') == 404 and Browser().go(aid).path == '/login')
+check('reading it counts for one game master', len(said(gm, aid)) == 2 and 'Messages</a>' in gm.text and 'Messages, 2 new' in cora.go(C).text and '2 new' in main(cora, M) and '2 new' not in main(gm, M))
+gm.post(aid, aid, body='ANSWER [[Jou Hidden]]')
+check('the player gets the answer', 'Messages, 1 new' in alice.go(C).text and 'ANSWER' in alice.go(M).text and hidden1 not in alice.text and 'Messages</a>' in alice.go(C).text and 'ANSWER' not in bea.go(M).text and 'Messages, 3 new' in cora.go(C).text)
+gm.post(C + '/view-as', C, **{'as': ids['Alice']})
+check('not while looking as a player', gm.go(M).status == 403 and gm.go(aid).status == 403 and 'MSGONE' not in gm.text and try_post(gm, aid, body='x') == 403 and try_post(gm, knows1 + '/comments', body='x') == 403)
+gm.post(C + '/view-as', C, **{'as': ''})
+check('each campaign has its own', 'MSGONE' not in bea.go(H + '/messages/' + ids['Alice']).text and bea.status == 404)
+
+# New since last time
+def news(b): t = b.go(C).text; return dict(re.findall(r'</svg> ([^<]+)</a> <span>([^<]*)</span>', t.split('class="news"')[1].split('</section>')[0])) if 'class="news"' in t else {}
+def caught_up(*who):
+    time.sleep(1.1)
+    for b in who: b.go(C); 'class="news"' in b.text and b.post(C + '/news', C, until=re.search(r'name="until" value="(\d+)"', b.text)[1])
+def rewrite(path, title, body): gm.go(path + '/edit'); gm.post(path + '/edit', path + '/edit', title=title, type='location', scope='world', tags='', aliases='', properties='', body=body, hash=gm.field('hash'))
+old = note('New Old', 'OPENTEXT\n\n:::secret One {#aaaa11}\nDEEP\n\n:::secret Two {#bbbb22}\nDEEPER\n:::\n:::'); reveal(old, '', '0')
+fresh = note('New Fresh', 'x'); never = note('New Never', 'x'); foe = note('New Foe', 'x', 'opponent', **stat('dnd5e', Hit_Points='9')); reveal(foe, '', '0')
+caught_up(alice, bea, olav, gm, cora)
+check('nothing is new after marking it as read', all(news(b) == {} for b in (alice, bea, olav, gm, cora)))
+time.sleep(1.1); reveal(fresh, '', '0'); reveal(never, '', ids['Alice'])
+check('revealed notes are new', news(alice) == {'New Fresh': 'Revealed to you', 'New Never': 'Revealed to you'} and news(bea) == news(olav) == {'New Fresh': 'Revealed to you'} and news(gm) == {})
+reveal(never, '')
+check('hidden again is not', 'New Never' not in alice.go(C).text)
+caught_up(alice, bea, olav); time.sleep(1.1)
+reveal(fresh, '', '0'); reveal(old, 'bbbb22', '0')
+check('nothing is told of what they still cannot see', news(alice) == {} and news(olav) == {})
+reveal(old, 'aaaa11', ids['Alice'])
+check('a revealed passage is new', news(alice) == {'New Old': 'More of it revealed to you'} and news(bea) == {})
+reveal(foe, group(foe, 'Combat'), '0')
+check('and so are statistics', news(bea) == {'New Foe': 'More of it revealed to you'})
+caught_up(alice, bea, olav); time.sleep(1.1)
+rewrite(old, 'New Old', 'OPENTEXT\n\n:::secret One {#aaaa11}\nDEEP changed\n\n:::secret Two {#bbbb22}\nDEEPER\n:::\n:::\n\n:::secret Three\nx\n:::\n\n{{a hint}}')
+check('a change shows only to those who can see it', news(alice) == {'New Old': 'Changed'} and news(bea) == {} and news(olav) == {})
+rewrite(old, 'New Old', 'OPENTEXT and more'); check('a change in the open text shows to all', news(bea) == {'New Old': 'Changed'} and news(gm) == {})
+time.sleep(1.1); rewrite(old, 'New Old', 'OPENTEXT\n'); check('and is gone when it is taken back', news(bea) == {})
+caught_up(alice, bea, gm); time.sleep(1.1)
+say(bea, old, 'hello'); say(gm, never, 'psst'); entry(alice, 'Jou News', 'x', 'party'); entry(alice, 'Jou Private', 'x', 'me'); entry(alice, 'Jou Plan', 'x', 'gm')
+check('comments and journal entries are new to others', news(gm) == {'New Old': 'A new comment by Beate', 'Jou News': 'Journal entry by Alice', 'Jou Plan': 'Journal entry by Alice'} and news(alice) == {'New Old': 'A new comment by Beate'} and news(bea) == {'Jou News': 'Journal entry by Alice'})
+gm.post(C + '/view-as', C, **{'as': '0'}); check('no news while looking as someone else', news(gm) == {}); gm.post(C + '/view-as', C, **{'as': ''})
+new = join('player', 'Nora'); check('someone new does not start with a long list', len(news(new)) <= 3)
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

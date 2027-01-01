@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, FightController, ImageController, InstallController, LibraryController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, FightController, ImageController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
 final class App
 {
@@ -28,6 +28,8 @@ final class App
     public ImageStore $images;
     public Templates $templates;
     public Fields $fields;
+    public Journal $journal;
+    public Talk $talk;
     public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
@@ -105,6 +107,21 @@ final class App
         ['POST', '/(c/[a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
         ['POST', '/(c/[a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
         ['POST', '/(c/[a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
+        ['POST', '/(c/[a-z0-9-]+)/news', NewsController::class, 'read'],
+        ['GET', '/(c/[a-z0-9-]+)/journal', JournalController::class, 'index'],
+        ['GET', '/(c/[a-z0-9-]+)/journal/new', JournalController::class, 'form'],
+        ['POST', '/(c/[a-z0-9-]+)/journal/new', JournalController::class, 'save'],
+        ['GET', '/(c/[a-z0-9-]+)/journal/names', JournalController::class, 'names'],
+        ['GET', '/(c/[a-z0-9-]+)/journal/([a-z0-9]{12})', JournalController::class, 'show'],
+        ['GET', '/(c/[a-z0-9-]+)/journal/([a-z0-9]{12})/edit', JournalController::class, 'form'],
+        ['POST', '/(c/[a-z0-9-]+)/journal/([a-z0-9]{12})/edit', JournalController::class, 'save'],
+        ['POST', '/(c/[a-z0-9-]+)/journal/([a-z0-9]{12})/delete', JournalController::class, 'delete'],
+        ['GET', '/(c/[a-z0-9-]+)/messages', TalkController::class, 'messages'],
+        ['POST', '/(c/[a-z0-9-]+)/messages', TalkController::class, 'send'],
+        ['GET', '/(c/[a-z0-9-]+)/messages/(\d+)', TalkController::class, 'messages'],
+        ['POST', '/(c/[a-z0-9-]+)/messages/(\d+)', TalkController::class, 'send'],
+        ['POST', '/(c/[a-z0-9-]+(?:/rules/[a-z0-9-]+)?)/note/([a-z0-9]{12})/comments', TalkController::class, 'comment'],
+        ['POST', '/(c/[a-z0-9-]+(?:/rules/[a-z0-9-]+)?)/note/([a-z0-9]{12})/comments/(\d+)', TalkController::class, 'comment'],
         ['GET', '/(c/[a-z0-9-]+)/fight', FightController::class, 'show'],
         ['GET', '/(c/[a-z0-9-]+)/fight/now', FightController::class, 'now'],
         ['POST', '/(c/[a-z0-9-]+)/fight', FightController::class, 'start'],
@@ -219,6 +236,8 @@ final class App
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
             $this->mentions = new Mentions($this->db, $this->notes, $this->markdown);
             $this->reveals = new Reveals($this->db);
+            $this->journal = new Journal($this->db, $files);
+            $this->talk = new Talk($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);

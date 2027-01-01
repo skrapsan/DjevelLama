@@ -6,6 +6,13 @@ function e(mixed $v): string
     return htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/** A time in UTC from the database, for people. The browser shows it in their own time zone. */
+function when(string $utc): string
+{
+    $t = new DateTimeImmutable($utc, new DateTimeZone('UTC'));
+    return '<time datetime="' . $t->format('Y-m-d\TH:i:s\Z') . '">' . $t->format('j M Y, H:i') . ' UTC</time>';
+}
+
 /** The icon for a type of note. Pass $named when nothing beside it says what the type is. */
 function icon(string $type, bool $named = false): string
 {
@@ -13,13 +20,13 @@ function icon(string $type, bool $named = false): string
     return '<svg class="icon" ' . $label . '><use href="' . asset('icons.svg') . '#' . e($type) . '"/></svg>';
 }
 
-/** Someone's picture, or their first letter. Their name must be beside it. $user needs id, username and picture. */
+/** Someone's picture, or their first letter. Their name must be beside it. $user needs username, picture, and id, or user_id when the row is about something they wrote. */
 function face(array $user, string $size = ''): string
 {
     if ($user['picture'] !== null) {
         return '<img class="face ' . $size . '" src="' . url("/picture/{$user['picture']}") . '" alt="" loading="lazy">';
     }
-    return '<span class="face face-' . $user['id'] % 6 . " $size\" aria-hidden=\"true\">" . e(mb_strtoupper(mb_substr($user['username'], 0, 1))) . '</span>';
+    return '<span class="face face-' . ($user['user_id'] ?? $user['id']) % 6 . " $size\" aria-hidden=\"true\">" . e(mb_strtoupper(mb_substr($user['username'], 0, 1))) . '</span>';
 }
 
 /** The picture of a campaign or a world, or its first letter. The name must be beside it. $x needs id, name and picture. */

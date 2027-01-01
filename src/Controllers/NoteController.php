@@ -28,7 +28,7 @@ final class NoteController extends Controller
     {
         $c = $this->campaign($slug);
         $q = mb_substr(App::query('q'), 0, 200);
-        $this->app->render('search', ['title' => 'Search', 'ctx' => $c, 'q' => $q, 'results' => array_merge($this->app->notes->search($c, $c['viewer'], $q),
+        $this->app->render('search', ['title' => 'Search', 'ctx' => $c, 'q' => $q, 'journal' => $c['is_world'] ? [] : $this->app->journal->search($c, (int) $this->app->auth->user()['id'], $q), 'results' => array_merge($this->app->notes->search($c, $c['viewer'], $q),
             ...array_map(fn ($l) => array_map(fn ($n) => $n + ['at' => $l['path'], 'library' => $l['name']], $this->app->notes->search($l, $l['viewer'], $q)), $c['libraries']))]);
     }
 
@@ -84,6 +84,7 @@ final class NoteController extends Controller
             'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals ?? []) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $c['viewer']) : null,
             'foes' => $this->opponents($c, $c['viewer'], $doc),
+            'comments' => $c['is_world'] ? null : TalkController::read($this->app, $c, $this->app->talk->comments($c, $uid)),
             'when' => $this->when($c, $doc),
             'played' => $note['type'] === 'session' ? self::realDate($doc->meta['played'] ?? '') : null,
             'choices' => $note['type'] === 'map' && $c['can_edit'] ? $tree->flat() : [],

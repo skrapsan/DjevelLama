@@ -59,7 +59,7 @@ final class CampaignController extends Controller
             $system = $system === 'none' ? null : $ready ?? $db->value('SELECT game_system FROM {worlds} WHERE id = ?', [$worldId]);
             $slug = $this->slug('campaigns', $name);
             $id = $db->insert('INSERT INTO {campaigns} (world_id, slug, name, summary, game_system, created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP())', [$worldId, $slug, $name, mb_substr(trim(App::post('summary')), 0, 1000), $system]);
-            $db->run('INSERT INTO {members} VALUES (?,?,?)', [$id, $u['id'], 'gm']);
+            $db->run('INSERT INTO {members} (campaign_id, user_id, role) VALUES (?,?,?)', [$id, $u['id'], 'gm']);
             return $slug;
         });
         throw new Redirect("/c/$slug");
@@ -79,7 +79,7 @@ final class CampaignController extends Controller
             $today = $now['calendar']->number($now['date']);
             $events = CampaignDate::between($this->app->date->dated($c, $c['viewer'], $now['note']['uid']), $today, $today);
         }
-        $this->app->render('campaign', ['campaigns' => $c['is_world'] ? $this->campaignsIn($c) : [], 'title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
+        $this->app->render('campaign', ['news' => $c['is_world'] ? null : (new NewsController($this->app))->news($c), 'campaigns' => $c['is_world'] ? $this->campaignsIn($c) : [], 'title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
     }
 
     public function settings(string $slug): void
@@ -147,6 +147,9 @@ final class CampaignController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         $r = $this->app->notes->reindex($c);
+        if (!$c['is_world']) {
+            $this->app->journal->reindex($c);
+        }
         // Do not name another campaign's files to this campaign's game masters.
         $r['warnings'] = array_filter($r['warnings'], fn ($w) => !str_starts_with($w, 'campaigns/') || (!$c['is_world'] && str_starts_with($w, "campaigns/{$c['slug']}/")));
         App::flash("Read {$r['count']} notes from disk, and all pictures." . ($r['warnings'] ? "\n" . implode("\n", $r['warnings']) : ''));

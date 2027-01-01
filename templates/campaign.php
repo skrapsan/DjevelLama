@@ -18,6 +18,12 @@
 <?php if ($ctx['can_edit']) { $calendar = $now['calendar']; require __DIR__ . '/move_date.php'; } ?>
 <?php else: ?><p>It no longer exists in <a href="<?= url("/{$ctx['path']}/note/{$now['note']['uid']}") ?>"><?= e($now['note']['title']) ?></a>. Set it again there.</p><?php endif ?></section>
 <?php endif ?>
+<?php if ($news && $news['items']): ?>
+<section class="news"><h2>New since last time</h2>
+<ul><?php foreach ($news['items'] as $x): ?><li><a href="<?= url($x['url']) ?>"><?= icon($x['icon']) ?> <?= e($x['title']) ?></a> <span><?= e($x['what']) ?></span></li><?php endforeach ?></ul>
+<?php if ($news['more']): ?><p class="quiet">Only the first <?= count($news['items']) ?> are shown.</p><?php endif ?>
+<form method="post" action="<?= url("/{$ctx['path']}/news") ?>"><?= csrf() ?><input type="hidden" name="until" value="<?= $news['until'] ?>"><button class="second">Mark all as read</button></form></section>
+<?php endif ?>
 <?php if (!$recent): ?>
 <p><?= $ctx['is_library'] ? 'This library is empty. Write its first entry, such as a spell or an opponent.' : ($ctx['can_edit'] ? ($ctx['is_world'] ? 'This world' : 'This campaign') . ' has no notes yet. A good first note is the place where the story starts.' : 'Nothing has been revealed yet. Notes appear here as your game master reveals them.') ?></p>
 <?php if ($ctx['can_edit']): ?><p><a href="<?= url("/{$ctx['path']}/new?type=" . ($ctx['is_library'] ? 'ability' : 'location')) ?>"><?= $ctx['is_library'] ? 'Create a spell or ability' : 'Create a location' ?></a></p><?php endif ?>

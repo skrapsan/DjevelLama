@@ -65,9 +65,11 @@ final class Reveals
     public function set(array $c, string $uid, string $key, array $to): void
     {
         $this->db->transaction(function () use ($c, $uid, $key, $to): void {
+            // Those who could see it already keep the time, so it is not news to them again.
+            $since = array_column($this->db->all('SELECT user_id, created_at FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ?', [$c['id'], $uid, $key]), 'created_at', 'user_id');
             $this->db->run('DELETE FROM {reveals} WHERE campaign_id = ? AND note_uid = ? AND secret_key = ?', [$c['id'], $uid, $key]);
             foreach ($to as $userId) {
-                $this->db->run('INSERT INTO {reveals} VALUES (?,?,?,?,UTC_TIMESTAMP())', [$c['id'], $uid, $key, $userId]);
+                $this->db->run('INSERT INTO {reveals} VALUES (?,?,?,?,?)', [$c['id'], $uid, $key, $userId, $since[$userId] ?? gmdate('Y-m-d H:i:s')]);
             }
         });
     }
@@ -76,7 +78,7 @@ final class Reveals
     public function setPublic(array $note, string $key, bool $public): void
     {
         if ($public) {
-            $this->db->run('REPLACE INTO {public_reveals} VALUES (?,?,?,UTC_TIMESTAMP())', [$note['uid'], $key, (int) $note['campaign_id']]);
+            $this->db->run('INSERT INTO {public_reveals} VALUES (?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id)', [$note['uid'], $key, (int) $note['campaign_id']]);
         } else {
             $this->db->run('DELETE FROM {public_reveals} WHERE note_uid = ? AND secret_key = ?', [$note['uid'], $key]);
         }

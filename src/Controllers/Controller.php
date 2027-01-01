@@ -51,6 +51,7 @@ abstract class Controller
             }
         }
         $c['can_edit'] = $c['can_reveal'] = $c['is_gm'] && $c['view_as'] === null;
+        $c['unread'] = $c['view_as'] === null ? $this->app->talk->unread($c, (int) $user['id']) : 0;
         $c['libraries'] = $this->libraries($c, (int) $user['id']);
         if ($library === '') {
             return $c;

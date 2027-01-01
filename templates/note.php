@@ -59,4 +59,5 @@
     <?php if ($note['type'] !== 'calendar'): ?><section><a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/print") ?>">Print<?= $foes ? ' with opponents' : '' ?></a></section><?php endif ?>
     <?php if ($ctx['can_edit']): ?><section><a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/history") ?>">Earlier versions</a></section><?php endif ?>
   </aside>
+  <?php if ($comments !== null) { require __DIR__ . '/comments.php'; } ?>
 </article>

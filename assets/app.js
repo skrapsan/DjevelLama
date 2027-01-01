@@ -685,3 +685,8 @@ document.querySelectorAll('[data-live]').forEach(live => {
   setInterval(ask, 4000);
   document.addEventListener('visibilitychange', ask);
 });
+
+// Times are sent in UTC. People read them in their own.
+document.querySelectorAll('time[datetime$=Z]').forEach(t => {
+  t.textContent = new Date(t.dateTime).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+});
