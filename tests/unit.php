@@ -283,5 +283,9 @@ $check('what it shows is kept', $plain("[a][x] `b`\n\n[x]: /u \"T\"\n\n```js\nco
 
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
+preg_match_all('/CREATE TABLE (?:IF NOT EXISTS )?\{(\w+)\}/', implode("\n", array_map(file_get_contents(...), glob(__DIR__ . '/../migrations/*.sql'))), $made);
+$backed = [...DjevelLama\Backup::TABLES, ...DjevelLama\Backup::LEFT_OUT];
+$check('a backup has every table, or leaves it out on purpose', array_diff($made[1], $backed) === [] && array_values(array_diff($backed, $made[1])) === ['migrations']);
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);

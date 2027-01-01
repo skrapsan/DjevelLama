@@ -2,6 +2,7 @@
 <?php if ($user['is_admin'] && ($waiting = $this->signUps->waiting())): ?>
 <p class="flash"><?= count($waiting) === 1 ? '<strong>' . e($waiting[0]['username']) . '</strong> asks' : count($waiting) . ' people ask' ?> for an account. <a href="<?= url('/admin') ?>">Approve or decline</a></p>
 <?php endif ?>
+<?php if ($user['is_admin'] && $this->settings->get('backup_error') !== ''): ?><p class="flash">The last scheduled backup failed. <a href="<?= url('/admin/backups') ?>">See what to do</a></p><?php endif ?>
 <?php if ($askForEmail): ?><p class="quiet"><a href="<?= url('/account') ?>#email">Add your email address</a>, so you can choose a new password yourself if you forget yours.</p><?php endif ?>
 <div class="columns">
 <section>

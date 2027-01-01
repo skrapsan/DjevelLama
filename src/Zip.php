@@ -14,9 +14,10 @@ final class Zip
     private int $count = 0;
     private array $names = [];
 
-    public function __construct()
+    /** @param ?string $file where to write it. Otherwise it is temporary, for send(). */
+    public function __construct(?string $file = null)
     {
-        $this->out = tmpfile() ?: throw new NoteException('The server has no place for temporary files. Ask your web host about it.');
+        $this->out = ($file === null ? tmpfile() : @fopen($file, 'x+b')) ?: throw new NoteException('The server cannot write the file. Check free space, and ask your web host about it.');
     }
 
     /** Whether a name is taken. Some systems do not tell capital letters from small ones. */
@@ -48,11 +49,18 @@ final class Zip
         $this->count++;
     }
 
-    /** Sends the file to the browser. Nothing can be added after this. */
-    public function send(string $name): void
+    /** Writes the end. Nothing can be added after this. */
+    public function finish(): void
     {
         $at = ftell($this->out);
         $this->write($this->directory . "PK\x05\x06" . pack('vvvvVVv', 0, 0, $this->count, $this->count, strlen($this->directory), $at, 0));
+        fflush($this->out);
+    }
+
+    /** Finishes the file and sends it to the browser. */
+    public function send(string $name): void
+    {
+        $this->finish();
         header('Content-Type: application/zip');
         header('Content-Disposition: attachment; filename="' . $name . '"');
         header('Content-Length: ' . ftell($this->out));
@@ -63,7 +71,7 @@ final class Zip
     private function write(string $bytes): void
     {
         if (@fwrite($this->out, $bytes) !== strlen($bytes)) {
-            throw new NoteException('The server ran out of space for temporary files. Leave out pictures or earlier versions.');
+            throw new NoteException('The server ran out of space for the file.');
         }
     }
 }

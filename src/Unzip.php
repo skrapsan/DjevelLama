@@ -9,7 +9,6 @@ use DjevelLama\Notes\NoteException;
 final class Unzip
 {
     private const MOST_FILES = 65000;
-    private const MOST_BYTES = 2 << 30;
     private const BROKEN = 'This is not a ZIP file, or it did not arrive in one piece.';
 
     /** @var resource */
@@ -18,7 +17,7 @@ final class Unzip
     /** @var array<string,array{at:int,packed:int,size:int,method:int,crc:int,time:int}> */
     private array $entries = [];
 
-    public function __construct(string $file)
+    public function __construct(string $file, int $most = 2 << 30)
     {
         $this->in = @fopen($file, 'rb') ?: throw new NoteException(self::BROKEN);
         $this->size = (int) filesize($file);
@@ -43,8 +42,8 @@ final class Unzip
             if (str_ends_with($name, '/')) {
                 continue;
             }
-            if (($total += $e['size']) > self::MOST_BYTES) {
-                throw new NoteException('There is more than 2 GB in this file. Export it again in smaller parts, or without pictures.');
+            if (($total += $e['size']) > $most) {
+                throw new NoteException('There is more than ' . ($most >> 30) . ' GB in this file. Export it again in smaller parts, or without pictures.');
             }
             if ($e['flags'] & 1) {
                 throw new NoteException('This file has a password. Save it again without one.');

@@ -106,7 +106,7 @@ final class SiteImport extends Controller
             return $this->app->db->transaction(fn () => $this->build($user, $name, $accounts, $plan, $libraries, array_map(strval(...), $usable)));
         } catch (\Throwable $e) {
             foreach ($this->worlds as $w) {
-                self::remove($this->app->worldFiles->dir($w));
+                WorldFiles::removeTree($this->app->worldFiles->dir($w));
             }
             foreach ($this->covers as $file) {
                 @unlink($file);
@@ -502,14 +502,5 @@ final class SiteImport extends Controller
     {
         $t = is_string($v) && preg_match('/^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)Z?$/D', $v, $m) ? strtotime("$m[1] $m[2] UTC") : false;
         return $t === false || $t < 0 ? null : gmdate('Y-m-d H:i:s', min($t, time()));
-    }
-
-    /** Removes the folder of a world that was not finished. */
-    private static function remove(string $dir): void
-    {
-        foreach (is_dir($dir) ? array_diff(scandir($dir) ?: [], ['.', '..']) : [] as $n) {
-            is_dir("$dir/$n") && !is_link("$dir/$n") ? self::remove("$dir/$n") : @unlink("$dir/$n");
-        }
-        @rmdir($dir);
     }
 }

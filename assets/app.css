@@ -774,3 +774,10 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .export:has([value=site]:checked) .for-markdown, .export:has([value=markdown]:checked) .for-site { display: none; }
 .matches { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: 1rem; }
 .matches p { margin: 0; }
+.install fieldset { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: .7rem; }
+.install .check { align-items: start; font-weight: 400; }
+.install .check > span { font-weight: 600; }
+.from-backup { display: grid; gap: 1rem; }
+.install:has([value=new]:checked) .from-backup, .install:has([value=backup]:checked) .from-new { display: none; }
+.backups { list-style: none; padding: 0; }
+.backups li { border-bottom: 1px solid var(--line); padding: .8rem 0; display: grid; gap: .3rem; }

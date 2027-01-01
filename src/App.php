@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
@@ -31,6 +31,7 @@ final class App
     public WorldFiles $worldFiles;
     public Journal $journal;
     public Talk $talk;
+    public Backup $backup;
     public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
@@ -73,6 +74,9 @@ final class App
         ['GET', '/invite/([a-f0-9]{48})', AccountController::class, 'inviteForm'],
         ['POST', '/invite/([a-f0-9]{48})', AccountController::class, 'acceptInvite'],
         ['GET', '/admin', AdminController::class, 'index'],
+        ['GET', '/admin/backups', BackupController::class, 'index'],
+        ['POST', '/admin/backups', BackupController::class, 'change'],
+        ['POST', '/admin/backups/(' . Backup::ID . ')', BackupController::class, 'one'],
         ['POST', '/admin/users', AdminController::class, 'createUser'],
         ['POST', '/admin/users/(\d+)', AdminController::class, 'updateUser'],
         ['GET', '/worlds/new', WorldController::class, 'createForm'],
@@ -249,6 +253,10 @@ final class App
             $this->talk = new Talk($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->date = new CampaignDate($this->db, $this->notes);
+            $this->backup = new Backup($this->db, $this->settings, $files, $this->dataDir);
+            if ($method === 'GET' && $this->backup->isDue()) {
+                $this->backUpLater();
+            }
             $this->dispatch($method, $path);
         } catch (Redirect $r) {
             header('Location: ' . ($r->external ? '' : self::$base) . $r->path, true, 303);
@@ -271,6 +279,39 @@ final class App
             }
         }
         throw self::notFound();
+    }
+
+    /** Makes the scheduled backup once the visitor has their page. */
+    private function backUpLater(): void
+    {
+        ob_start();
+        register_shutdown_function(function (): void {
+            session_write_close();
+            ignore_user_abort(true);
+            set_time_limit(0);
+            if (!headers_sent() && ob_get_level() === 1) {
+                // Tells the browser that the page is complete, where the server cannot do it itself.
+                header('Content-Length: ' . ob_get_length());
+                if (function_exists('apache_setenv')) {
+                    apache_setenv('no-gzip', '1');
+                }
+                header('Connection: close');
+            }
+            while (ob_get_level() > 0) {
+                ob_end_flush();
+            }
+            flush();
+            foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $finish) {
+                if (function_exists($finish)) {
+                    $finish();
+                }
+            }
+            try {
+                $this->backup->runSchedule();
+            } catch (\Throwable $e) {
+                error_log('The scheduled backup failed. ' . $e);
+            }
+        });
     }
 
     private function requestPath(): string

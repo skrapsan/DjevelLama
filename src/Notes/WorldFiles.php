@@ -72,6 +72,15 @@ final class WorldFiles
     }
 
     /** Turns a title into a safe file name without an extension. */
+    /** Deletes a folder and all that is in it. */
+    public static function removeTree(string $dir): void
+    {
+        foreach (is_dir($dir) ? array_diff(scandir($dir) ?: [], ['.', '..']) : [] as $n) {
+            is_dir("$dir/$n") && !is_link("$dir/$n") ? self::removeTree("$dir/$n") : @unlink("$dir/$n");
+        }
+        @rmdir($dir);
+    }
+
     public static function name(string $title, int $bytes = 200): string
     {
         $name = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f:*?"<>|\/\\\\#^\[\]]+/u', ' ', $title)) ?? '', ' .');

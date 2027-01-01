@@ -61,6 +61,12 @@ A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `dj
 
 `SiteImport` reads it. An uploaded file waits in `data/imports` for at most a day, under the id of the user, until they confirm. Treat all of it as written by a stranger: `place()` decides which paths may exist, notes are parsed again, pictures are recognised by content and cleaned, and a reveal without a clear receiver is dropped. All notes get new ids, in `parent`, `game_date` and `same_day` too. If you add another place where a file refers to an id, map it in `content()`. Everything happens in one database transaction, and the new folders are removed if it fails.
 
+## Backups of the whole site
+
+`Backup` writes `data/backups/<time>-<random>.zip`, with `-auto` for scheduled ones: `worlds/` and `pictures/` as they are in `data`, one JSON object per row in `database/<table>.<n>.jsonl`, and `djevellama-backup.json` with the last migration and the number of rows. All worlds are locked while texts and the database are read, so they agree. A new table must be added to `Backup::TABLES`, or to `LEFT_OUT`, and a unit test checks it. `App::backUpLater()` makes the scheduled one after the page is sent.
+
+`Restore` runs in the installer only, and refuses if there are worlds or tables already. It asks for an administrator in the backup, since the installer is open to everyone. Migrations run up to the one in the backup, then the rows are added, and then the newer migrations run. A migration must therefore also work on tables with rows, which it has to anyway. If anything fails, all it made is removed.
+
 ## Accounts and email
 
 - `EmailLinks` sends links that work once and are stored only as hashes. Opening one changes nothing, because mail programs open links by themselves; only the button on the page does.

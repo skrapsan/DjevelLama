@@ -1732,6 +1732,59 @@ check('the secret is kept when left empty', through(Browser(), G).path == '/?log
 gm.post('/admin/login/google', '/admin', action='off')
 check('turned off again', Browser().go('/login/google').status == 404 and 'Continue with Google' not in Browser().go('/login').text and 'turned off on this site' in gm.go('/account').text)
 
+# Backup of the whole site, and restoring it in an empty installation
+import shutil
+K = '/admin/backups'
+def listed_backups(): return re.findall(r'/admin/backups/(\d{8}-\d{6}-[a-f0-9]{8}(?:-auto)?)"', gm.go(K).text)[::2]
+check('backups are for administrators', alice.go(K).status == 404 and try_post(alice, K, action='make') == 404 and Browser().go(K).path == '/login' and '/admin/backups"' in gm.go('/admin').text)
+check('people are told that a backup holds private text', 'backup of the whole site' in alice.go(C + '/journal/new').text and 'backup of the whole site' in alice.go(C + '/messages').text)
+gm.upload(C + '/picture', 'logo.png', png((9, 9, 9)), C + '/settings'); gm.post(K, K, action='make'); made = listed_backups()
+check('one can be made', gm.status == 200 and len(made) == 1 and 'made by hand' in gm.text)
+check('and downloaded by administrators with their password', try_post(alice, f'{K}/{made[0]}', action='download', password='x') == 404 and gm.post(f'{K}/{made[0]}', K, action='download', password='wrong').status == 422 and 'PK' not in gm.text[:2])
+gm.post(f'{K}/{made[0]}', K, action='download', password=PW); whole = gm.raw
+bz = zipfile.ZipFile(io.BytesIO(whole)); names = bz.namelist(); about = json.loads(bz.read('djevellama-backup.json')); alltext = b'\n'.join(bz.read(n) for n in names if not n.endswith('.png')).decode(errors='replace')
+check('it holds everything', bz.testzip() is None and all(x in alltext for x in ('EXPMINE', 'EXPGMMINE', 'MSGONE', 'DEEPWORDS', 'EXPCOMMENT')) and any('/.history/' in n for n in names) and any(n.startswith('pictures/') for n in names) and not [n for n in names if 'session' in n.lower().split('/')[0] or n.startswith(('config', 'logs', 'mail', 'imports', 'backups'))])
+site = next(d for d in (MAIL + '/../..', MAIL + '/../../rpg') if os.path.exists(d + '/config/config.php')); dd = site + '/data'
+gm.post(K, K, action='schedule', every='1', keep='2')
+for _ in range(20):
+    time.sleep(.5)
+    if any(x.endswith('-auto') for x in listed_backups()): break
+autos = [x for x in listed_backups() if x.endswith('-auto')]
+check('the schedule makes one by itself, once', len(autos) == 1 and 'scheduled</small>' in gm.text and [gm.go('/') for _ in range(3)] and len([x for x in listed_backups() if x.endswith('-auto')]) == 1)
+a = zipfile.ZipFile(f'{dd}/backups/{autos[0]}.zip'); check('which is whole too', a.testzip() is None and json.loads(a.read('djevellama-backup.json'))['schema'] == about['schema'])
+gm.post(f'{K}/{autos[0]}', K, action='delete'); check('one can be deleted', listed_backups() == made)
+before = {k: export(b, p, parts='world pictures sessions reveals journal comments history') for k, b, p in (('c', gm, C), ('w', gm, W), ('r', gm, R))}; hers = take(alice, ALLOWN); shown = Browser().go('/wiki/midgard').text; her = main(alice, expo)
+
+dbuser = dict(db_host=DB, db_name='djevellama', db_user='djevellama', db_password='djevellama')
+os.rename(site + '/config/config.php', site + '/config/old.php'); os.rename(dd + '/worlds', dd + '/worlds.old'); os.rename(dd + '/pictures', dd + '/pictures.old'); time.sleep(3)
+def put(b, prefix='re_', user='Gunnar', pw=PW, backup='', data=None):
+    b.go('/install'); f = {'_csrf': b.field('_csrf'), 'start': 'backup', 'db_prefix': prefix, 'username': user, 'password': pw, 'backup': backup, **dbuser}
+    body = b''.join(f'--XX\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in f.items())
+    if data is not None: body += b'--XX\r\nContent-Disposition: form-data; name="file"; filename="b.zip"\r\n\r\n' + data + b'\r\n'
+    try: r = b.o.open(urllib.request.Request(BASE + '/install', body + b'--XX--\r\n', {'Content-Type': 'multipart/form-data; boundary=XX', 'Origin': re.match(r'https?://[^/]+', BASE)[0]}))
+    except urllib.error.HTTPError as e: r = e
+    b.status, b.text, b.path = r.status, r.read().decode(), r.url[len(BASE):]
+    return html.unescape((re.findall(r'role="alert">([^<]+)', b.text) or [''])[0])
+n = Browser(); n.go('/'); check('without its settings the site asks to be installed', n.path == '/install' and made[0] in n.text)
+inside = {x: bz.read(x) for x in names}
+check('only an administrator in the backup can restore it', all('no administrator' in put(n, user=u, pw=p, backup=made[0] + '.zip') for u, p in (('Gunnar', 'wrong password'), ('Nobody', PW), ('Beate', PW))))
+check('other files are refused', 'not a backup' in put(n, data=packed(full)) and 'newer' in put(n, data=packed({**inside, 'djevellama-backup.json': json.dumps({**about, 'schema': '999_x.sql'})})) and 'Choose' in put(n) and 'Choose' in put(n, backup='../../config/old.php'))
+check('a damaged one leaves nothing behind', 'damaged' in put(n, data=packed({k: v for k, v in inside.items() if k != 'database/comments.1.jsonl'})) and not glob.glob(dd + '/worlds/*') and not os.path.exists(site + '/config/config.php'))
+check('a site that is there is never overwritten', 'already a DjevelLama' in put(n, prefix='dl_', backup=made[0] + '.zip'))
+os.makedirs(dd + '/worlds/mine', exist_ok=True); check('nor its files', 'already worlds' in put(n, backup=made[0] + '.zip')); shutil.rmtree(dd + '/worlds')
+bad = put(n, data=packed({**inside, 'worlds/../../evil.txt': 'x', 'worlds/midgard/a.php': 'x', 'evil.txt': 'x', 'config/x.php': 'x'})); time.sleep(3)
+check('the backup is restored', bad == '' and n.path == '/' and 'The backup is restored' in n.text and 'Midgård Copy' in n.text)
+for b in (gm, alice): b.post('/login', username='Gunnar' if b is gm else 'Alice', password=PW) if b.go('/').path == '/login' else None
+after = {k: export(b, p, parts='world pictures sessions reveals journal comments history') for k, b, p in (('c', gm, C), ('w', gm, W), ('r', gm, R))}
+same = lambda a, b: {k: v for k, v in a.items() if k != 'djevellama.json'} == {k: v for k, v in b.items() if k != 'djevellama.json'} and {**info(a), 'made': 0} == {**info(b), 'made': 0}
+check('files that do not belong are left out', not [f for f in ('evil.txt', 'data/evil.txt', 'data/worlds/midgard/a.php', 'config/x.php') if os.path.exists(f'{site}/{f}')])
+check('with every note, picture, reveal and comment', all(same({re.sub('^covers/.*', 'c', k): v for k, v in before[k2].items()}, {re.sub('^covers/.*', 'c', k): v for k, v in after[k2].items()}) for k2 in before))
+check('private text, and what each person sees', hers == take(alice, ALLOWN) and len(hers) > 20 and Browser().go('/wiki/midgard').text == shown and re.sub(r'value="\w{48}"', '', her) == re.sub(r'value="\w{48}"', '', main(alice, expo)))
+check('and it works as before', note('After Restore', 'AFTERWORDS').startswith(C + '/note/') and 'AFTERWORDS' in gm.text and gm.go(K).status == 200)
+os.remove(site + '/config/config.php'); shutil.rmtree(dd + '/worlds', True); shutil.rmtree(dd + '/pictures', True)
+os.rename(site + '/config/old.php', site + '/config/config.php'); os.rename(dd + '/worlds.old', dd + '/worlds'); os.rename(dd + '/pictures.old', dd + '/pictures'); time.sleep(3)
+check('the old site is untouched', same(before['c'], export(gm, C)) and 'AFTERWORDS' not in words(export(gm, C)))
+
 x = Browser()
 for _ in range(11):
     x.post('/login', username='Alice', password='wrong')

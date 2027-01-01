@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages, export and import work. Random tables and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages, export, import and backups of the whole site work. Random tables and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -29,6 +29,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Rules libraries with spells, items and opponents that campaigns in any world can use
 - A public wiki for each world, if you turn it on, with only what you have revealed to everyone
 - Export of worlds, campaigns and libraries, as a file for DjevelLama or as plain Markdown, and import of the first kind
+- Backups of the whole site, by hand or on a schedule, which can be restored in a new installation
 - Four roles per campaign: game master, co-game master, player and observer
 - A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
@@ -187,7 +188,7 @@ A campaign has one fight at a time. It is kept in the database, not in your note
 
 ## Journals, comments and messages
 
-**Journal** in the sidebar is for everyone in the campaign. The writer chooses who can read each entry: only me, me and the game masters, or everyone in the campaign. DjevelLama never shows an entry for only the writer to anyone else, game masters and administrators included. Entries are Markdown files, though, so whoever runs the web server can open them there. Entries can link to notes, but not show pictures. A deleted entry is gone at once, since game masters can open the trash.
+**Journal** in the sidebar is for everyone in the campaign. The writer chooses who can read each entry: only me, me and the game masters, or everyone in the campaign. DjevelLama never shows an entry for only the writer to anyone else, game masters and administrators included. Entries are Markdown files, though, so whoever runs the web server can open them there, and a [backup](#backups) of the whole site holds them too. Entries can link to notes, but not show pictures. A deleted entry is gone at once, since game masters can open the trash.
 
 **Comments** are at the bottom of every note. Everyone in the campaign who can read the note can read and write them, also people it is revealed to later. So take care with comments on a hidden note: players see them all when you reveal it. Game masters can delete any comment. Comments belong to one campaign, and are never in the public wiki.
 
@@ -253,6 +254,23 @@ Choose **Import** on the front page, and a file exported for DjevelLama. You fir
 - The public wiki of the new world is off.
 
 The largest file is set by `upload_max_filesize` and `post_max_size` in PHP. If yours is too large, export without pictures or earlier versions.
+
+## Backups
+
+Administrators find **Backups** at the top of **Administration**. One holds the whole site: worlds, campaigns, pictures, accounts and settings. **It also holds text that administrators cannot read on the site**, such as journal entries for "Only me" and messages, and the pages where people write those say so. Keep the files private. You need your password to download one.
+
+- **Schedule:** every day, week or month, and how many to keep. No cron job is needed. It is made right after somebody opens a page, and administrators see on the front page if it failed.
+- Backups are kept in `data/backups` on the same server. Download one now and then, so you have it if the server is lost.
+- Changes cannot be saved for the moment it takes to read the texts. Reading works all the time.
+
+**To restore one** in a new installation:
+
+1. Upload DjevelLama as for a new site, in the same version as the backup or a newer one, and create an empty database.
+2. Open the site and choose **Restore a backup** in the installer. Upload the file, or put it in `data/backups` with FTP first if it is too large.
+3. Write the username and password of an administrator in the backup. The password is the one from when the backup was made. An administrator who only logs in with Google or Discord cannot do this, so set a password on one account.
+4. If the address is new, check email and login with Google and Discord under **Administration**.
+
+**If the site itself is broken,** do the same in its own folder. First download the backup. Then move `data/worlds`, `data/pictures` and `config/config.php` to another place, without deleting them, and use an empty database or another table prefix. Do it in one go, since the installer is open to anyone until you are done.
 
 ## Hiding things
 
