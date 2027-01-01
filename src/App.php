@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
@@ -132,6 +132,10 @@ final class App
         ['GET', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})', TrashController::class, 'picture'],
         ['POST', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})/restore', TrashController::class, 'restore'],
         ['POST', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})/remove', TrashController::class, 'remove'],
+        ['GET', '/import', ImportController::class, 'form'],
+        ['POST', '/import', ImportController::class, 'upload'],
+        ['GET', '/import/([a-f0-9]{24})', ImportController::class, 'preview'],
+        ['POST', '/import/([a-f0-9]{24})', ImportController::class, 'import'],
         ['POST', '/([cw]/[a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
         ['GET', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'form'],
         ['POST', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'make'],

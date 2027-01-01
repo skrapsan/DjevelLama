@@ -772,3 +772,5 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .export .check { align-items: start; font-weight: 400; }
 .export .check > span { font-weight: 600; }
 .export:has([value=site]:checked) .for-markdown, .export:has([value=markdown]:checked) .for-site { display: none; }
+.matches { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: 1rem; }
+.matches p { margin: 0; }

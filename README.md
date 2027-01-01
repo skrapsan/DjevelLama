@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages and export work. Random tables, import, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages, export and import work. Random tables and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -28,7 +28,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - A list of what is new to each person since last time
 - Rules libraries with spells, items and opponents that campaigns in any world can use
 - A public wiki for each world, if you turn it on, with only what you have revealed to everyone
-- Export of worlds, campaigns and libraries, as a file for DjevelLama or as plain Markdown
+- Export of worlds, campaigns and libraries, as a file for DjevelLama or as plain Markdown, and import of the first kind
 - Four roles per campaign: game master, co-game master, player and observer
 - A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
@@ -236,11 +236,21 @@ The wiki shows only what is revealed to **Everyone**, a choice of its own beside
 
 Choose **Export** in the settings of a campaign, a world or a rules library. Game masters and co-game masters can export their campaign, and a world's owner and editors the world. You choose the parts, and get a ZIP file with nothing in it that you cannot read on the site. A world comes with only the campaigns you run.
 
-- **For DjevelLama:** the files as they are, with reveals, journal entries and comments. Keep it as a copy for now. Importing it is the next part to be built.
+- **For DjevelLama:** the files as they are, with reveals, journal entries and comments. Keep it as a copy, or import it here or on another site.
 - **Plain Markdown, everything:** for other programs, such as Obsidian. Hidden parts are in boxes that say so, and each note tells who can see it. Do not give this one to players.
 - **Plain Markdown, only what the whole party knows:** safe to give to players. For a world, the choice is instead what is revealed to everyone.
 
 Journal entries for "Only me", messages, a running fight and the trash are never in the file.
+
+## Import
+
+Choose **Import** on the front page, and a file exported for DjevelLama. You first see what is in it, and can cancel. It always becomes a new world or library that you own, and changes nothing that was there.
+
+- Write the username each person has on this site. They become members at once, and keep what was revealed to them, their comments and their journal entries. Anyone you leave empty is left out. You become the game master, and a former game master a co-game master.
+- A rules library can be imported too, or you can use one that is already on the site.
+- The public wiki of the new world is off.
+
+The largest file is set by `upload_max_filesize` and `post_max_size` in PHP. If yours is too large, export without pictures or earlier versions.
 
 ## Hiding things
 

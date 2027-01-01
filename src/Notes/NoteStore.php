@@ -760,12 +760,8 @@ final class NoteStore
             foreach ($names as $key => $isAlias) {
                 $this->db->run('INSERT INTO {note_names} VALUES (?,?,?)', [$id, (string) $key, $isAlias]);
             }
-            foreach ($links as [$name, $secretPath]) {
-                $this->db->run('INSERT INTO {note_links} (note_id, target_key, secret_path) VALUES (?,?,?)', [$id, $name, $secretPath]);
-            }
-            foreach ($images as [$name, $secretPath]) {
-                $this->db->run('INSERT INTO {note_images} (note_id, name_key, secret_path) VALUES (?,?,?)', [$id, $name, $secretPath]);
-            }
+            $this->db->insertAll('{note_links} (note_id, target_key, secret_path)', array_map(fn ($l) => [$id, ...$l], array_values($links)));
+            $this->db->insertAll('{note_images} (note_id, name_key, secret_path)', array_map(fn ($i) => [$id, ...$i], array_values($images)));
             foreach ($stats as $key => $value) {
                 $this->db->run('INSERT INTO {note_stats} VALUES (?,?,?,?)', [$id, $key, mb_strcut($value, 0, 60000), Fields::number($value)]);
             }

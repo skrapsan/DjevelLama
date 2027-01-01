@@ -1507,6 +1507,74 @@ check('a world is exported with campaigns they run', [x['folder'] for x in d['ca
 z = export(gm, W); check('or without any', info(z)['campaigns'] == [] and 'CAMPWORDS' not in words(z) and 'OPENWORDS' in words(z) and 'EXPCOMMENT' not in words(z) and 'Alice' not in json.dumps(info(z)))
 z = export(gm, R); check('a library can be exported', info(z)['kind'] == 'library' and any('Ini Sprite' in n for n in z) and export(gm, R, 'markdown') and 'name="see" value="p' not in gm.go(R + '/export').text)
 
+# Import
+def packed(files):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
+        for n, v in files.items(): z.writestr(n, v)
+    return b.getvalue()
+def bring(b, data, name='x.zip'):
+    b.go('/import'); token = b.field('_csrf')
+    body = f'--XX\r\nContent-Disposition: form-data; name="_csrf"\r\n\r\n{token}\r\n--XX\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: application/zip\r\n\r\n'.encode() + data + b'\r\n--XX--\r\n'
+    try: r = b.o.open(urllib.request.Request(BASE + '/import', body, {'Content-Type': 'multipart/form-data; boundary=XX', 'Origin': re.match(r'https?://[^/]+', BASE)[0]}))
+    except urllib.error.HTTPError as e: r = e
+    b.status, b.text, b.path = r.status, r.read().decode(), r.url[len(BASE):]
+    return b.path
+def whos(b): return {html.unescape(n).strip(): i for n, i in re.findall(r'<label>([^<]+) <input name="people\[(\d+)\]"', b.text)}
+def confirm(b, at, name, people={}, libs={}):
+    w = whos(b.go(at))
+    return b.post(at, at, name=name, **{f'people[{w[k]}]': v for k, v in people.items()}, **{f'libraries[{k}]': v for k, v in libs.items()})
+def opened(b): return re.findall(r'href="[^"]*?(/[cw]/[a-z0-9-]+)">Open the', b.text)
+full = export(gm, C, libraries=['core-rules']); before = words(full); f0 = info(full)
+check('import asks for a login', Browser().go('/import').path == '/login' and '/import"' in gm.go('/').text)
+bad = {'not a zip': b'hello', 'cut short': packed(full)[:-4000], 'plain Markdown': packed(export(gm, C, 'markdown')), 'another zip': packed({'a.txt': 'x'}), 'newer': packed({'djevellama.json': json.dumps({**f0, 'format': 99})}), 'damaged list': packed({'djevellama.json': '{"format":1'})}
+why = {k: (bring(gm, v), gm.status, re.search(r'role="alert">([^<]+)', gm.text)) for k, v in bad.items()}
+check('other files are refused, and say why', all(v[1] == 422 and v[2] for v in why.values()) and 'plain Markdown' in why['plain Markdown'][2][1] and 'newer' in why['newer'][2][1])
+at = bring(gm, packed(full)); page = main(gm, at)
+check('first it shows what is in the file', re.fullmatch(r'/import/[a-f0-9]{24}', at) and 'Import Midgård' in page and 'Æsir Rising' in page and set(whos(gm)) >= {'Alice', 'Gunnar'} and 'Core Rules' in page and re.search(r'value="Gunnar"><small>', page) and 'value="Alice"><small>' not in page)
+check('and only to the one who uploaded it', alice.go(at).status == 404 and try_post(alice, at, name='X') == 404 and Browser().go(at).path == '/login')
+check('an unknown name stops it', confirm(gm, at, 'Copy', {'Alice': 'Nobodyhere'}).status == 422 and 'Nobodyhere' in gm.text and confirm(gm, at, 'Copy', {'Alice': 'Beate', 'Gunnar': 'Beate'}).status == 422 and 'two people' in gm.text and confirm(gm, at, '').status == 422 and 'Copy' not in main(gm, '/'))
+confirm(gm, at, 'Midgård Copy', {'Alice': 'Alice', 'Gunnar': 'Gunnar'}, {'core-rules': 'new'})
+links = opened(gm); C2, W2, R2 = links if len(links) == 3 else ('/c/x', '/w/x', '/w/x')
+check('it becomes a new world', gm.status == 200 and len(links) == 3 and C2 != C and W2 != W and R2 != R and 'Left out' in gm.text)
+check('once', gm.go(at).status == 404 and try_post(gm, at, name='X') == 404)
+again = export(gm, C2, libraries=[R2[3:]]); d2 = info(again); x, y = f0['campaigns'][0], d2['campaigns'][0]
+short = lambda n: re.sub(r'^(world/\.\w+|world/campaigns|libraries)/[^/]+', r'\1', n)
+content = lambda z: sorted((short(n), re.sub(r"'?\b[a-z0-9]{12}\b'?", 'ID', v.decode())) for n, v in z.items() if n.endswith('.md') and '.journals' not in n and '.history' not in n)
+pix = lambda z: sorted((short(n), v) for n, v in z.items() if n.startswith(('world/', 'libraries/')) and not n.endswith(('.md', '.yaml')))
+check('every note is the same, apart from its id', content(full) == content(again))
+check('and every picture', pix(full) == pix(again) and len(pix(full)) > 5)
+check('and earlier versions', len([n for n in full if '/.history/' in n]) == len([n for n in again if '/.history/' in n]) > 0)
+idof = lambda z: {short(n): re.search(r'^id: [\'"]?(\w{12})', v.decode(), re.M)[1] for n, v in z.items() if n.endswith('.md') and '/.' not in n}
+i1, i2 = idof(full), idof(again); back = {v: k for k, v in i2.items()}; fwd = {v: k for k, v in i1.items()}
+check('no id is used twice', not set(i1.values()) & set(i2.values()) and i1.keys() == i2.keys())
+kept = lambda c, names: sorted((names[r['note']], r['part'], r['to'] or '', r['at']) for r in c['reveals'] if r['to'] in (None, 'Alice') and r['note'] in names)
+check('reveals are kept for those who are matched', kept(x, fwd) == kept(y, back) and len(kept(x, fwd)) > 10 and {r['to'] for r in y['reveals']} == {None, 'Alice'})
+check('and comments', [c['text'] for c in x['comments'] if c['by'] in ('Alice', 'Gunnar')] == [c['text'] for c in y['comments']] and len(y['comments']) > 1)
+check('and links between notes', all(re.search(r'^parent: [\'"]?(\w{12})', v.decode(), re.M)[1] in back for n, v in again.items() if n.endswith('.md') and '/.' not in n and re.search(r'^parent: ', v.decode(), re.M)))
+check('and the current date', (x['today'] is None) == (y['today'] is None) and (x['today'] is None or x['today']['date'] == y['today']['date'] and fwd[x['today']['calendar']] == back[y['today']['calendar']]))
+check('only those who are matched are members', {(m['name'], m['role']) for m in y['members']} == {('Alice', 'player'), ('Gunnar', 'gm')} and olav.go(C2).status == 404 and alice.go(C2).status == 200)
+E2 = C2 + '/note/' + i2['world/Opponents/Exp Open.md']; H2 = C2 + '/note/' + i2['world/Locations/Exp Hidden.md']
+p = re.sub(r'<[^>]+>', '', main(alice, E2)) # a token in a form can hold any four digits
+check('a player reads the same there', all(t in p for t in ('OPENWORDS', 'KNOWNWORDS', 'ALICEWORDS', 'EXPCOMMENT')) and all(t not in p for t in ('DEEPWORDS', '4747', 'eeee')) and 'HIDDENWORDS' in main(alice, H2))
+check('journal entries keep their readers', 'Exp Plan' in main(alice, C2 + '/journal') and 'Exp All' in main(gm, C2 + '/journal') and 'Exp Mine' not in gm.text and 'EXPMINE' not in words(again))
+check('the wiki is off, and nothing else is changed', Browser().go('/wiki/' + W2[3:]).status == 404 and content(export(gm, C, libraries=['core-rules'])) == content(full) and olav.go(E2).status == 404)
+
+evil = {**full, 'world/../../../evil.md': 'EVIL', 'world/Locations/shell.php': '<?php echo 1;', 'world/images/a.php.png': png((1, 1, 1)), 'world/images/fake.png': b'<?php echo 1;', 'world/.htaccess': 'x', 'world/campaigns/second/Locations/Evil.md': 'EVIL', 'world/Locations/.hid.md': 'EVIL', '/etc/evil.md': 'EVIL', 'world/Locations/Zipped.md': '---\ntitle: Zipped\nx: &a [1]\n' + ''.join(f'y{i}: [*a, *a, *a]\n' for i in range(20)) + '---\nBOMBWORDS', 'world/Locations/Own Id.md': f'---\nid: {expo[-12:]}\ntitle: Own Id\n---\nTWICEWORDS'}
+j = json.loads(json.dumps(f0)); j['campaigns'][0]['reveals'] += [{'note': exph[-12:], 'part': '', 'at': 'x'}, {'note': exph[-12:], 'part': '', 'to': 7, 'at': 'x'}, {'note': exph[-12:], 'part': '', 'to': ['a'], 'at': 'x'}, 5]; j['campaigns'][0]['members'] += [{'name': 'Alice', 'role': 'gm'}, {'name': 'Olav', 'role': 'admin'}, 'x']; j['campaigns'][0]['name'] = '<script>alert(1)</script>'; j['campaigns'][0]['libraries'] = [{'folder': '../x'}, {'folder': 'core-rules', 'name': 'Core Rules', 'open_types': ['ability', 'nope', 4]}]; j['campaigns'] += ['x', {'folder': '../../x', 'name': 'Y'}]; j['world']['picture'] = '../../config/config.php'
+evil['djevellama.json'] = json.dumps(j)
+at = bring(gm, packed({'folder/' + n: v for n, v in evil.items()})); page = gm.text
+check('names in the file are only text', '<script>alert' not in page and '&lt;script&gt;' in page)
+confirm(gm, at, 'Evil Copy', {'Alice': 'Alice'}, {'core-rules': ''}); told = gm.text; C3, W3 = opened(gm) if len(opened(gm)) == 2 else ('/c/x', '/w/x')
+z = export(gm, W3, campaigns=[C3[3:]]); t = words(z)
+check('files that do not belong are left out', gm.status == 200 and 'EVIL' not in t and 'BOMBWORDS' not in t and not [n for n in z if n.endswith(('.php', '.php.png', 'fake.png', '.htaccess'))] and told.count('was left out') == 8 and 'TWICEWORDS' in t)
+d = info(z)['campaigns'][0]; i3 = idof(z)
+check('damaged reveals give nobody anything', not [r for r in d['reveals'] if r['to'] is None and r['note'] == i3['world/Locations/Exp Hidden.md']] and {(m['name'], m['role']) for m in d['members']} == {('Alice', 'player'), ('Gunnar', 'gm')} and d['libraries'] == [])
+at = bring(gm, packed(full)); gm.post(at, at, action='cancel', name=''); check('it can be cancelled', 'Nothing was imported' in gm.text and gm.go(at).status == 404)
+bring(alice, packed(full)); at = alice.path; confirm(alice, at, 'Alice Copy'); A4 = opened(alice); check('a player can import a file, and is the game master of the copy', len(A4) >= 2 and alice.go(A4[0] + '/settings').status == 200 and gm.go(A4[0]).status == 404)
+z = export(gm, R); at = bring(gm, packed(z)); confirm(gm, at, 'Rules Copy'); L = opened(gm); check('a library becomes a new library', len(L) == 1 and info(export(gm, L[0]))['kind'] == 'library' and content(export(gm, L[0])) == content(z))
+z = export(gm, W, parts='world'); at = bring(gm, packed(z)); confirm(gm, at, 'Bare Copy'); check('a world without campaigns can be imported', len(opened(gm)) == 1 and 'OPENWORDS' in words(export(gm, opened(gm)[0])))
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

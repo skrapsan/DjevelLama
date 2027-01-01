@@ -59,6 +59,15 @@ final class Db
         return (int) $this->pdo->lastInsertId();
     }
 
+    /** Adds many rows at once, which is much faster than one at a time. @param list<list> $rows */
+    public function insertAll(string $into, array $rows): void
+    {
+        foreach (array_chunk($rows, 200) as $some) {
+            $row = '(' . implode(',', array_fill(0, count($some[0]), '?')) . ')';
+            $this->run("INSERT INTO $into VALUES " . implode(',', array_fill(0, count($some), $row)), array_merge(...$some));
+        }
+    }
+
     public function transaction(callable $fn): mixed
     {
         if ($this->pdo->inTransaction()) {

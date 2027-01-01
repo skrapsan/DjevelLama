@@ -29,4 +29,5 @@
 <ul class="cards"><?php foreach ($libraries as $w): ?><?= card($w, "/w/{$w['slug']}", ((int) $w['owner_id'] === (int) $user['id'] ? 'Owner' : 'Editor, owned by ' . $w['owner']) . ', ' . ($w['notes'] == 1 ? 'one entry' : (int) $w['notes'] . ' entries')) ?><?php endforeach ?></ul>
 <?php endif ?>
 </section>
+<p class="quiet"><a href="<?= url('/import') ?>">Import a world, campaign or library</a> from a file that DjevelLama exported.</p>
 <?php require __DIR__ . '/wikis.php' ?>

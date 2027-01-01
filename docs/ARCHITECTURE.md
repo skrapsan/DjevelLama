@@ -58,6 +58,8 @@ A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `dj
 
 `world/` has the same folders as `data/worlds/<world>`, including `.fields`, `.templates`, `.history` and `.journals`, and `libraries/<library>/` the same for each library. `covers/` has the pictures of the world, campaigns and libraries. Raise `ExportController::FORMAT` when an older site could no longer read the file correctly.
 
+`SiteImport` reads it. An uploaded file waits in `data/imports` for at most a day, under the id of the user, until they confirm. Treat all of it as written by a stranger: `place()` decides which paths may exist, notes are parsed again, pictures are recognised by content and cleaned, and a reveal without a clear receiver is dropped. All notes get new ids, in `parent`, `game_date` and `same_day` too. If you add another place where a file refers to an id, map it in `content()`. Everything happens in one database transaction, and the new folders are removed if it fails.
+
 ## Accounts and email
 
 - `EmailLinks` sends links that work once and are stored only as hashes. Opening one changes nothing, because mail programs open links by themselves; only the button on the page does.

@@ -3,7 +3,7 @@
 <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif ?>
 <form method="post" class="stack export" action="<?= url("/{$ctx['path']}/export") ?>"><?= csrf() ?>
   <fieldset><legend>What is it for?</legend>
-    <label class="check"><input type="radio" name="kind" value="site" checked> <span>DjevelLama <small>To keep as a copy, or to move to another site. Importing it is not possible yet, but will come in a later version.</small></span></label>
+    <label class="check"><input type="radio" name="kind" value="site" checked> <span>DjevelLama <small>To keep as a copy, or to import here or on another site.</small></span></label>
     <label class="check"><input type="radio" name="kind" value="markdown"> <span>Other programs, as plain Markdown <small>For reading or for programs such as Obsidian. It cannot be imported here again.</small></span></label>
   </fieldset>
   <fieldset class="for-markdown"><legend>How much of the text?</legend>

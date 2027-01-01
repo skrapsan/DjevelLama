@@ -18,10 +18,16 @@ final class ImageStore
     {
     }
 
-    /** The largest upload this server accepts, in bytes. */
+    /** The largest picture this server accepts, in bytes. */
     public static function maxBytes(): int
     {
-        $limits = [32 << 20];
+        return min(32 << 20, self::uploadLimit());
+    }
+
+    /** The largest file of any kind. */
+    public static function uploadLimit(): int
+    {
+        $limits = [2 << 30];
         foreach (['upload_max_filesize', 'post_max_size'] as $key) {
             $bytes = ini_parse_quantity((string) ini_get($key));
             if ($bytes > 0) {
