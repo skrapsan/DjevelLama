@@ -1507,6 +1507,36 @@ check('a world is exported with campaigns they run', [x['folder'] for x in d['ca
 z = export(gm, W); check('or without any', info(z)['campaigns'] == [] and 'CAMPWORDS' not in words(z) and 'OPENWORDS' in words(z) and 'EXPCOMMENT' not in words(z) and 'Alice' not in json.dumps(info(z)))
 z = export(gm, R); check('a library can be exported', info(z)['kind'] == 'library' and any('Ini Sprite' in n for n in z) and export(gm, R, 'markdown') and 'name="see" value="p' not in gm.go(R + '/export').text)
 
+# Export for a player
+O = C + '/export/mine'
+def take(b, parts, **kw):
+    b.post(O, O, **{'parts[]': parts.split(), **{k + '[]': v for k, v in kw.items()}})
+    if b.headers['Content-Type'] != 'application/zip': return {}
+    z = zipfile.ZipFile(io.BytesIO(b.raw)); assert z.testzip() is None
+    return {n: z.read(n) for n in z.namelist()}
+ALLOWN = 'mine said messages notes sessions pictures comments journal'
+say(alice, exph, 'ALICEHUSH about [[Exp Keeper]]'); say(alice, expk, 'LOSTCOMMENT'); gm.post(expk + '/reveal', expk, secret='')
+aid2 = M + '/' + ids['Alice']; gm.post(aid2, aid2, body='GMANSWER [[Exp Deep Thing|a hint]] ![[Exp Spare.png]]')
+p = alice.go(O).text; on = set(re.findall(r'name="parts\[\]" value="(\w+)" checked', p)); every = set(re.findall(r'name="parts\[\]" value="(\w+)"', p))
+check('a player can export, with their own words chosen', on == {'mine', 'said', 'messages'} and every == set(ALLOWN.split()) and '/export/mine"' in alice.go(C + '/journal').text and 'value="core-rules"' in p)
+check('only members can', Browser().go(O).path == '/login' and alice.go('/c/second/export/mine').status == 404 and alice.go(C + '/export').status == 404)
+z = take(alice, 'mine said messages'); t = words(z)
+check('what they wrote is in it', all(x in t for x in ('EXPMINE', 'EXPPLAN', 'EXPALL [[Exp Hidden|shade]]', 'EXPCOMMENT', 'ALICEHUSH', 'MSGONE', 'GMANSWER a hint')) and 'visible_to: \'only me\'' in t and set(n.split('/')[0] for n in z) == {'My journal', 'My comments.md', 'My messages.md'})
+check('and nothing of others', all(x not in t for x in ('EXPGMMINE', 'OLAVSAYS', 'GMSAYS', 'HUSHCOMMENT', 'OPENWORDS', 'Exp Deep Thing', 'LOSTCOMMENT')))
+z = take(alice, ALLOWN, libraries=['core-rules']); t = words(z); o = file(z, 'Exp Open'); rest = '\n'.join(v.decode() for n, v in z.items() if not n.startswith(('My ', 'Pictures/')))
+check('what is revealed to them can be added', all(x in o for x in ('OPENWORDS', 'KNOWNWORDS', 'ALICEWORDS', 'EXPCOMMENT')) and 'HIDDENWORDS' in t and 'HUSHCOMMENT' in t and 'SESSIONWORDS' in t and any(n.startswith('Rules/Core Rules/') for n in z) and any(n.startswith('Pictures/Picture ') for n in z))
+check('without what is hidden from them', all(x not in t for x in ('DEEPWORDS', 'Exp Deep', 'SECRETALIAS', 'EXPALIAS', 'NOTETOSELF', 'HINTWORDS', '4747', 'Traitor', 'EXPGMMINE', 'visible_to: everyone')) and 'eeee' not in rest and 'Exp Keeper' not in rest.replace('ALICEHUSH about Exp Keeper', ''))
+mine = {n.split('/')[-1][:-3] for n in z if n.endswith('.md') and 'ournal/' not in n and not n.startswith(('Rules/', 'My '))}
+check('exactly the notes they see on the site', len(mine) > 10 and mine == listed(alice))
+z = take(alice, 'sessions'); check('sessions alone', 'SESSIONWORDS' in words(z) and {n.split('/')[0] for n in z} == {'Sessions'} and 'EXPCOMMENT' not in words(z))
+say(olav, expo, 'OLAVHERE'); z = take(olav, ALLOWN); t = words(z)
+check('an observer gets less', z and all(x not in t for x in ('ALICEWORDS', 'HIDDENWORDS', 'MSGONE', 'EXPMINE', 'EXPPLAN')) and 'EXPALL shade' in t and 'OLAVHERE' in z['My comments.md'].decode() and 'EXPCOMMENT' not in z['My comments.md'].decode() and 'value="messages"' not in olav.go(O).text)
+z = take(gm, ALLOWN, libraries=['core-rules']); t = words(z)
+check('a game master gets their own entries only', 'EXPGMMINE' in t and 'GMSAYS' in t and all(x not in t for x in ('EXPMINE', 'EXPPLAN', 'MSGONE', 'OPENWORDS')) and 'value="notes"' not in gm.go(O).text)
+gm.post(C + '/view-as', C, **{'as': ids['Alice']}); check('never those of a player they look as', gm.go(O).status == 403 and try_post(gm, O, **{'parts[]': 'mine'}) == 403 and '/export/mine"' not in gm.go(C + '/journal').text); gm.post(C + '/view-as', C, **{'as': ''})
+check('an empty export says so', take(bea, '') == {} and bea.status == 422 and 'nothing to export' in bea.text)
+reveal(expk, '', '0')
+
 # Import
 def packed(files):
     b = io.BytesIO()

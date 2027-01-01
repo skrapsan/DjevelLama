@@ -68,6 +68,71 @@ final class PlainExport extends Controller
         return $this->zip;
     }
 
+    /**
+     * For one person in the campaign: what they wrote, and what they can see. Everything goes through their own viewer.
+     *
+     * @param array<string,bool> $parts keys of ExportController::OWN
+     */
+    public function own(array $c, array $libraries, array $parts): Zip
+    {
+        $this->zip = new Zip();
+        $this->parts = $parts;
+        $this->all = $this->public = false;
+        $this->campaigns = [$c];
+        $me = (int) $this->app->auth->user()['id'];
+        if (isset($parts['mine'])) {
+            $this->journal($c, 'My journal/', 'AND j.user_id = ?', $me, true);
+        }
+        if (isset($parts['said'])) {
+            $this->said($c, $me);
+        }
+        if (isset($parts['messages'])) {
+            $this->messages($c, $me);
+        }
+        $this->about($c);
+        if (isset($parts['notes']) || isset($parts['sessions'])) {
+            $this->notes($c, null, '', !isset($parts['notes']));
+            $this->notes($c, (int) $c['id'], '', !isset($parts['notes']));
+        }
+        if (isset($parts['journal'])) {
+            $this->journal($c, 'Journal/', "AND j.user_id <> ? AND j.readers = 'party'", $me);
+        }
+        foreach ($libraries as $l) {
+            $this->notes(['campaign' => $c] + $l, null, 'Rules/' . WorldFiles::name($l['name']) . '/');
+        }
+        if ($this->problems) {
+            $this->zip->add('Not included.txt', implode("\n", $this->problems) . "\n");
+        }
+        return $this->zip->isEmpty() ? throw new NoteException('There is nothing to export in what you chose.') : $this->zip;
+    }
+
+    private function said(array $c, int $me): void
+    {
+        $titles = array_column($this->app->notes->visible($c, $c['viewer']), 'title', 'uid');
+        foreach ($c['libraries'] as $l) {
+            $titles += array_column($this->app->notes->visible(['campaign' => $c] + $l, $l['viewer']), 'title', 'uid');
+        }
+        $out = [];
+        foreach ($this->app->db->all('SELECT note_uid, body, created_at FROM {comments} WHERE campaign_id = ? AND user_id = ? ORDER BY id', [$c['id'], $me]) as $x) {
+            if (isset($titles[$x['note_uid']])) {
+                $out[$x['note_uid']] ??= '## ' . PlainText::link($titles[$x['note_uid']]) . "\n";
+                $out[$x['note_uid']] .= "\n" . substr($x['created_at'], 0, 16) . " UTC\n\n" . trim($x['body']) . "\n";
+            }
+        }
+        if ($out) {
+            $this->zip->add('My comments.md', implode("\n", $out));
+        }
+    }
+
+    private function messages(array $c, int $me): void
+    {
+        $clean = $this->cleaner($c, false);
+        $out = array_map(fn ($x) => "**{$x['username']}**, " . substr($x['created_at'], 0, 16) . " UTC\n\n" . trim((int) $x['user_id'] === $me ? $x['body'] : $clean($x['body'])) . "\n", $this->app->talk->messages($c, $me));
+        if ($out) {
+            $this->zip->add('My messages.md', implode("\n", $out));
+        }
+    }
+
     /** Looks up comments, and for game masters who sees what. */
     private function about(array $c): void
     {
@@ -86,15 +151,15 @@ final class PlainExport extends Controller
         }
     }
 
-    private function notes(array $c, ?int $campaignId, string $folder): void
+    private function notes(array $c, ?int $campaignId, string $folder, bool $onlySessions = false): void
     {
-        $this->app->worldFiles->locked($c, function () use ($c, $campaignId, $folder): void {
+        $this->app->worldFiles->locked($c, function () use ($c, $campaignId, $folder, $onlySessions): void {
             if ($this->all) {
                 foreach ($this->app->db->all('SELECT p.* FROM {public_reveals} p JOIN {notes} n ON n.uid = p.note_uid AND COALESCE(n.campaign_id, 0) = p.campaign_id WHERE n.world_id = ? AND n.campaign_id <=> ?', [$c['world_id'], $campaignId]) as $r) {
                     $this->revealed["{$r['note_uid']}|{$r['secret_key']}"] = ['everyone'];
                 }
             }
-            $notes = array_filter(ExportController::notes($this->app, (int) $c['world_id'], $campaignId, isset($this->parts['sessions'])), fn ($n) => $c['viewer']->canSee($n['uid']));
+            $notes = array_filter(ExportController::notes($this->app, (int) $c['world_id'], $campaignId, isset($this->parts['sessions'])), fn ($n) => $c['viewer']->canSee($n['uid']) && (!$onlySessions || $n['type'] === 'session'));
             $titles = array_column($this->app->notes->visible($c, $c['viewer']), 'title', 'uid');
             foreach ($notes as $n) {
                 // Folders and file names made by hand could tell something, so the names come from what readers see.
@@ -259,15 +324,16 @@ final class PlainExport extends Controller
         return $this->pictures[$i['uid']];
     }
 
-    private function journal(array $c, string $folder): void
+    /** @param bool $own for the writer, who gets the text as they wrote it */
+    private function journal(array $c, string $folder, string $which = "AND j.readers <> 'me'", ?int $writer = null, bool $own = false): void
     {
-        $clean = $this->cleaner($c, false);
-        foreach ($this->app->journal->readable($c, (int) $this->app->auth->user()['id'], "AND j.readers <> 'me'") as $j) {
+        $clean = $own ? fn (string $text): string => $text : $this->cleaner($c, false);
+        foreach ($this->app->journal->readable($c, (int) $this->app->auth->user()['id'], $which, $writer === null ? [] : [$writer]) as $j) {
             $day = substr($j['created_at'], 0, 10);
             $name = $this->free($folder . "$day " . WorldFiles::name($j['title']), '.md');
             try {
                 $body = $this->app->journal->read($c, $j)[0];
-                $meta = ['title' => $j['title'], 'author' => $j['username'], 'written' => $day] + ($this->all ? ['visible_to' => $j['readers'] === 'gm' ? 'the writer and the game masters' : 'everyone in the campaign'] : []);
+                $meta = ['title' => $j['title'], 'author' => $j['username'], 'written' => $day] + ($own ? ['visible_to' => ['me' => 'only me', 'gm' => 'me and the game masters', 'party' => 'everyone in the campaign'][$j['readers']]] : []) + ($this->all ? ['visible_to' => $j['readers'] === 'gm' ? 'the writer and the game masters' : 'everyone in the campaign'] : []);
                 $this->zip->add($name, "---\n" . Yaml::dump($meta) . "---\n\n" . trim($clean($body)) . "\n");
             } catch (NoteException) {
                 $this->problems[] = "$name: The file is missing from the server.";

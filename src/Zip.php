@@ -25,6 +25,11 @@ final class Zip
         return isset($this->names[mb_strtolower($name)]);
     }
 
+    public function isEmpty(): bool
+    {
+        return $this->count === 0;
+    }
+
     public function add(string $name, string $data, ?int $time = null): void
     {
         $at = ftell($this->out);

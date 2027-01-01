@@ -137,6 +137,8 @@ final class App
         ['GET', '/import/([a-f0-9]{24})', ImportController::class, 'preview'],
         ['POST', '/import/([a-f0-9]{24})', ImportController::class, 'import'],
         ['POST', '/([cw]/[a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
+        ['GET', '/(c/[a-z0-9-]+)/export/mine', ExportController::class, 'ownForm'],
+        ['POST', '/(c/[a-z0-9-]+)/export/mine', ExportController::class, 'makeOwn'],
         ['GET', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'form'],
         ['POST', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'make'],
         ['POST', '/(c/[a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],

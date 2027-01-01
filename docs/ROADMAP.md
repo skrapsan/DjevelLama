@@ -25,7 +25,7 @@ Each milestone ends with something you can use at the table.
 8. **Export and import.** Two kinds of ZIP file: one for DjevelLama, which another site can import, and one with plain Markdown, for reading in other programs.
    1. Done: export of a world, a rules library or a campaign, for those who can edit it. Choose which parts: notes, pictures, sessions, reveals, journal entries, comments, earlier versions. Nobody gets anything they cannot already read, so a world is exported only with the campaigns they run. Entries for "Only me" are never in it. Plain Markdown can be with hidden parts, clearly marked, or with only what the whole party knows.
    2. Done: import of a DjevelLama file, always as a new world that changes nothing on the site. First a page shows what is in the file. Players are matched to accounts by hand, or left out. The public wiki is off afterwards.
-   3. Export for a player. Their own journal, comments and messages are chosen from the start, and what has been revealed to them can be added.
+   3. Done: export for a player, and for the others in a campaign. Their own journal, comments and messages are chosen from the start, and what has been revealed to them can be added.
    4. Backup of the whole site, for administrators, with a schedule and a number to keep, and restoring one into a new installation. It holds everything, "Only me" entries and messages too, and the pages where people write those will say so.
 9. **Player side.** Done: player journals, private conversations with the game masters, comments under notes, and a "new since last time" list.
 10. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.

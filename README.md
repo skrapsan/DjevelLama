@@ -240,7 +240,9 @@ Choose **Export** in the settings of a campaign, a world or a rules library. Gam
 - **Plain Markdown, everything:** for other programs, such as Obsidian. Hidden parts are in boxes that say so, and each note tells who can see it. Do not give this one to players.
 - **Plain Markdown, only what the whole party knows:** safe to give to players. For a world, the choice is instead what is revealed to everyone.
 
-Journal entries for "Only me", messages, a running fight and the trash are never in the file.
+Journal entries for "Only me", messages, a running fight and the trash are never in these files.
+
+**What is yours:** everyone in a campaign can choose **Export your own entries** under Journal, and get what they wrote as plain Markdown: journal entries, also those for "Only me", comments, and a player's messages with the game masters. Players and observers can add what they know: notes, sessions, pictures, comments, shared journal entries and what they can read in the rules libraries.
 
 ## Import
 
