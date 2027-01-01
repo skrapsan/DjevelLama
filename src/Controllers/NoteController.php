@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, Document, Fields, Hints, ImageStore, NoteDate, NoteException, Pins, Reveals, Secrets, Types, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Encounter, Fields, Hints, ImageStore, NoteDate, NoteException, Pins, Reveals, Secrets, Types, Viewer, WikiLinks};
 
 final class NoteController extends Controller
 {
@@ -21,14 +21,37 @@ final class NoteController extends Controller
         [$notes, $list] = $this->byFields($c, $type, $notes);
         $resolver = $this->resolver($c, $c['viewer']);
         $this->app->render('notes', ['title' => Types::plural($type), 'ctx' => $c, 'type' => $type, 'list' => $list, 'show' => fn (string $x): string => $this->value($x, $resolver),
-            'notes' => $notes, 'status' => $this->status($c), 'looks' => array_map(Reveals::look(...), $this->audiences($c))]);
+            'inLibraries' => $this->inLibraries($c, $type), 'notes' => $notes, 'status' => $this->status($c), 'looks' => array_map(Reveals::look(...), $this->audiences($c))]);
     }
 
     public function search(string $slug): void
     {
         $c = $this->campaign($slug);
         $q = mb_substr(App::query('q'), 0, 200);
-        $this->app->render('search', ['title' => 'Search', 'ctx' => $c, 'q' => $q, 'results' => $this->app->notes->search($c, $c['viewer'], $q)]);
+        $this->app->render('search', ['title' => 'Search', 'ctx' => $c, 'q' => $q, 'journal' => $c['is_world'] ? [] : $this->app->journal->search($c, (int) $this->app->auth->user()['id'], $q), 'results' => array_merge($this->app->notes->search($c, $c['viewer'], $q),
+            ...array_map(fn ($l) => array_map(fn ($n) => $n + ['at' => $l['path'], 'library' => $l['name']], $this->app->notes->search($l, $l['viewer'], $q)), $c['libraries']))]);
+    }
+
+    /** @return list<array{path:string,name:string,notes:int}> the rules libraries with notes of this type that the viewer can see */
+    private function inLibraries(array $c, string $type): array
+    {
+        $out = array_map(fn ($l) => ['path' => "{$l['path']}/type/$type", 'name' => $l['name'], 'notes' => count($this->app->notes->visible($l, $l['viewer'], $type))], $c['libraries'] ?? []);
+        return array_values(array_filter($out, fn ($l) => $l['notes'] > 0));
+    }
+
+    /** What links to an entry of a rules library from the campaign, when the link leads to this library and not to a note of the campaign's own. */
+    private function linksFromCampaign(array $l, array $note): array
+    {
+        $c = $l['campaign'];
+        $find = $this->finder($c, $c['viewer']);
+        $keys = array_keys(array_filter($this->app->notes->names($l), fn ($n) => $n['uid'] === $note['uid']));
+        $out = [];
+        foreach ($this->app->notes->linking($c, $keys, $c['viewer']) as $n) {
+            if (($find((string) $n['target_key'])['uid'] ?? null) === $note['uid']) {
+                $out[$n['uid']] = $n + ['at' => $c['path']];
+            }
+        }
+        return array_values($out);
     }
 
     public function show(string $slug, string $uid): void
@@ -50,21 +73,65 @@ final class NoteController extends Controller
         $resolver = $this->resolver($c, $c['viewer']);
         $pictures = $this->pictures($c, $c['viewer']);
         $props = $this->properties($doc, $resolver, $pictures);
-        $reveals = $c['can_edit'] ? $this->app->reveals->of($c, $note) : [];
+        $reveals = $c['can_reveal'] ? $this->app->reveals->of($c, $note) : ($c['can_edit'] ? null : []);
         $c['may_publish'] = Reveals::mayPublish($c, $note);
         $c['public_reach'] = ($note['campaign_id'] === null ? "Players in all campaigns of the world" : 'Everyone in this campaign') . ($c['wiki_on'] ? ', and anyone who opens the public wiki.' : '. Also anyone at all, if the public wiki is turned on.');
         $tree = $this->app->notes->tree($c, $c['viewer']);
-        $backlinks = $this->app->notes->backlinks($c, $note, $c['viewer']);
+        $backlinks = [...isset($c['campaign']) ? $this->linksFromCampaign($c, $note) : [], ...$this->app->notes->backlinks($c, $note, $c['viewer'])];
         $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
-        $this->app->render('note', ['campaigns' => $c['is_world'] ? array_filter($this->campaignsIn($c), fn ($x) => in_array($x['role'], ['gm', 'cogm'], true)) : [], 'hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals,
-            'stats' => $this->stats($c, $c['viewer'], $note, $doc, $resolver, $reveals),
-            'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals) : null,
+        $this->app->render('note', ['campaigns' => $c['is_world'] ? array_filter($this->campaignsIn($c), fn ($x) => in_array($x['role'], ['gm', 'cogm'], true)) : [], 'hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals ?? [],
+            'stats' => $this->stats($c, $c['viewer'], $note, $doc, $resolver, $reveals ?? []),
+            'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals ?? []) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $c['viewer']) : null,
+            'foes' => $this->opponents($c, $c['viewer'], $doc),
+            'comments' => $c['is_world'] ? null : TalkController::read($this->app, $c, $this->app->talk->comments($c, $uid)),
             'when' => $this->when($c, $doc),
             'played' => $note['type'] === 'session' ? self::realDate($doc->meta['played'] ?? '') : null,
             'choices' => $note['type'] === 'map' && $c['can_edit'] ? $tree->flat() : [],
             'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $pictures, $reveals),
             'onMaps' => $onMaps, 'backlinks' => array_filter($backlinks, fn ($b) => !in_array($b['uid'], array_column($onMaps, 'uid'), true))]);
+    }
+
+    /** A note for paper, with what the viewer can see and nothing else. An encounter is followed by its opponents. */
+    public function paper(string $slug, string $uid): void
+    {
+        $c = $this->campaign($slug);
+        $note = $this->note($c, $uid);
+        if (!$c['viewer']->canSee($uid)) {
+            throw App::notFound();
+        }
+        try {
+            [$doc] = $this->app->notes->read($c, $note);
+            $parts = [$this->onPaper($c, $note, $doc)];
+            $foes = $this->opponents($c, $c['viewer'], $doc);
+            $done = [$uid => true];
+            foreach ($foes['rows'] ?? [] as $r) {
+                if ($r['note'] !== null && !isset($done[$r['note']['uid']])) {
+                    $done[$r['note']['uid']] = true;
+                    $place = $r['place'];
+                    if ($place['is_library'] && !$place['is_world']) {
+                        $place['campaign'] = $c['campaign'] ?? $c;
+                    }
+                    $foe = $this->note($place, $r['note']['uid']);
+                    $parts[] = $this->onPaper($place, $foe, $this->app->notes->read($place, $foe)[0]);
+                }
+            }
+        } catch (NoteException $e) {
+            throw new HttpError(500, $c['is_gm'] ? $e->getMessage() : 'This note cannot be read right now. Tell your game master.');
+        }
+        $this->app->render('print', ['title' => $note['title'], 'parts' => $parts, 'foes' => $foes, 'back' => "/$slug/note/$uid", 'secrets' => $c['viewer']->seesAll && !$c['is_world']], 'print_layout');
+    }
+
+    private function onPaper(array $c, array $note, Document $doc): array
+    {
+        $v = $c['viewer'];
+        $c = ['can_edit' => false, 'can_reveal' => false] + $c;
+        $resolver = $this->resolver($c, $v);
+        $pictures = $this->pictures($c, $v);
+        // A picture that waits until it is scrolled to would be missing on paper.
+        $now = fn (string $html): string => str_replace(' loading="lazy"', '', $html);
+        return ['note' => $note, 'ctx' => $c, 'stats' => ['rest' => []] + $this->stats($c, $v, $note, $doc, $resolver, []), 'props' => array_map($now, $this->properties($doc, $resolver, $pictures)),
+            'map' => $note['type'] === 'map' ? $this->map($c, $v, $note['uid'], $doc, []) : null, 'body' => $now($this->renderNodes(Secrets::parse($doc->body), $c, $v, $note['uid'], $resolver, $pictures, null))];
     }
 
     public function createForm(string $slug): void
@@ -82,7 +149,7 @@ final class NoteController extends Controller
         }
         $this->form($c, null, self::dateFields($first, '') + ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'parent' => $parent['uid'] ?? '',
             'scope' => ($parent['campaign_id'] ?? null) !== null ? 'campaign' : Types::defaultScope($type),
-            'aliases' => '', 'image' => '', 'hash' => '', 'stats' => []] + $this->app->templates->get($c, $type));
+            'aliases' => '', 'image' => '', 'hash' => '', 'stats' => [], 'opponents' => []] + $this->app->templates->get($c, $type));
     }
 
     public function create(string $slug): void
@@ -142,6 +209,12 @@ final class NoteController extends Controller
         $c = $this->campaignAsGm($slug);
         $note = $this->note($c, $uid);
         $key = App::post('secret');
+        if (!$c['can_reveal'] && $c['is_library'] && $c['is_world']) {
+            throw App::notFound();
+        }
+        if ($key === '' && in_array($note['type'], $c['open_types'] ?? [], true)) {
+            throw new HttpError(422, 'Players can read everything of this type in the library.');
+        }
         if ($key !== '' && !in_array($key, [...$this->app->notes->secretKeys($note), ...$this->app->fields->groupKeys($c, $note['type'])], true)) {
             throw App::notFound();
         }
@@ -185,8 +258,10 @@ final class NoteController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         $images = $this->app->images->all($c);
+        $names = array_merge(...array_map(fn ($x) => array_values($this->app->notes->names($x)), [$c, ...$c['libraries']]));
+        $titles = fn (array $rows): array => array_values(array_unique(array_column($rows, 'title')));
         header('Content-Type: application/json');
-        echo json_encode(['notes' => array_values(array_unique(array_column($this->app->notes->names($c), 'title'))),
+        echo json_encode(['notes' => $titles($names), 'opponents' => $titles(array_filter($names, fn ($n) => $n['type'] === 'opponent')),
             'images' => array_column(array_values($images), 'name'),
             'pictures' => (object) array_map(fn ($i) => App::$base . "/{$c['path']}/image/{$i['uid']}", $images)], JSON_THROW_ON_ERROR);
     }
@@ -213,10 +288,11 @@ final class NoteController extends Controller
             $in[$k] = App::post($k);
         }
         $in['stats'] = Fields::fromForm($_POST['stats'] ?? []);
+        $in['opponents'] = Encounter::fromForm($_POST['foe'] ?? [], $_POST['foe_count'] ?? []);
         try {
             $props = Document::readProperties($in['properties']);
             $split = fn (string $s): array => (new Document(['x' => $s], ''))->list('x');
-            $uid = $this->app->notes->save($c, $note, ['aliases' => $split($in['aliases']), 'tags' => $split($in['tags']), 'properties' => $props,
+            $uid = $this->app->notes->save($c, $note, ['aliases' => $split($in['aliases']), 'tags' => $split($in['tags']), 'properties' => $props, ...$in['type'] === 'encounter' && isset($_POST['foe']) ? ['opponents' => Encounter::check($in['opponents'])] : ['opponents' => null],
                 'game_date' => $date = $this->dateFrom($c, $note, $in), 'played' => $in['type'] === 'session' ? $in['played'] : ''] + $in, $in['hash']);
         } catch (NoteException $e) {
             http_response_code(422);
@@ -410,7 +486,7 @@ final class NoteController extends Controller
     private static function toForm(Document $doc, array $note): array
     {
         return ['type' => $note['type'], 'title' => $note['title'], 'parent' => (string) $note['parent_uid'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
-            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $doc->propertyLines(), 'body' => $doc->body, 'stats' => $doc->stats(),
+            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $doc->propertyLines(), 'body' => $doc->body, 'stats' => $doc->stats(), 'opponents' => Encounter::read($doc->meta),
             'image' => is_string($doc->meta['image'] ?? null) ? $doc->meta['image'] : ''];
     }
 

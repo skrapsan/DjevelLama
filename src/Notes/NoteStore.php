@@ -71,13 +71,9 @@ final class NoteStore
         if (!$keys) {
             return [];
         }
-        $in = implode(',', array_fill(0, count($keys), '?'));
-        $rows = $this->db->all("SELECT n.*, l.secret_path FROM {note_links} l JOIN {notes} n ON n.id = l.note_id
-            WHERE l.target_key IN ($in) AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title",
-            [...array_map('strval', $keys), $c['world_id'], $c['id']]);
         $out = [];
-        foreach ($rows as $r) {
-            if ($r['uid'] !== $note['uid'] && $v->canSee($r['uid'], $r['secret_path'])) {
+        foreach ($this->linking($c, $keys, $v) as $r) {
+            if ($r['uid'] !== $note['uid']) {
                 $out[$r['uid']] = $r;
             }
         }
@@ -158,6 +154,18 @@ final class NoteStore
         return $out;
     }
 
+    /** The numbers in the fields of some notes, for game masters. @param list<string> $uids @return array<string,array<string,float>> uid => field key => number */
+    public function numbers(array $uids): array
+    {
+        $out = [];
+        if ($uids) {
+            foreach ($this->db->all('SELECT n.uid, s.field_key, s.number FROM {note_stats} s JOIN {notes} n ON n.id = s.note_id WHERE s.number IS NOT NULL AND n.uid IN (' . implode(',', array_fill(0, count($uids), '?')) . ')', $uids) as $r) {
+                $out[$r['uid']][$r['field_key']] = (float) $r['number'];
+            }
+        }
+        return $out;
+    }
+
     /** @param list<array> $notes rows that the viewer can see @return array<string,list<string>> uid => tags */
     public function tags(array $c, array $notes): array
     {
@@ -219,10 +227,7 @@ final class NoteStore
             }
             // A world note may not become private to one campaign: others may already use it.
             $campaignId = $in['scope'] === 'campaign' && !$c['is_world'] && ($note === null || $note['campaign_id'] !== null) ? (int) $c['id'] : null;
-            $clash = $this->db->one('SELECT n.uid FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
-                WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ? AND n.uid <> ?',
-                [WikiLinks::key($title), $c['world_id'], $campaignId, $note['uid'] ?? '']);
-            if ($clash) {
+            if ($this->isTaken($title, $c, $campaignId, $note['uid'] ?? '')) {
                 throw new NoteException("There is already a note called “{$title}”. Links need titles to be unique, so choose another.");
             }
             $parent = $this->checkParent($c, $in['parent'], $note, $campaignId);
@@ -244,6 +249,9 @@ final class NoteStore
             }
             if ($in['type'] === 'map') {
                 $doc->meta['image'] = $in['image'] === '' ? [] : $in['image'];
+            }
+            if ($in['type'] === 'encounter' && isset($in['opponents'])) {
+                $doc->meta['opponents'] = $in['opponents'];
             }
             if (array_key_exists('game_date', $in)) {
                 $doc->meta['game_date'] = $in['game_date']?->toArray() ?? [];
@@ -273,6 +281,74 @@ final class NoteStore
             }
             return $uid;
         });
+    }
+
+    private function isTaken(string $title, array $c, ?int $campaignId, string $exceptUid = ''): bool
+    {
+        return (bool) $this->db->value('SELECT 1 FROM {notes} n JOIN {note_names} x ON x.note_id = n.id
+            WHERE x.name_key = ? AND x.is_alias = 0 AND n.world_id = ? AND n.campaign_id <=> ? AND n.uid <> ?', [WikiLinks::key($title), $c['world_id'], $campaignId, $exceptUid]);
+    }
+
+    /**
+     * Copies a note and its pictures from a rules library to a campaign or its world. The copy is a new note, so nobody has had it revealed.
+     *
+     * @return string the id of the copy
+     */
+    public function copy(array $from, array $note, array $to, bool $campaignOnly): string
+    {
+        $campaignId = $campaignOnly ? (int) $to['id'] : null;
+        $path = ($campaignOnly ? "campaigns/{$to['slug']}/" : '') . Types::folder($note['type']) . '/' . WorldFiles::name($note['title']) . '.md';
+        $check = function () use ($to, $note, $campaignId, $path): void {
+            if ($this->isTaken($note['title'], $to, $campaignId) || file_exists($this->files->dir($to) . "/$path")) {
+                throw new NoteException("There is already a note called “{$note['title']}” there.");
+            }
+        };
+        $check();
+        [$doc] = $this->read($from, $note);
+        $all = $this->images->all($from);
+        $names = [];
+        foreach ($this->db->all('SELECT DISTINCT name_key FROM {note_images} WHERE note_id = ?', [$note['id']]) as ['name_key' => $key]) {
+            if (isset($all[$key]) && is_file($this->images->file($from, $all[$key]))) {
+                $names[$key] = $this->images->copy($from, $all[$key], $to, $campaignOnly);
+            }
+        }
+        $rename = fn (string $s): string => preg_replace_callback('/!\[\[([^\[\]|#\n]+)/u', fn ($m) => '![[' . ($names[WikiLinks::key($m[1])] ?? $m[1]), $s) ?? $s;
+        // Its place in the library's tree and calendars means nothing elsewhere.
+        $doc->meta = array_diff_key($doc->meta, array_flip(['parent', 'order', 'game_date', 'played', 'same_day']));
+        array_walk_recursive($doc->meta, function (mixed &$v) use ($rename): void {
+            $v = is_string($v) ? $rename($v) : $v;
+        });
+        if (is_string($doc->meta['image'] ?? null)) {
+            $doc->meta['image'] = $names[WikiLinks::key($doc->meta['image'])] ?? $doc->meta['image'];
+        }
+        $doc->body = $rename($doc->body);
+        return $this->files->locked($to, function () use ($to, $campaignId, $path, $doc, $check): string {
+            $check();
+            $doc->meta['id'] = $uid = $this->newUid();
+            WorldFiles::write($this->files->dir($to) . "/$path", $doc->toString());
+            $images = $this->index((int) $to['world_id'], $campaignId, $path, $doc);
+            if ($campaignId === null) {
+                $this->images->shareWithWorld($to, $images);
+            }
+            return $uid;
+        });
+    }
+
+    /** @return list<array> notes here with a link by one of the names, where the viewer can read the link. The link's name is in `target_key`. */
+    public function linking(array $c, array $keys, Viewer $v): array
+    {
+        if (!$keys) {
+            return [];
+        }
+        $rows = $this->db->all('SELECT n.*, l.secret_path, l.target_key FROM {note_links} l JOIN {notes} n ON n.id = l.note_id WHERE l.target_key IN (' . implode(',', array_fill(0, count($keys), '?')) . ')
+            AND n.world_id = ? AND (n.campaign_id IS NULL OR n.campaign_id = ?) ORDER BY n.title', [...array_map(strval(...), $keys), $c['world_id'], $c['id']]);
+        return array_values(array_filter($rows, fn ($r) => $v->canSee($r['uid'], $r['secret_path'])));
+    }
+
+    /** @return array<string,int> how many notes of each type belong to a world or a library itself */
+    public function counts(int $worldId): array
+    {
+        return array_map(intval(...), array_column($this->db->all('SELECT type, COUNT(*) AS n FROM {notes} WHERE world_id = ? AND campaign_id IS NULL GROUP BY type', [$worldId]), 'n', 'type'));
     }
 
     private function checkParent(array $c, string $uid, ?array $note, ?int $campaignId): ?string
@@ -491,6 +567,7 @@ final class NoteStore
         if (preg_match('/^[a-z0-9]{12}$/D', $uid) && !$this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid])) {
             $this->db->run('DELETE FROM {reveals} WHERE note_uid = ?', [$uid]);
             $this->db->run('DELETE FROM {public_reveals} WHERE note_uid = ?', [$uid]);
+            $this->db->run('DELETE FROM {comments} WHERE note_uid = ?', [$uid]);
             WorldFiles::removeFolder($this->files->dir($c) . "/.history/$uid");
         }
     }
@@ -648,6 +725,14 @@ final class NoteStore
                 } else {
                     $chunks[$at] .= "\n" . $pin['label'];
                 }
+            }
+        }
+        if ($doc->meta['type'] === 'encounter') {
+            foreach (Encounter::read($doc->meta) as $o) {
+                // Nobody can be let in by this key, so only those who see everything find it.
+                $key = WikiLinks::key($o['note']);
+                $links[Secrets::UNKEYED . "|$key"] = [$key, Secrets::UNKEYED];
+                $chunks[Secrets::UNKEYED] = ltrim(($chunks[Secrets::UNKEYED] ?? '') . "\n" . $o['note']);
             }
         }
         Secrets::walk(Secrets::parse($doc->body), function (array $node, string $path) use (&$chunks, $addLinks): void {

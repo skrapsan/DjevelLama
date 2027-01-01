@@ -66,7 +66,7 @@ final class Fields
     /**
      * Every set this world can use, the ready-made ones first.
      *
-     * @return array<string,array{name:string,own:bool,changed:list<string>,types:array<string,list<array{name:string,open:bool,fields:list<string>}>>,hash:string,error:string}>
+     * @return array<string,array{name:string,own:bool,changed:list<string>,totals:list<string>,own_totals:bool,types:array<string,list<array{name:string,open:bool,fields:list<string>}>>,hash:string,error:string}>
      */
     public function sets(array $c): array
     {
@@ -75,14 +75,14 @@ final class Fields
 
     private function load(array $c): array
     {
-        $sets = array_map(fn ($s) => $s + ['own' => false, 'changed' => [], 'hash' => '', 'error' => ''], Systems::all());
+        $sets = array_map(fn ($s) => $s + ['own_totals' => false, 'own' => false, 'changed' => [], 'hash' => '', 'error' => ''], Systems::all());
         foreach (glob(addcslashes($this->files->dir($c), '\\*?[') . '/.fields/*.yaml') ?: [] as $file) {
             $id = basename($file, '.yaml');
             if (!preg_match('/^' . self::ID . '$/D', $id)) {
                 continue;
             }
             $raw = (string) file_get_contents($file);
-            $set = $sets[$id] ?? ['name' => $id, 'own' => true, 'changed' => [], 'types' => []];
+            $set = $sets[$id] ?? ['name' => $id, 'own' => true, 'totals' => [], 'own_totals' => false, 'changed' => [], 'types' => []];
             $set['hash'] = sha1($raw);
             $set['error'] = '';
             try {
@@ -95,6 +95,10 @@ final class Fields
                         $set['types'][$type] = self::read(is_array($groups) ? $groups : []);
                         $set['changed'][] = $type;
                     }
+                }
+                if (is_array($data['totals'] ?? null)) {
+                    $set['totals'] = array_values(array_filter($data['totals'], 'is_string'));
+                    $set['own_totals'] = true;
                 }
                 if ($set['own'] && is_string($data['name'] ?? null) && trim($data['name']) !== '') {
                     $set['name'] = mb_substr(trim($data['name']), 0, self::MAX_NAME);
@@ -136,7 +140,7 @@ final class Fields
     }
 
     /**
-     * The systems that count here. In a campaign it is its own. In the world, and the main part of its wiki, it is the
+     * The systems that count here. In a campaign it is its own, and in a rules library that of the library. In the world, and the main part of its wiki, it is the
      * world's and those of all its campaigns.
      *
      * @return list<string> ids of sets that exist
@@ -144,7 +148,7 @@ final class Fields
     public function used(array $c): array
     {
         return $this->used["{$c['world_id']}/{$c['id']}"] ??= array_values(array_intersect(array_map('strval', array_keys($this->sets($c))),
-            array_column((int) $c['id'] !== 0 ? $this->db->all('SELECT game_system FROM {campaigns} WHERE id = ? AND world_id = ?', [$c['id'], $c['world_id']])
+            array_column((int) $c['id'] !== 0 && !($c['is_library'] ?? false) ? $this->db->all('SELECT game_system FROM {campaigns} WHERE id = ? AND world_id = ?', [$c['id'], $c['world_id']])
                 : $this->db->all('SELECT game_system FROM {worlds} WHERE id = ? UNION SELECT game_system FROM {campaigns} WHERE world_id = ?', [$c['world_id'], $c['world_id']]), 'game_system')));
     }
 
@@ -255,10 +259,10 @@ final class Fields
     public function create(array $c, string $name, string $copy): string
     {
         $name = $this->checkName($c, $name, '');
-        $types = $this->sets($c)[$copy]['types'] ?? [];
-        return $this->files->locked($c, function () use ($c, $name, $types): string {
+        $from = $this->sets($c)[$copy] ?? ['types' => [], 'totals' => []];
+        return $this->files->locked($c, function () use ($c, $name, $from): string {
             $id = 'own-' . bin2hex(random_bytes(4));
-            $this->write($c, $id, ['name' => $name, 'types' => $types]);
+            $this->write($c, $id, ['name' => $name, 'totals' => $from['totals'], 'types' => $from['types']]);
             return $id;
         });
     }
@@ -295,6 +299,18 @@ final class Fields
         });
     }
 
+    /** @param list<string> $fields those of opponents to add up in encounters */
+    public function saveTotals(array $c, string $id, array $fields, string $baseHash): void
+    {
+        $this->change($c, $id, $baseHash, fn (array $set) => ['totals' => array_values(array_intersect(self::fieldsOf($this->sets($c)[$id], 'opponent'), $fields))] + $set);
+    }
+
+    /** @return list<string> */
+    public static function fieldsOf(array $set, string $type): array
+    {
+        return array_merge([], ...array_column($set['types'][$type] ?? [], 'fields'));
+    }
+
     private function change(array $c, string $id, string $baseHash, callable $change): void
     {
         $this->files->locked($c, function () use ($c, $id, $baseHash, $change): void {
@@ -307,13 +323,13 @@ final class Fields
                 throw new NoteException('Someone else changed this set while you were editing. Copy your text, open the page again and add your changes.');
             }
             // Of a ready-made set only what differs is kept, so the rest follows new versions of DjevelLama.
-            $set = $change(['name' => $set['name'], 'types' => $set['own'] ? $set['types'] : array_intersect_key($set['types'], array_flip($set['changed']))]);
+            $set = $change(['name' => $set['name'], ...$set['own_totals'] ? ['totals' => $set['totals']] : [], 'types' => $set['own'] ? $set['types'] : array_intersect_key($set['types'], array_flip($set['changed']))]);
             if (!isset(Systems::all()[$id])) {
                 $this->write($c, $id, $set);
-            } elseif ($set['types'] === []) {
+            } elseif ($set['types'] === [] && !isset($set['totals'])) {
                 WorldFiles::trash($this->files->dir($c), ".fields/$id.yaml");
             } else {
-                $this->write($c, $id, ['types' => $set['types']]);
+                $this->write($c, $id, array_diff_key($set, ['name' => 1]));
             }
             unset($this->sets[$c['world_slug']]);
         });

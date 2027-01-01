@@ -5,7 +5,7 @@ $mark = function (array $n) use ($status, $looks, $ctx): string {
     $to = $status[$n['uid']] ?? null;
     return match (true) {
         $ctx['is_world'] => $to ? '<span class="mark is-revealed to-everyone">Public</span>' : '',
-        $ctx['can_edit'] => '<span class="mark ' . ($looks[$n['uid']] ?? 'is-hidden') . '">' . ($to ? 'Revealed to ' . e($to) : 'Hidden') . '</span>',
+        $ctx['can_reveal'] => '<span class="mark ' . ($looks[$n['uid']] ?? 'is-hidden') . '">' . ($to ? 'Revealed to ' . e($to) : 'Hidden') . '</span>',
         default => '',
     };
 };
@@ -21,6 +21,7 @@ $choices = function (string $chosen) use ($fields, $many): string {
     return $h . ($system === null ? '' : '</optgroup>');
 };
 ?>
+<?php if (isset($ctx['campaign'])): ?><nav class="path" aria-label="Library"><ol><li><a href="<?= url("/{$ctx['path']}") ?>"><?= e($ctx['name']) ?></a></li></ol></nav><?php endif ?>
 <div class="head"><h1><?= e($title) ?></h1>
 <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/{$ctx['path']}/new?type=$type") ?>">New <?= e(Types::singular($type)) ?></a><?php endif ?></div>
 <?php $sifted = $list['columns'] || $list['tagged']; if ($fields || $list['tags']): ?>
@@ -42,11 +43,11 @@ $choices = function (string $chosen) use ($fields, $many): string {
 </form></details>
 <?php endif ?>
 <?php if (!$notes): ?>
-<p><?= $list['all'] ? 'None of them match.' : ($ctx['can_edit'] ? 'None yet.' : 'Nothing here has been revealed yet.') ?></p>
+<p><?= $list['all'] ? 'None of them match.' : ($ctx['viewer']->seesAll ? 'None yet.' : 'Nothing here has been revealed yet.') ?></p>
 <?php else: if (count($notes) < $list['all']): ?><p class="quiet"><?= count($notes) ?> of <?= $list['all'] ?></p><?php endif;
 if ($list['columns']): ?>
-<div class="scroll"><table class="listing"><thead><tr><th>Name</th><?php foreach ($list['columns'] as $k): ?><th><?= e($fields[$k]['name']) ?></th><?php endforeach; if ($ctx['can_edit']): ?><th>Who can see it</th><?php endif ?></tr></thead><tbody>
-<?php foreach ($notes as $n): ?><tr><th scope="row"><a href="<?= url("/{$ctx['path']}/note/{$n['uid']}") ?>"><?= icon($n['type']) ?> <?= e($n['title']) ?></a></th><?php foreach ($list['columns'] as $k): ?><td><?= $show($list['values'][$n['uid']][$k]['value'] ?? '') ?></td><?php endforeach; if ($ctx['can_edit']): ?><td class="notes"><?= $mark($n) ?></td><?php endif ?></tr>
+<div class="scroll"><table class="listing"><thead><tr><th>Name</th><?php foreach ($list['columns'] as $k): ?><th><?= e($fields[$k]['name']) ?></th><?php endforeach; if ($ctx['can_reveal']): ?><th>Who can see it</th><?php endif ?></tr></thead><tbody>
+<?php foreach ($notes as $n): ?><tr><th scope="row"><a href="<?= url("/{$ctx['path']}/note/{$n['uid']}") ?>"><?= icon($n['type']) ?> <?= e($n['title']) ?></a></th><?php foreach ($list['columns'] as $k): ?><td><?= $show($list['values'][$n['uid']][$k]['value'] ?? '') ?></td><?php endforeach; if ($ctx['can_reveal']): ?><td class="notes"><?= $mark($n) ?></td><?php endif ?></tr>
 <?php endforeach ?></tbody></table></div>
 <?php else: ?>
 <ul class="notes">
@@ -56,3 +57,4 @@ if ($list['columns']): ?>
 <?php endforeach ?>
 </ul>
 <?php endif; endif ?>
+<?php if ($inLibraries): ?><section class="in-libraries"><h2>In rules libraries</h2><ul><?php foreach ($inLibraries as $l): ?><li><a href="<?= url("/{$l['path']}") ?>"><?= e($l['name']) ?></a> <?= $l['notes'] ?></li><?php endforeach ?></ul></section><?php endif ?>

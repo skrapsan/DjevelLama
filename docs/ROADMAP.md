@@ -18,12 +18,12 @@ Each milestone ends with something you can use at the table.
    3. Done: maps with their open pins, calendars and timelines in the wiki.
 7. **Libraries.** Game rules and statistics.
    1. Done: fields for each type of entry, such as armour class for opponents, with a game system for each campaign, ready-made and own sets, groups that are open or hidden until revealed, and lists that can be sorted and filtered.
-   2. Rules libraries: spells, items, opponents and other rules kept apart from any world, with an owner and editors. A campaign switches on the ones it uses, and its game master chooses for each type whether players can read it at once or only when it is revealed. Links look in the campaign first, then the world, then the libraries. An entry can be copied to the world to be changed there. Libraries are never part of a public wiki.
-   3. Encounters built from opponents with counts, with totals of the fields that can be added up, and a printable view of notes and encounters.
-   4. An initiative tracker started from an encounter: turn order, rounds, health and conditions. Players can follow the order on their own screens, where names not revealed to them are "Unknown" and health is never sent.
+   2. Done: rules libraries, with spells, items, opponents and other rules kept apart from any world. They have an owner and editors, and can be shared with every game master on the site. A campaign chooses the ones it uses, and what players can read in them.
+   3. Done: encounters built from opponents with counts, also from libraries, with totals of the fields each game system adds up, and a printable view of notes and encounters.
+   4. Done: an initiative tracker started from an encounter: turn order, rounds, health and conditions. Players can follow the order on their own screens, where names not revealed to them are "Unknown" and health is never sent.
    5. Random tables, and a generator that makes NPCs from them and saves the ones worth keeping.
 8. **Export and import.** Move DjevelLama content between sites, or export it as plain Markdown. Choose everything, a world, a campaign or a player, and then which parts. For a player, their own things are chosen from the start, and what has been revealed to them can be added. Scheduled backups.
-9. **Player side.** Player journals, private notes to the game master, comments, and a "new since last time" list after reveals.
+9. **Player side.** Done: player journals, private conversations with the game masters, comments under notes, and a "new since last time" list.
 10. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.
 
 Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), archiving campaigns, a graph of links. Finding places in other notes that could link to a note is done.

@@ -6,6 +6,7 @@
 data/worlds/<world>/Locations/Harbour Inn.md            shared by every campaign in the world
 data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaign
 data/worlds/<world>/images/…                             pictures; campaigns have their own images folder too
+data/worlds/<world>/.journals/<campaign>/<id>.md         journal entries, with their writer and readers at the top
 data/worlds/<world>/.fields/<set>.yaml                   its own sets of fields, and changes to the ready-made ones
 data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
 data/worlds/<world>/.trash/<time>-<random>/…            a deleted note or picture, and info.json with its old path
@@ -13,7 +14,7 @@ data/worlds/<world>/.trash/<time>-<random>/…            a deleted note or pict
 
 Each note is Markdown with YAML properties at the top. File names match titles, so a world folder also opens as an Obsidian vault. After changing files outside DjevelLama, use **Rebuild index**.
 
-The tables `notes`, `note_names`, `note_links`, `note_images`, `note_chunks`, `note_dates`, `note_stats` and `images` can be rebuilt from the files. Accounts, memberships, invites, reveals and each campaign's current date exist only in the database.
+The tables `notes`, `note_names`, `note_links`, `note_images`, `note_chunks`, `note_dates`, `note_stats`, `images` and `journal` can be rebuilt from the files. Accounts, memberships, invites, reveals, comments, messages and each campaign's current date exist only in the database.
 
 The early specification ZIP in this repository describes XML as the source of truth. That was replaced by Markdown.
 
@@ -36,6 +37,14 @@ The early specification ZIP in this repository describes XML as the source of tr
 - Observers see what the whole party knows. Administrators manage accounts, and see the name, world and game master of every campaign, but cannot read campaigns they are not in.
 - Every game master and co-game master in a world can read and edit that world's shared notes. Someone who runs one campaign and plays in another in the same world can therefore read them. Put anything private to one campaign in that campaign.
 - A world's owner and `world_editors` see everything that belongs to the world, but nothing of its campaigns. `Controller::campaign()` gives pages the same kind of row for a world (`/w/…`) as for a campaign (`/c/…`), with `is_world` set and the id 0, which no campaign has. Build addresses from its `path`, and leave out players and the current date when `is_world` is set.
+- A rules library is a row in `worlds` with `is_library`, and is written at `/w/…` with the same pages. Campaigns choose theirs in `campaign_libraries`, which also lists the types that are open to players. They read it at `/c/<campaign>/rules/<library>/…`, where there are no routes that change it. `Controller::campaign()` gives those pages a row with the campaign's id, so its reveals count, and the library's `world_id`. Its `Viewer` sees only that library. The public wiki refuses libraries.
+- `ShowsNotes::finder()` decides where a link leads: campaign, world, then libraries. It passes over what the viewer cannot see, so a hidden note never makes a link to a library disappear.
+- The opponents of an encounter are for those who see everything. `NoteStore::index()` stores their names under `Secrets::UNKEYED`, which cannot be revealed, so search and "Linked from" leave them out for players.
+- A running fight is JSON in `fights`, one row for each campaign. It is not in a file, since it changes with every turn and is thrown away. `version` keeps two game masters from overwriting each other. Players get only what `Fight::order()` returns. Their page asks `/fight/now` every four seconds with a key made from what they see, so a change they may not know about looks like no change.
+- `Journal::readable()` decides who reads a journal entry. Every page that shows entries gets them from there. Entries for the writer alone are left out for game masters, also when they see the campaign as that player. A rebuilt index makes an entry private when its file does not say clearly who can read it.
+- Comments follow their note: ask `Viewer` about the note first. Links in comments, messages and entries are resolved for the reader, not the writer, and pictures are not shown, since the writer may not be allowed to see them.
+- `NewsController` compares what the reader can see now in the note as it is and as it was. If it cannot be sure, it says nothing. Never let it hint at a change or a reveal that the reader cannot find in the note.
+- `/print` shows a note through the viewer, like the note's own page, but with no forms.
 
 - What everyone may see is in `public_reveals`. A row counts only while the note still belongs to the campaign, or the world, that made it public, so a note that changes hands is never public by accident. `Reveals::mayPublish()` tells who may decide.
 - `WikiController` shows the public wiki (`/wiki/<world>`, and `/c/<campaign>` after it for a section) with its own templates, always through `Viewer::forPublic()`, also for people who are logged in. A wiki that is off gives the same page as one that does not exist. The map, calendar and timeline templates are shared with the app. Never show usernames, members, campaign summaries, real dates or a campaign's current date there. Build links to notes with `note_path()`, since world notes are always in the main part.

@@ -21,4 +21,12 @@
 <?php endif ?>
 </section>
 </div>
+<section class="libraries">
+<div class="head"><h2>Your rules libraries</h2><a class="button second" href="<?= url('/libraries/new') ?>">New library</a></div>
+<?php if (!$libraries): ?>
+<p>A library holds spells, items, opponents and other rules, apart from any world, so all your campaigns can use them.</p>
+<?php else: ?>
+<ul class="cards"><?php foreach ($libraries as $w): ?><?= card($w, "/w/{$w['slug']}", ((int) $w['owner_id'] === (int) $user['id'] ? 'Owner' : 'Editor, owned by ' . $w['owner']) . ', ' . ($w['notes'] == 1 ? 'one entry' : (int) $w['notes'] . ' entries')) ?><?php endforeach ?></ul>
+<?php endif ?>
+</section>
 <?php require __DIR__ . '/wikis.php' ?>

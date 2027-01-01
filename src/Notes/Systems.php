@@ -100,11 +100,14 @@ final class Systems
         ]],
     ];
 
-    /** @return array<string,array{name:string,types:array<string,list<array{name:string,open:bool,fields:list<string>}>>}> */
+    /** Fields of opponents that make sense to add up in an encounter. */
+    private const TOTALS = ['general' => ['Health'], 'dnd5e' => ['XP', 'Hit Points'], 'pf1' => ['XP', 'HP'], 'pf2' => ['HP'], 'drawsteel' => ['EV', 'Stamina'], 'shadowdark' => ['HP'], 'cypher' => ['Health']];
+
+    /** @return array<string,array{name:string,totals:list<string>,types:array<string,list<array{name:string,open:bool,fields:list<string>}>>}> */
     public static function all(): array
     {
         static $all = null;
-        return $all ??= array_map(fn ($s) => ['name' => $s[0], 'types' => array_map(
-            fn ($groups) => array_map(fn ($name, $g) => ['name' => $name, 'open' => $g[0], 'fields' => $g[1]], array_keys($groups), $groups), $s[1])], self::ALL);
+        return $all ??= array_combine(array_keys(self::ALL), array_map(fn ($s, $id) => ['name' => $s[0], 'totals' => self::TOTALS[$id], 'types' => array_map(
+            fn ($groups) => array_map(fn ($name, $g) => ['name' => $name, 'open' => $g[0], 'fields' => $g[1]], array_keys($groups), $groups), $s[1])], self::ALL, array_keys(self::ALL)));
     }
 }

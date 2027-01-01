@@ -18,8 +18,8 @@ final class CampaignController extends Controller
         $campaigns = $this->app->db->all('SELECT c.*, w.name AS world_name, m.role FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id
             JOIN {members} m ON m.campaign_id = c.id WHERE m.user_id = ? ORDER BY c.name', [$u['id']]);
         $worlds = $this->app->db->all('SELECT w.*, o.username AS owner, (SELECT COUNT(*) FROM {notes} n WHERE n.world_id = w.id AND n.campaign_id IS NULL) AS notes FROM {worlds} w JOIN {users} o ON o.id = w.owner_id
-            WHERE w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?) ORDER BY w.name', [$u['id'], $u['id']]);
-        $this->app->render('dashboard', ['title' => 'Your campaigns', 'worlds' => $worlds, 'wikis' => $this->wikis(), 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
+            WHERE (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?)) ORDER BY w.name', [$u['id'], $u['id']]);
+        $this->app->render('dashboard', ['title' => 'Your campaigns', 'worlds' => array_filter($worlds, fn ($w) => !$w['is_library']), 'libraries' => array_filter($worlds, fn ($w) => $w['is_library']), 'wikis' => $this->wikis(), 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
     }
 
     public function createForm(string $error = ''): void
@@ -27,7 +27,7 @@ final class CampaignController extends Controller
         $u = $this->app->auth->requireUser();
         $this->app->render('campaign_new', ['title' => 'New campaign', 'error' => $error,
             'worlds' => $this->app->db->all("SELECT w.id, w.name, GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR ', ') AS campaigns
-                FROM {worlds} w LEFT JOIN {campaigns} c ON c.world_id = w.id WHERE w.owner_id = ? GROUP BY w.id, w.name ORDER BY w.name", [$u['id']])]);
+                FROM {worlds} w LEFT JOIN {campaigns} c ON c.world_id = w.id WHERE w.owner_id = ? AND w.is_library = 0 GROUP BY w.id, w.name ORDER BY w.name", [$u['id']])]);
     }
 
     public function create(): void
@@ -47,7 +47,7 @@ final class CampaignController extends Controller
             $this->createForm($error);
             return;
         }
-        if ($worldId !== 0 && !$db->value('SELECT 1 FROM {worlds} WHERE id = ? AND owner_id = ?', [$worldId, $u['id']])) {
+        if ($worldId !== 0 && !$db->value('SELECT 1 FROM {worlds} WHERE id = ? AND owner_id = ? AND is_library = 0', [$worldId, $u['id']])) {
             throw App::notFound();
         }
         $system = App::post('system');
@@ -59,7 +59,7 @@ final class CampaignController extends Controller
             $system = $system === 'none' ? null : $ready ?? $db->value('SELECT game_system FROM {worlds} WHERE id = ?', [$worldId]);
             $slug = $this->slug('campaigns', $name);
             $id = $db->insert('INSERT INTO {campaigns} (world_id, slug, name, summary, game_system, created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP())', [$worldId, $slug, $name, mb_substr(trim(App::post('summary')), 0, 1000), $system]);
-            $db->run('INSERT INTO {members} VALUES (?,?,?)', [$id, $u['id'], 'gm']);
+            $db->run('INSERT INTO {members} (campaign_id, user_id, role) VALUES (?,?,?)', [$id, $u['id'], 'gm']);
             return $slug;
         });
         throw new Redirect("/c/$slug");
@@ -79,7 +79,7 @@ final class CampaignController extends Controller
             $today = $now['calendar']->number($now['date']);
             $events = CampaignDate::between($this->app->date->dated($c, $c['viewer'], $now['note']['uid']), $today, $today);
         }
-        $this->app->render('campaign', ['campaigns' => $c['is_world'] ? $this->campaignsIn($c) : [], 'title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
+        $this->app->render('campaign', ['news' => $c['is_world'] ? null : (new NewsController($this->app))->news($c), 'campaigns' => $c['is_world'] ? $this->campaignsIn($c) : [], 'title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
     }
 
     public function settings(string $slug): void
@@ -147,6 +147,9 @@ final class CampaignController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         $r = $this->app->notes->reindex($c);
+        if (!$c['is_world']) {
+            $this->app->journal->reindex($c);
+        }
         // Do not name another campaign's files to this campaign's game masters.
         $r['warnings'] = array_filter($r['warnings'], fn ($w) => !str_starts_with($w, 'campaigns/') || (!$c['is_world'] && str_starts_with($w, "campaigns/{$c['slug']}/")));
         App::flash("Read {$r['count']} notes from disk, and all pictures." . ($r['warnings'] ? "\n" . implode("\n", $r['warnings']) : ''));
@@ -163,6 +166,6 @@ final class CampaignController extends Controller
             $_SESSION['view_as'][$c['id']] = (int) $as;
         }
         $back = App::post('back');
-        throw new Redirect(preg_match('#^/' . $slug . '/note/[a-z0-9]{12}$#D', $back) ? $back : "/$slug");
+        throw new Redirect(preg_match('#^/' . $slug . '(/rules/[a-z0-9-]+)?/note/[a-z0-9]{12}$#D', $back) ? $back : "/$slug");
     }
 }

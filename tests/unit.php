@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use DjevelLama\Db;
-use DjevelLama\Notes\{Document, Fields, Markdown, Secrets, StandardTags, Systems, Types, WikiLinks, WorldFiles};
+use DjevelLama\Notes\{Document, Encounter, Fields, Fight, Markdown, NoteException, Secrets, StandardTags, Systems, Types, WikiLinks, WorldFiles};
 
 $fail = 0;
 $check = function (string $name, bool $ok) use (&$fail): void {
@@ -206,6 +206,72 @@ $mails = [];
 $accepts = true;
 $sent = (new DjevelLama\Mailer($settings))->send('to@example.com', 'Hi', 'Text');
 $check('email: sent once when the web host refuses a return address', $sent && count($mails) === 2 && count($mails[1]) === 4 && $mails[1] === array_slice(array_values($mails[0]), 0, 4) && $mails[1][3]['From'] === 'DjevelLama <gm@example.com>');
+
+$foes = [['note' => 'Goblin', 'count' => 3], ['note' => 'Ogre', 'count' => 1]];
+$check('encounter: reads what the form writes', Encounter::check(Encounter::fromForm(['[[Goblin|goblins]]', ' ', 'Ogre', ['x']], ['3', '9', '', '1'])) === $foes && Encounter::read(['opponents' => $foes]) === $foes);
+$check('encounter: reads files written by hand', Encounter::read(['opponents' => ['[[Goblin]]', ['note' => 'Ogre', 'count' => 'many'], ['count' => 2], 'a|b', ['note' => 12, 'count' => 5000], ['note' => ['x']]]])
+    === [['note' => 'Goblin', 'count' => 1], ['note' => 'Ogre', 'count' => 1], ['note' => '12', 'count' => 999]] && Encounter::read(['opponents' => 'Goblin']) === []);
+foreach ([['Goblin', '0'], ['Goblin', '1.5'], ['Goblin', 'x'], ['a]b', '1'], ['Goblin', '1000']] as [$name, $count]) {
+    try {
+        Encounter::check(Encounter::fromForm([$name], [$count]));
+        $check("encounter: refuses $count $name", false);
+    } catch (NoteException) {
+        $check("encounter: refuses $count $name", true);
+    }
+}
+foreach (Systems::all() as $id => $set) {
+    $check("totals: $id has the fields it adds up", $set['totals'] && !array_diff($set['totals'], Fields::fieldsOf($set, 'opponent')));
+}
+
+$fight = new Fight();
+$fight->add(['name' => 'Alice', 'user' => 7, 'see' => 'name']);
+$fight->add(['name' => 'Goblin', 'title' => 'Goblin', 'uid' => 'gob', 'health' => 7, 'max' => 7, 'bonus' => 2.0], 2);
+$fight->add(['name' => 'Ogre', 'title' => 'Ogre', 'uid' => 'ogre']);
+$names = fn (Fight $f): string => implode(',', array_column($f->rows, 'name'));
+$row = fn (Fight $f, string $id): array => array_find($f->rows, fn ($r) => $r['id'] === $id);
+$sees = function (Fight $f, array $known = []): string {
+    $o = $f->order(fn ($r) => in_array($r['uid'], $known, true) ? $r['title'] : null);
+    return $o === null ? 'nothing' : $o['round'] . ' ' . implode(',', array_map(fn ($r) => $r['name'] . ($r['now'] ? '*' : ''), $o['rows']));
+};
+$form = fn (Fight $f, array $change = []): array => array_map(fn ($r) => ($change[$r['id']] ?? []) + ['name' => $r['name'], 'init' => (string) $r['init'], 'health' => (string) $r['health'], 'conditions' => $r['conditions'], 'see' => $r['see']] + ($r['out'] ? ['out' => '1'] : []), array_column($f->rows, null, 'id'));
+$check('fight: numbers those of a kind', $names($fight) === 'Alice,Goblin 1,Goblin 2,Ogre' && $sees($fight) === 'nothing');
+$fight->write($form($fight, ['f1' => ['init' => '14,5'], 'f4' => ['init' => '12']]));
+$dice = [13];
+$fight->roll(function () use (&$dice) { return array_shift($dice); });
+$check('fight: one roll for each kind, with its bonus', $row($fight, 'f2')['init'] === 15.0 && $row($fight, 'f3')['init'] === 15.0 && $row($fight, 'f4')['init'] === 12.0);
+$fight->begin();
+$check('fight: begins with the highest', $names($fight) === 'Goblin 1,Goblin 2,Alice,Ogre' && $sees($fight) === '1 Unknown*,Unknown,Alice,Unknown' && $sees($fight, ['gob']) === '1 Goblin 1*,Goblin 2,Alice,Unknown');
+$fight->step(-1);
+$check('fight: nothing comes before the first turn', $fight->round === 1 && $fight->turn === 'f2');
+foreach ([1, 1, 1, 1] as $by) { $fight->step($by); }
+$check('fight: a new round', $fight->round === 2 && $fight->turn === 'f2');
+$fight->step(-1);
+$check('fight: back to the round before', $fight->round === 1 && $fight->turn === 'f4');
+$fight->write($form($fight, ['f2' => ['health' => '-9'], 'f3' => ['health' => '+5'], 'f4' => ['health' => '30', 'see' => 'hidden']]));
+$check('fight: health is changed or set', [$row($fight, 'f2')['health'], $row($fight, 'f3')['health'], $row($fight, 'f4')['health'], $row($fight, 'f4')['max'], $row($fight, 'f2')['max']] === [0, 12, 30, 30, 7]);
+$check('fight: a hidden turn does not show', $sees($fight) === '1 Unknown,Unknown,Alice*');
+$fight->write($form($fight, ['f2' => ['see' => 'hidden']]));
+$fight->step(1);
+$check('fight: nor does a hidden turn first in the round', $fight->round === 2 && $sees($fight) === '1 Unknown,Alice*');
+$fight->write($form($fight, ['f2' => ['name' => ''], 'f3' => ['out' => '1']]));
+$check('fight: the turn of one who is removed goes on', $fight->round === 2 && $fight->turn === 'f3' && $names($fight) === 'Goblin 2,Alice,Ogre');
+$fight->step(1);
+$check('fight: those who are out are passed over', $fight->turn === 'f1' && $sees($fight) === '2 Alice*');
+$fight->add(['name' => 'Goblin', 'title' => 'Goblin', 'uid' => 'gob']);
+$fight->move('f5', -1);
+$check('fight: late arrivals', $names($fight) === 'Goblin 2,Alice,Goblin 3,Ogre' && Fight::fromJson($fight->toJson())->toJson() === $fight->toJson());
+$before = $fight->toJson();
+foreach ([['f5', 'health', '-3'], ['f4', 'health', 'many'], ['f4', 'init', 'x'], ['f4', 'conditions', str_repeat('x', 201)]] as [$id, $k, $v]) {
+    try {
+        $fight->write($form($fight, [$id => [$k => $v]]));
+        $check("fight: refuses $k", false);
+    } catch (NoteException) {
+        $check("fight: refuses $k " . substr($v, 0, 5) . ' and changes nothing', $fight->toJson() === $before);
+    }
+}
+$fight->write($form($fight, array_fill_keys(['f1', 'f3', 'f4', 'f5'], ['name' => ''])));
+$fight->step(1);
+$check('fight: can be empty', $fight->rows === [] && $fight->turn === '' && $sees($fight) === '2 ');
 
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 

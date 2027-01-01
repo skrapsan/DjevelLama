@@ -1168,6 +1168,289 @@ check('the filter follows changes', tags_in(alice, 'faction', 'guild') == ['Tag 
 gm.post(C + '/reindex', C + '/settings')
 check('also after rebuilding the index', tags_in(alice, 'faction', 'company') == ['Tag One'] and tags_in(gm, 'faction', 'company', at=W) == ['Tag One'])
 
+# Rules libraries
+gm.post('/libraries/new', name='Core Rules', system='dnd5e'); R = gm.path; A = C + '/rules/' + R[3:]
+check('a library is made', re.match(r'/w/core-rules$', R) is not None and 'Rules library' in gm.text and 'Core Rules' in main(gm, '/').split('Your rules libraries')[1] and 'Core Rules' not in main(gm, '/').split('Your rules libraries')[0])
+check('and is not a world', 'Core Rules' not in gm.go('/campaigns/new').text and try_post(gm, '/campaigns/new', name='No', world_id=re.search(r'name="library" value="(\d+)"', gm.go(C + '/rules').text)[1], world_name='') == 404)
+def rule(title, body, type='ability', page=R, b=None, **kw):
+    b = b or gm; b.post(page + '/new', title=title, body=body, type=type, scope='world', **{'tags': '', 'aliases': '', 'properties': '', 'hash': '', **kw}); return b.path
+def inside(path): return A + path[len(R):]
+gm.upload(R + '/images', 'rune.png', png((9, 9, 200)), R + '/images')
+bolt = rule('Fire Bolt', 'BOLTTEXT burns a [[Rule Ogre]] and [[Lost Rule]]. ![[rune.png]]\n\n:::secret Optional\nBOLTSECRET\n:::', tags='fire', aliases='Firebolt')
+ogre = rule('Rule Ogre', 'OGRETEXT', 'opponent', **stat('dnd5e', Armor_Class='11', Challenge_Rating='2'))
+check('entries are written like notes', '/note/' in bolt and '/note/' in ogre and 'Who can see this' not in gm.go(bolt).text and 'wikilink missing' in gm.text and '>Not public<' not in gm.go(ogre).text)
+check('a library has no wiki', gm.go('/wiki/core-rules').status == 404 and try_post(gm, R + '/wiki', on='1') == 404 and 'ublic wiki of' not in gm.go(R).text and try_post(gm, bolt + '/reveal', secret='', public='1') == 404)
+lid = re.search(r'name="library" value="(\d+)"', gm.go(C + '/rules').text)[1]
+check('it is not in a campaign before it is chosen', all(gm.go(p).status == 404 for p in (A, inside(bolt), C + bolt[len(R):])) and 'Fire Bolt' not in gm.go(C + '/search?q=BOLTTEXT').text)
+check('players cannot choose libraries', alice.go(C + '/rules').status in (403, 404) and try_post(alice, C + '/rules', action='add', library=lid) in (403, 404) and alice.go(R).status == 404 and alice.go(bolt).status == 404)
+gm.post(C + '/rules', action='add', library=lid)
+check('the game master reads it in the campaign', 'BOLTTEXT' in gm.go(inside(bolt)).text and 'Core Rules' in gm.go(C).text and 'Fire Bolt</a>' in main(gm, C + '/search?q=BOLTTEXT') and '>2</dd>' in gm.go(inside(ogre)).text)
+caster = note('Caster', 'Casts [[fire bolt]] and [[Firebolt|another]] at a [[Rule Ogre]].', 'opponent'); reveal(caster, '', '0')
+check('links lead to the library', gm.go(caster).text.count(inside(bolt) + '"') >= 2 and 'wikilink missing' not in main(gm, caster) and 'Caster' in main(gm, inside(bolt)).split('Linked from')[1] and 'Fire Bolt' in json.loads(gm.go(C + '/names').text)['notes'])
+rune = re.search(r'/image/\w{12}', gm.go(inside(bolt)).text)[0]
+def shut(b): return all(b.go(p).status == 404 for p in (A, inside(bolt), inside(ogre), A + rune, A + '/type/ability', C + bolt[len(R):], C + rune)) and 'Core Rules' not in b.go(C).text and 'BOLT' not in b.go(C + '/search?q=BOLT').text.split('<main')[1].replace('BOLT”', '') and 'rules/' not in b.go(caster).text and 'rules/' not in b.go(C + '/type/ability').text
+check('players see nothing of it yet', shut(alice) and shut(bea) and shut(olav))
+check('a hidden entry looks like one that does not exist', alice.go(inside(bolt)).text == alice.go(A + '/note/000000000000').text == alice.go(C + '/rules/nothing/note/000000000000').text)
+reveal(inside(bolt), '', ids['Alice'])
+check('an entry is revealed to one player', 'BOLTTEXT' in alice.go(inside(bolt)).text and 'BOLTSECRET' not in alice.text and 'Optional' not in alice.text and 'Rule Ogre</a>' not in alice.text and 'Lost Rule</a>' not in alice.text and alice.go(A + rune).status == 200 and shut(bea) and alice.go(inside(ogre)).status == 404)
+ogres = main(alice, C + '/search?q=OGRE')
+check('and so are links, lists and search', inside(bolt) in alice.go(caster).text and inside(ogre) not in alice.text and 'Opponents' not in main(alice, A) and 'Fire Bolt' in main(alice, A + '/type/ability') and 'Core Rules' in main(alice, C + '/type/ability') and 'Fire Bolt</a>' in main(alice, C + '/search?q=BOLTTEXT') and 'Rule Ogre</a>' not in ogres and 'OGRETEXT' not in ogres and 'Fire Bolt' not in main(alice, C + '/search?q=BOLTSECRET') and 'Nothing here' in main(alice, A + '/type/opponent'))
+key = re.search(r'name="secret" value="(\w{6,})"', main(gm, inside(bolt)))[1]
+reveal(inside(bolt), key, ids['Alice'])
+check('a secret in an entry too', 'BOLTSECRET' in alice.go(inside(bolt)).text)
+gm.post(C + '/rules', action='save', library=lid, **{'open[]': ['opponent', 'bogus']})
+check('a type can be open to players', all('OGRETEXT' in b.go(inside(ogre)).text and 'Armor Class' not in b.text and 'Challenge' not in b.text and 'Armor' not in main(b, A + '/type/opponent') for b in (alice, bea, olav)) and bea.go(inside(bolt)).status == 404 and inside(ogre) in bea.go(caster).text and inside(bolt) not in bea.text and inside(ogre) in alice.go(inside(bolt)).text)
+check('the game master is told so', 'Open to players' in gm.go(inside(ogre)).text and try_post(gm, inside(ogre) + '/reveal', secret='') == 422 and 'Revealed to the whole party' in main(gm, A + '/type/opponent'))
+g = group(inside(ogre), 'Combat')
+reveal(inside(ogre), g, ids['Beate'])
+check('hidden fields are still revealed one by one', 'Armor Class' in bea.go(inside(ogre)).text and 'Challenge' not in bea.text and 'Armor Class' not in alice.go(inside(ogre)).text and 'Armor Class' in main(bea, A + '/type/opponent?sort=' + urllib.parse.quote(ac)) and 'Armor Class' not in main(alice, A + '/type/opponent?sort=' + urllib.parse.quote(ac)))
+check('nothing in it can be changed from the campaign', all(gm.go(inside(bolt) + p).status == 404 for p in ('/edit', '/history', '/mentions', '/pin')) and all(try_post(gm, inside(bolt) + p, title='x', body='x', type='ability') == 404 for p in ('/edit', '/delete', '/move')) and try_post(gm, A + '/new', title='x', body='x', type='ability') == 404 and try_post(gm, C + bolt[len(R):] + '/edit', title='x', body='x', type='ability') == 404)
+check('players cannot reveal or copy', try_post(alice, inside(bolt) + '/reveal', secret='', **{'to[]': '0'}) == 404 and try_post(alice, inside(bolt) + '/copy', scope='world') == 404)
+gm.post(C + '/view-as', C, **{'as': ids['Beate'], 'back': inside(bolt)})
+check('the view of a player counts there', gm.path == inside(bolt) and 'hidden from Beate' in gm.text and 'BOLTTEXT' not in gm.text and 'OGRETEXT' in gm.go(inside(ogre)).text and 'name="secret"' not in gm.text)
+gm.post(C + '/view-as', C, **{'as': ''})
+hers = note('Rule Ogre', 'HEROGRE', 'opponent', 'campaign')
+check('the campaign comes first, but a hidden note takes no link away', hers in gm.go(caster).text and inside(ogre) not in main(gm, caster) and inside(ogre) in alice.go(caster).text and hers not in alice.text and 'Caster' not in main(gm, inside(ogre)).split('Linked from')[1] and 'Caster' in main(alice, inside(ogre)).split('Linked from')[1])
+gm.post(inside(bolt) + '/copy', inside(bolt), scope='world'); copy = gm.path
+check('an entry can be copied', copy.startswith(C + '/note/') and copy[-12:] != bolt[-12:] and 'BOLTTEXT' in gm.text and '#fire' in gm.text and C + '/image/' in gm.text and gm.go(re.search(re.escape(C) + r'/image/\w{12}', gm.text)[0]).status == 200 and copy in gm.go(caster).text)
+check('and the copy is hidden', all(b.go(copy).status == 404 and copy not in b.go(caster).text for b in (alice, bea)) and inside(bolt) in alice.go(caster).text)
+gm.post(inside(bolt) + '/copy', inside(bolt), scope='world')
+check('but not twice', gm.path == inside(bolt) and 'already a note called' in gm.text)
+edit(copy, 'Fire Bolt', 'ability', body='CHANGEDBOLT')
+check('changing the copy leaves the library alone', 'CHANGEDBOLT' in gm.go(copy).text and 'BOLTTEXT' in gm.go(bolt).text and 'CHANGEDBOLT' not in gm.text)
+gm.post(C + '/reindex', C + '/settings'); gm.post(R + '/reindex', R + '/settings')
+check('rebuilding keeps it all', 'BOLTSECRET' in alice.go(inside(bolt)).text and bea.go(inside(bolt)).status == 404 and 'CHANGEDBOLT' in gm.go(copy).text)
+check('the public wiki has nothing from it', 'Core Rules' not in Browser().go('/wiki').text and 'rules/' not in gm.go(P).text and 'Rule Ogre' not in gm.go(P + '/search?q=OGRETEXT').text)
+bea.post('/campaigns/new', name='Hers', summary='', world_name='Her World', world_id='0'); H = bea.path
+check('others cannot use it', 'Core Rules' not in bea.go(H + '/rules').text and try_post(bea, H + '/rules', action='add', library=lid) == 404 and try_post(bea, H + '/rules', action='save', library=lid) == 404 and try_post(bea, R + '/share', on='1') == 404)
+gm.post(R + '/share', R + '/settings', on='1')
+bea.post(H + '/rules', action='add', library=lid)
+check('until it is shared', 'BOLTSECRET' in bea.go(H + inside(bolt)[len(C):]).text and 'Edit in the library' not in bea.text and bea.go(R).status == 404 and bea.go(inside(bolt)).status == 404 and bea.go(bolt + '/edit').status == 404)
+gm.post(R + '/share', R + '/settings', on='0')
+check('campaigns that use it keep it', bea.go(H + inside(bolt)[len(C):]).status == 200 and '2 campaigns use it' in gm.go(R + '/settings').text)
+chart = rule('Rule Chart', 'CHARTTEXT', 'map', image='rune.png'); cal5 = rule('Rule Calendar', 'CALTEXT', 'calendar')
+gm.post(cal5 + '/calendar/start', cal5, start='gregorian' if 'value="gregorian"' in gm.go(cal5).text else re.search(r'name="start" value="([^"]+)"|<option value="([^"]+)"', gm.text.split('calendar/start')[1]).group(1) or re.search(r'<option value="([^"]+)"', gm.text.split('calendar/start')[1])[1])
+gm.post(chart + '/pin', label='OPENPIN', note='', who='open', x='10', y='10'); gm.post(chart + '/pin', label='HIDDENPIN', note='', who='chosen', x='20', y='20')
+check('maps and calendars have no reveal controls in the library', 'HIDDENPIN' in gm.go(chart).text and 'name="secret"' not in gm.text and gm.go(cal5).status == 200)
+reveal(inside(chart), '', '0'); reveal(inside(cal5), '', '0')
+check('they can be read in the campaign', 'OPENPIN' in alice.go(inside(chart)).text and 'HIDDENPIN' not in alice.text and 'CALTEXT' in alice.go(inside(cal5)).text and 'id="calendar"' in alice.text and 'id="calendar"' in gm.go(inside(cal5)).text)
+pk = re.search(r'name="secret" value="(p\w{6})"', gm.go(inside(chart)).text)[1]; reveal(inside(chart), pk, ids['Alice'])
+check('and a pin revealed', 'HIDDENPIN' in alice.go(inside(chart)).text and 'HIDDENPIN' not in bea.go(inside(chart)).text)
+gm.post(inside(chart) + '/copy', inside(chart), scope='campaign'); own = gm.path
+check('a copied map keeps its picture and pins', 'HIDDENPIN' in gm.go(own).text and C + '/image/' in gm.text and 'only in this campaign' in gm.text and alice.go(own).status == 404)
+gm.post(C + '/rules', action='remove', library=lid)
+check('a campaign can stop using it', gm.go(inside(bolt)).status == 404 and alice.go(inside(bolt)).status == 404 and alice.go(A + rune).status == 404 and 'rules/' not in alice.go(caster).text)
+gm.post(C + '/rules', action='add', library=lid)
+check('what was revealed is remembered, and nothing is open', 'BOLTTEXT' in alice.go(inside(bolt)).text and alice.go(inside(ogre)).status == 404)
+gm.post(bolt + '/delete', bolt + '/edit')
+check('a deleted entry is gone', alice.go(inside(bolt)).status == 404 and inside(bolt) not in alice.go(caster).text and 'Fire Bolt' not in alice.go(A + '/type/ability').text and 'Spells' not in main(alice, A))
+
+# Encounters
+def foes(*rows): return {'foe[]': [n for _, n in rows] + [''], 'foe_count[]': [str(k) for k, _ in rows] + ['']}
+def table(b, path): return [re.sub(r'\s+', ' ', re.sub('<[^>]+>', ' ', r)).strip() for r in re.findall(r'<tr>.*?</tr>', main(b, path).split('class="foes"')[1].split('</section>')[0], re.S)] if 'class="foes"' in main(b, path) else None
+grunt = note('Foe Grunt', 'GRUNTBODY', 'opponent', **stat('dnd5e', XP='50', Hit_Points='7 (2d6)', Armor_Class='15'))
+chief = note('Foe Chief', 'CHIEFBODY\n\n:::secret Plan\nCHIEFPLAN\n:::', 'opponent', 'campaign', **stat('dnd5e', XP='1,100'))
+beast = rule('Foe Beast', 'BEASTBODY', 'opponent', **stat('dnd5e', XP='200', Hit_Points='30'))
+fight = note('Foe Ambush', 'FIGHTTEXT', 'encounter', **foes((3, 'foe grunt'), (1, '[[Foe Chief]]'), (2, 'Foe Beast'), (4, 'Foe Nobody')))
+check('an encounter adds up its opponents', table(gm, fight) == ['Count Name XP Hit Points', '3 Foe Grunt 50 7', '1 Foe Chief 1,100 –', '2 Foe Beast 200 30', '4 Foe Nobody – –', '10 In all 1,650 4 not counted 81 5 not counted'])
+check('and links to them', all(x in main(gm, fight) for x in (grunt + '"', chief + '"', inside(beast) + '"', 'new?type=opponent&amp;title=Foe%20Nobody')) and 'Foe Ambush' in main(gm, grunt).split('Linked from')[1] and 'Foe Ambush' in main(gm, inside(beast)).split('Linked from')[1] and 'Foe Ambush</a>' in main(gm, C + '/search?q=nobody'))
+for p in (fight, grunt): reveal(p, '', '0')
+def knows(b): return any(re.search('class="foes"|Foe Chief|Foe Beast|Foe Nobody|1,650|Only game masters', x) for x in (main(b, fight), b.go(fight + '/print').text)) or 'Foe Ambush' in main(b, grunt) or any('Foe Ambush' in main(b, C + '/search?q=' + q) for q in ('grunt', 'nobody', 'chief'))
+check('players never see the list', all('FIGHTTEXT' in main(b, fight) and not knows(b) for b in (alice, bea, olav)))
+gm.post(C + '/view-as', C, **{'as': '0'})
+check('nor does a game master who looks as they do', 'FIGHTTEXT' in main(gm, fight) and not knows(gm))
+gm.post(C + '/view-as', C, **{'as': ''})
+t = gm.go(fight + '/print').text
+check('it prints with its opponents', all(t.count(x) == 1 for x in ('FIGHTTEXT', 'GRUNTBODY', 'CHIEFBODY', 'CHIEFPLAN', 'BEASTBODY', '15</dd>')) and 'name="secret"' not in t and '<form' not in t and 'secrets included' in t and 'class="rail"' not in t)
+reveal(chief, '', ids['Alice'])
+check('a player prints only what they can read', 'CHIEFBODY' in alice.go(chief + '/print').text and 'CHIEFPLAN' not in alice.text and 'Plan' not in alice.text and '1,100' not in alice.text and 'secrets included' not in alice.text and bea.go(chief + '/print').status == 404 and alice.go(inside(beast) + '/print').status == 404 and gm.go(inside(beast) + '/print').status == 200 and Browser().go(fight + '/print').path == '/login')
+gm.go(fight + '/edit')
+check('the editor has the rows', re.findall(r'name="foe\[\]" value="([^"]*)"', gm.text) == ['foe grunt', 'Foe Chief', 'Foe Beast', 'Foe Nobody', '', '', ''] and 'Foe Beast' in json.loads(gm.go(C + '/names').text)['opponents'] and 'Foe Ambush' not in json.loads(gm.text)['opponents'])
+def refit(**kw): gm.go(fight + '/edit'); return gm.post(fight + '/edit', **{'title': 'Foe Ambush', 'type': 'encounter', 'scope': 'world', 'tags': '', 'aliases': '', 'properties': '', 'body': 'FIGHTTEXT', 'hash': gm.field('hash'), **kw})
+check('a wrong count is refused', refit(**foes((0, 'Foe Grunt'), (2, 'Foe Beast'))).status == 422 and 'from 1 to 999' in gm.text and 'value="Foe Beast"' in gm.text)
+refit(**foes((5, 'Foe Grunt')))
+check('rows can be changed', table(gm, fight)[1:] == ['5 Foe Grunt 50 7', '5 In all 250 35'])
+refit()
+check('a form without rows keeps them', table(gm, fight)[1] == '5 Foe Grunt 50 7')
+check('a player cannot change totals', try_post(alice, F + '/dnd5e', action='totals') == 404)
+gm.post(F + '/dnd5e', action='totals', hash=gm.go(F + '/dnd5e').field('hash'), **{'total[]': ['Armor Class', 'Nonsense']})
+check('the game master chooses what is added up', table(gm, fight) == ['Count Name Armor Class', '5 Foe Grunt 15', '5 In all 75'] and 'value="Armor Class" checked' in gm.go(F + '/dnd5e').text and 'value="XP">' in gm.text)
+gm.post(F + '/dnd5e', action='totals', hash=gm.go(F + '/dnd5e').field('hash'))
+check('or nothing', table(gm, fight)[0] == 'Count Name')
+gm.post(C + '/reindex', C + '/settings')
+check('encounters survive a rebuild', table(gm, fight)[1] == '5 Foe Grunt' and not knows(alice))
+public(fight); public(grunt)
+check('the wiki does not show opponents', 'FIGHTTEXT' in gm.go(pw(W + fight[len(C):])).text and 'class="foes"' not in gm.text and 'Foe Ambush' not in main(gm, pw(W + grunt[len(C):])))
+refit(**foes())
+check('all rows can be removed', table(gm, fight) is None and 'No opponents have been added' in gm.text)
+
+# The initiative tracker
+I = C + '/fight'
+lurker = note('Ini Lurker', 'x', 'opponent', **stat('dnd5e', Hit_Points='33', Initiative='+2 (12)'))
+sprite = rule('Ini Sprite', 'x', 'opponent', **stat('dnd5e', Hit_Points='19'))
+brawl = note('Ini Brawl', 'x', 'encounter', **foes((2, 'Ini Lurker'), (1, 'Ini Sprite'), (1, 'Ini Stranger')))
+def fighters(b=None):
+    t = (b or gm).go(I).text; out = {}
+    for id, k, v in re.findall(r'name="row\[(f\d+)\]\[(\w+)\]" value="([^"]*)"', t):
+        if k != 'out': out.setdefault(id, {})[k] = html.unescape(v)
+    for id, s in re.findall(r'name="row\[(f\d+)\]\[see\]">(.*?)</select>', t, re.S): out[id]['see'] = re.search(r'value="(\w+)" selected', s)[1]
+    for id in re.findall(r'name="row\[(f\d+)\]\[out\]" value="1" checked', t): out[id]['out'] = '1'
+    return out
+def act(action, change={}, b=None, who='', **kw):
+    b = b or gm; f = fighters(b); by = {r['name']: id for id, r in f.items()}
+    for name, c in change.items(): f[by[name]].update(c)
+    return b.post(I + '/change', I, action=action + by.get(who, ''), version=b.field('version'), **{f'row[{id}][{k}]': v for id, r in f.items() for k, v in r.items()}, **kw)
+def turns(b, path=I + '/now'):
+    t = b.go(path).text
+    return [re.sub('<[^>]+>', '', x).strip() + ('*' if 'aria-current' in a else '') for a, x in re.findall(r'<li([^>]*)>(.*?)</li>', t.split('class="order"')[1])] if 'class="order"' in t else None
+check('players see nothing to start', 'Set up the fight' in main(gm, brawl) and 'Set up the fight' not in main(gm, on_w(brawl)) and 'Initiative</a>' in gm.go(C).text and 'Initiative' not in alice.go(C).text and turns(alice) is None and 'Set up' not in main(alice, I))
+check('players cannot run a fight', all(try_post(b, p, **d) == 404 for b in (alice, olav) for p, d in ((I, {'note': brawl[-12:]}), (I + '/change', {'action': 'end'}))) and olav.go(I).status == 200 and Browser().go(I).path == '/login')
+gm.post(I, brawl, note=brawl[-12:])
+names = [r['name'] for r in fighters().values()]
+check('a fight is set up from an encounter', names[-4:] == ['Ini Lurker 1', 'Ini Lurker 2', 'Ini Sprite', 'Ini Stranger'] and {'Alice', 'Beate'} < set(names) and [r['health'] for r in fighters().values()][-4:] == ['33', '33', '19', ''])
+check('and players do not know yet', turns(alice) is None and 'Initiative' not in alice.go(C).text.split('<main')[0] and alice.go(I + '/now').text == '')
+act('roll')
+r = {x['name']: x for x in fighters().values()}
+check('it rolls for opponents', r['Ini Lurker 1']['init'] == r['Ini Lurker 2']['init'] and 3 <= int(r['Ini Lurker 1']['init']) <= 22 and 1 <= int(r['Ini Stranger']['init']) <= 20 and r['Alice']['init'] == '')
+act('begin', {'Alice': {'init': '30'}, 'Ini Lurker 1': {'init': '25', 'conditions': 'PRONEMARK'}, 'Ini Lurker 2': {'init': '24', 'health': '-7'}, 'Ini Sprite': {'init': '23.5'}, 'Ini Stranger': {'init': '22'}, 'Beate': {'init': '21'}})
+check('round 1 begins', list(x['name'] for x in fighters().values())[:6] == ['Alice', 'Ini Lurker 1', 'Ini Lurker 2', 'Ini Sprite', 'Ini Stranger', 'Beate'] and 'value="26"' in gm.text and 'Health of 33' in gm.text and 'Initiative, round 1' in gm.text)
+check('players see the order, and not who is unknown', turns(bea)[:6] == ['Alice*', 'Unknown', 'Unknown', 'Unknown', 'Unknown', 'Beate you'] and turns(alice)[0] == 'Alice you*' and turns(olav)[0] == 'Alice*' and 'data-mine' in alice.text and 'data-mine' not in bea.text and 'Initiative</a>' in bea.go(C).text)
+def quiet(b): return all(not re.search(r'Ini (?!Brawl)|PRONEMARK|\b(33|26|25|24|23\.5|22|21|30)\b(?!rem)|Health|Conditions|' + lurker[-12:] + '|' + sprite[-12:] + r'|row\[|version"', b.go(p).text.split('<main')[-1]) for p in (I, I + '/now'))
+check('nothing else is sent to them', all(quiet(b) for b in (bea, alice, olav)))
+k = re.search('data-key="(\\w+)"', bea.go(I).text)[1]
+check('their screens ask for changes only', bea.go(I + '/now?have=' + k).status == 204)
+act('next', {'Ini Lurker 2': {'health': '-100'}})
+check('the turn goes on', turns(bea)[:2] == ['Alice', 'Unknown*'] and bea.go(I + '/now?have=' + k).status == 200 and quiet(bea))
+k = re.search('data-key="(\\w+)"', bea.go(I).text)[1]
+act('save', {'Ini Lurker 1': {'health': '-3', 'conditions': 'on fire'}})
+check('a change they may not know of is not noticed', bea.go(I + '/now?have=' + k).status == 204)
+act('save', {'Ini Lurker 2': {'see': 'hidden'}}); act('next')
+check('nor is the turn of someone hidden', turns(bea)[:5] == ['Alice', 'Unknown*', 'Unknown', 'Unknown', 'Beate you'])
+reveal(lurker, '', ids['Alice']); reveal(inside(sprite), '', '0')
+check('a name shows once its note is revealed', turns(alice)[1:3] == ['Ini Lurker 1*', 'Ini Sprite'] and turns(bea)[1:3] == ['Unknown*', 'Ini Sprite'] and inside(sprite) in bea.text and lurker not in bea.text and lurker in alice.text)
+act('save', {'Ini Stranger': {'see': 'name', 'name': 'A Hooded Stranger'}})
+check('or when the game master lets it', turns(bea)[3] == 'A Hooded Stranger')
+gm.post(C + '/view-as', C, **{'as': ids['Beate']})
+check('the game master can look as a player', turns(gm) == turns(bea) and not re.search('Health|on fire|PRONEMARK', main(gm, I)) and 'class="fighters"' not in gm.go(I).text and try_post(gm, I + '/change', action='next') == 404)
+gm.post(C + '/view-as', C, **{'as': ''})
+fighters(); old = gm.field('version'); act('next')
+check('an old page saves nothing', gm.post(I + '/change', I, action='end2', version=old, **{'row[f1][name]': 'LOST'}).status == 422 and 'changed somewhere else' in gm.text and 'LOST' not in gm.text)
+check('a mistake keeps what was written', act('next', {'Alice': {'health': 'lots', 'conditions': 'KEPTWORDS'}}).status == 422 and 'value="lots"' in gm.text and 'KEPTWORDS' in gm.text and 'KEPTWORDS' not in gm.go(I).text)
+act('save', add='Ini Lurker', add_count='2'); act('save', add='<b>Rat</b>')
+check('others can join', [x['name'] for x in fighters().values()][-3:] == ['Ini Lurker 3', 'Ini Lurker 4', '<b>Rat</b>'] and '<b>Rat' not in gm.text)
+act('up:', who='<b>Rat</b>'); check('and be moved', [x['name'] for x in fighters().values()][-2:] == ['<b>Rat</b>', 'Ini Lurker 4'])
+act('save', {'<b>Rat</b>': {'name': ''}, 'Alice': {'out': '1'}})
+check('or leave', '<b>Rat</b>' not in [x['name'] for x in fighters().values()] and not any('Alice' in x for x in turns(bea)))
+check('only one fight at a time', 'already going on' in gm.post(I, brawl, note=brawl[-12:]).text and len(fighters()) > 6)
+check('another campaign knows nothing of it', bea.go(H + '/fight/now').text == '' and 'None, only the player characters' in bea.go(H + '/fight').text and 'Ini Brawl' not in bea.text and try_post(bea, H + '/fight', note=brawl[-12:]) == 404 and bea.go(W + '/fight').status == 404)
+gm.post(I + '/change', I, action='end')
+check('the fight ends', gm.path == brawl and turns(bea) is None and 'Initiative' not in bea.go(C).text.split('<main')[0])
+gm.post(I, I, note='')
+check('a fight without an encounter', {'Alice', 'Beate'} <= {x['name'] for x in fighters().values()} and not any('Ini' in x['name'] for x in fighters().values()))
+act('save', {x['name']: {'name': ''} for x in fighters().values()})
+check('nobody is left to begin', act('begin').status == 422 and 'Add someone' in gm.text)
+gm.post(I + '/change', I, action='end')
+
+# Journals
+J = C + '/journal'
+cora = join('cogm', 'Cora')
+def entry(b, title, body, readers, page=J): b.post(page + '/new', page + '/new', title=title, body=body, readers=readers); return b.path
+def jfiles(): return ''.join(open(f, encoding='utf8').read() for f in glob.glob(MAIL + '/../worlds/midgard/.journals/aesir-rising/*.md'))
+knows1 = note('Jou Known', 'x'); hidden1 = note('Jou Hidden', 'x'); reveal(knows1, '', '0')
+secret = entry(alice, 'My Doubts', 'DOUBTTEXT about [[Jou Known]]', 'me')
+shared = entry(alice, 'The Road North', 'ROADTEXT [[Jou Known]] [[Jou Hidden]] ![[wiki pic.png]] <script>x</script>', 'party')
+plan = entry(alice, 'A Secret Plan', 'PLANTEXT', 'gm')
+def reads(b): t = main(b, J); return [x in t for x in ('My Doubts', 'A Secret Plan', 'The Road North')]
+check('each entry has its own readers', reads(alice) == [True] * 3 and all(reads(b) == [False, True, True] for b in (gm, cora)) and all(reads(b) == [False, False, True] for b in (bea, olav)))
+check('and so do their pages', [[b.go(p).status for p in (secret, plan, shared)] for b in (alice, gm, cora, bea, olav)] == [[200] * 3, [404, 200, 200], [404, 200, 200], [404, 404, 200], [404, 404, 200]] and Browser().go(shared).path == '/login')
+check('an entry for the writer alone is nowhere for a game master', all('DOUBTTEXT' not in b.go(p).text and 'My Doubts' not in b.text and secret not in b.text for b in (gm, cora) for p in (C, J, J + '/names', C + '/search?q=doubttext', C + '/search?q=Doubts', C + '/trash')) and 'My Doubts' in alice.go(C + '/search?q=DOUBTTEXT').text and 'The Road North' in main(bea, C + '/search?q=ROADTEXT') and 'Secret Plan' not in main(bea, C + '/search?q=PLANTEXT'))
+gm.post(C + '/view-as', C, **{'as': ids['Alice']})
+check('also not when they look as the writer', reads(gm) == [False, True, True] and gm.go(secret).status == 404 and gm.go(J + '/new').status == 403 and gm.go(shared + '/edit').status == 403)
+gm.post(C + '/view-as', C, **{'as': ids['Beate']})
+check('and what they see as another player is right', reads(gm) == [False, False, True])
+gm.post(C + '/view-as', C, **{'as': ''})
+t = main(bea, shared)
+check('links lead to what the reader knows', knows1 + '"' in t and 'Jou Hidden' in t and hidden1 not in t and '/image/' not in t and '<script>x' not in t and hidden1 in gm.go(shared).text)
+check('only titles the writer knows are suggested', 'Jou Known' in json.loads(alice.go(J + '/names').text)['notes'] and 'Jou Hidden' not in alice.text and 'wiki pic' not in alice.text)
+check('only the writer can change it', all(try_post(b, shared + p, title='x', body='x', readers='me') == 404 for b in (gm, bea) for p in ('/edit', '/delete')) and gm.go(shared + '/edit').status == 404 and 'Edit</a>' not in main(gm, shared))
+alice.go(shared + '/edit'); h = alice.field('hash')
+alice.post(shared + '/edit', shared + '/edit', title='The Road South', body='SOUTHTEXT', readers='party', hash=h)
+check('an entry can be changed', 'SOUTHTEXT' in bea.go(shared).text and 'The Road South' in main(bea, J))
+check('but not over a newer one', alice.post(shared + '/edit', shared + '/edit', title='Old', body='KEEPME', readers='party', hash=h).status == 422 and 'KEEPME' in alice.text and 'SOUTHTEXT' in bea.go(shared).text)
+check('a reader has to be chosen', alice.post(J + '/new', J + '/new', title='No one', body='NOTLOST').status == 422 and 'NOTLOST' in alice.text and alice.post(J + '/new', J + '/new', title='No one', body='x', readers='all').status == 422)
+check('entries are files', not jfiles() or 'readers: me' in jfiles() and 'author: Alice' in jfiles() and 'DOUBTTEXT' in jfiles())
+gm.post(C + '/reindex', C + '/settings')
+check('and survive a rebuild', reads(gm)[:2] == [False, True] and reads(alice)[:2] == [True, True] and 'Doubts' not in gm.go(C + '/trash').text and bea.go(secret).status == 404)
+alice.post(secret + '/delete', secret + '/edit')
+check('a deleted entry is gone', alice.go(secret).status == 404 and 'DOUBTTEXT' not in jfiles() and 'My Doubts' not in gm.go(C + '/trash').text)
+check('another campaign has its own journal', 'The Road' not in bea.go(H + '/journal').text and bea.go(H + shared[len(C):]).status == 404 and gm.go(W + '/journal').status == 404)
+
+# Comments
+def say(b, path, text): b.post(path + '/comments', path, body=text); return b.status
+def said(b, path): return re.findall(r'<div class="said">(.*?)</div>', b.go(path).text, re.S)
+def cid(b, path, text): return re.search(r'/comments/(\d+)"', b.go(path).text.split(text)[1])[1]
+say(alice, knows1, 'ALICESAYS [[Jou Hidden]] <b>x</b>'); say(olav, knows1, 'OLAVSAYS'); say(gm, knows1, 'GMSAYS [[Jou Hidden]]')
+check('all who see a note share its comments', all(len(said(b, knows1)) == 3 for b in (gm, cora, alice, bea, olav)) and hidden1 in gm.go(knows1).text and hidden1 not in bea.go(knows1).text and '<b>x' not in bea.text and gm.path == knows1)
+check('nobody can comment on what they cannot see', all(try_post(b, hidden1 + '/comments', body='x') == 404 for b in (alice, olav)) and try_post(alice, C + '/note/000000000000/comments', body='x') == 404)
+say(gm, hidden1, 'EARLYWORDS')
+check('comments on a hidden note are hidden with it', 'This note is hidden' in gm.go(hidden1).text and 'This note is hidden' not in gm.go(knows1).text and bea.go(hidden1).status == 404 and 'EARLYWORDS' not in bea.text)
+i = cid(alice, knows1, 'ALICESAYS')
+check('others cannot change a comment', all(try_post(b, f'{knows1}/comments/{i}', body='CHANGED') == 404 for b in (bea, gm)) and try_post(bea, f'{knows1}/comments/{i}', action='delete') == 404 and try_post(alice, f'{hidden1}/comments/{i}', body='x') == 404 and '/comments/' + i not in bea.go(knows1).text)
+alice.post(f'{knows1}/comments/{i}', knows1, body='BETTERWORDS')
+check('the writer can', 'BETTERWORDS' in bea.go(knows1).text and 'ALICESAYS' not in bea.text and ', edited' in bea.text)
+gm.post(f'{knows1}/comments/{cid(gm, knows1, "OLAVSAYS")}', knows1, action='delete'); alice.post(f'{knows1}/comments/{i}', knows1, action='delete', body='')
+check('game masters can delete all, and others their own', len(said(bea, knows1)) == 1 and try_post(bea, knows1 + '/comments', body='  ') == 422 and try_post(bea, knows1 + '/comments', body='x' * 5001) == 422)
+say(bea, inside(sprite), 'SPRITESAYS')
+check('library entries have them too, in each campaign', len(said(gm, inside(sprite))) == 1 and 'SPRITESAYS' not in gm.go(sprite).text and 'id="comments"' not in gm.text and 'id="comments"' not in gm.go(on_w(knows1)).text)
+public(knows1)
+check('the wiki never shows comments', 'Jou Known' in Browser().go(pw(on_w(knows1))).text and all(x not in Browser().go(pw(on_w(knows1))).text for x in ('GMSAYS', 'omment')))
+
+# Messages
+M = C + '/messages'
+alice.post(M, M, body='MSGONE [[Jou Hidden]]'); alice.post(M, M, body='MSGTWO')
+check('game masters are told of new messages', all('Messages, 2 new' in b.go(C).text for b in (gm, cora)) and all('new</a>' not in b.go(C).text and 'MSGONE' not in b.go(M).text for b in (bea,)) and 'Messages</a>' in alice.go(C).text and 'Messages' not in olav.go(C).text and olav.go(M).status == 404)
+aid = M + '/' + ids['Alice']
+check('others cannot open the conversation', all(b.go(p).status == 404 for b in (bea, olav) for p in (aid, M + '/' + ids['Beate'])) and try_post(bea, aid, body='x') == 404 and try_post(olav, M, body='x') == 404 and alice.go(aid).status == 404 and gm.go(M + '/99999').status == 404 and try_post(gm, M, body='x') == 404 and Browser().go(aid).path == '/login')
+check('reading it counts for one game master', len(said(gm, aid)) == 2 and 'Messages</a>' in gm.text and 'Messages, 2 new' in cora.go(C).text and '2 new' in main(cora, M) and '2 new' not in main(gm, M))
+gm.post(aid, aid, body='ANSWER [[Jou Hidden]]')
+check('the player gets the answer', 'Messages, 1 new' in alice.go(C).text and 'ANSWER' in alice.go(M).text and hidden1 not in alice.text and 'Messages</a>' in alice.go(C).text and 'ANSWER' not in bea.go(M).text and 'Messages, 3 new' in cora.go(C).text)
+gm.post(C + '/view-as', C, **{'as': ids['Alice']})
+check('not while looking as a player', gm.go(M).status == 403 and gm.go(aid).status == 403 and 'MSGONE' not in gm.text and try_post(gm, aid, body='x') == 403 and try_post(gm, knows1 + '/comments', body='x') == 403)
+gm.post(C + '/view-as', C, **{'as': ''})
+check('each campaign has its own', 'MSGONE' not in bea.go(H + '/messages/' + ids['Alice']).text and bea.status == 404)
+
+# New since last time
+def news(b): t = b.go(C).text; return dict(re.findall(r'</svg> ([^<]+)</a> <span>([^<]*)</span>', t.split('class="news"')[1].split('</section>')[0])) if 'class="news"' in t else {}
+def caught_up(*who):
+    time.sleep(1.1)
+    for b in who: b.go(C); 'class="news"' in b.text and b.post(C + '/news', C, until=re.search(r'name="until" value="(\d+)"', b.text)[1])
+def rewrite(path, title, body): gm.go(path + '/edit'); gm.post(path + '/edit', path + '/edit', title=title, type='location', scope='world', tags='', aliases='', properties='', body=body, hash=gm.field('hash'))
+old = note('New Old', 'OPENTEXT\n\n:::secret One {#aaaa11}\nDEEP\n\n:::secret Two {#bbbb22}\nDEEPER\n:::\n:::'); reveal(old, '', '0')
+fresh = note('New Fresh', 'x'); never = note('New Never', 'x'); foe = note('New Foe', 'x', 'opponent', **stat('dnd5e', Hit_Points='9')); reveal(foe, '', '0')
+caught_up(alice, bea, olav, gm, cora)
+check('nothing is new after marking it as read', all(news(b) == {} for b in (alice, bea, olav, gm, cora)))
+time.sleep(1.1); reveal(fresh, '', '0'); reveal(never, '', ids['Alice'])
+check('revealed notes are new', news(alice) == {'New Fresh': 'Revealed to you', 'New Never': 'Revealed to you'} and news(bea) == news(olav) == {'New Fresh': 'Revealed to you'} and news(gm) == {})
+reveal(never, '')
+check('hidden again is not', 'New Never' not in alice.go(C).text)
+caught_up(alice, bea, olav); time.sleep(1.1)
+reveal(fresh, '', '0'); reveal(old, 'bbbb22', '0')
+check('nothing is told of what they still cannot see', news(alice) == {} and news(olav) == {})
+reveal(old, 'aaaa11', ids['Alice'])
+check('a revealed passage is new', news(alice) == {'New Old': 'More of it revealed to you'} and news(bea) == {})
+reveal(foe, group(foe, 'Combat'), '0')
+check('and so are statistics', news(bea) == {'New Foe': 'More of it revealed to you'})
+caught_up(alice, bea, olav); time.sleep(1.1)
+rewrite(old, 'New Old', 'OPENTEXT\n\n:::secret One {#aaaa11}\nDEEP changed\n\n:::secret Two {#bbbb22}\nDEEPER\n:::\n:::\n\n:::secret Three\nx\n:::\n\n{{a hint}}')
+check('a change shows only to those who can see it', news(alice) == {'New Old': 'Changed'} and news(bea) == {} and news(olav) == {})
+rewrite(old, 'New Old', 'OPENTEXT and more'); check('a change in the open text shows to all', news(bea) == {'New Old': 'Changed'} and news(gm) == {})
+time.sleep(1.1); rewrite(old, 'New Old', 'OPENTEXT\n'); check('and is gone when it is taken back', news(bea) == {})
+caught_up(alice, bea, gm); time.sleep(1.1)
+say(bea, old, 'hello'); say(gm, never, 'psst'); entry(alice, 'Jou News', 'x', 'party'); entry(alice, 'Jou Private', 'x', 'me'); entry(alice, 'Jou Plan', 'x', 'gm')
+check('comments and journal entries are new to others', news(gm) == {'New Old': 'A new comment by Beate', 'Jou News': 'Journal entry by Alice', 'Jou Plan': 'Journal entry by Alice'} and news(alice) == {'New Old': 'A new comment by Beate'} and news(bea) == {'Jou News': 'Journal entry by Alice'})
+gm.post(C + '/view-as', C, **{'as': '0'}); check('no news while looking as someone else', news(gm) == {}); gm.post(C + '/view-as', C, **{'as': ''})
+new = join('player', 'Nora'); check('someone new does not start with a long list', len(news(new)) <= 3)
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

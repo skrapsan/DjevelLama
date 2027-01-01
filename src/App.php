@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, ImageController, InstallController, MapController, MentionController, NoteController, PictureController, ProviderController, SignUpController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, FightController, ImageController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
+use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
 final class App
 {
@@ -28,6 +28,8 @@ final class App
     public ImageStore $images;
     public Templates $templates;
     public Fields $fields;
+    public Journal $journal;
+    public Talk $talk;
     public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
@@ -74,6 +76,19 @@ final class App
         ['POST', '/admin/users/(\d+)', AdminController::class, 'updateUser'],
         ['GET', '/worlds/new', WorldController::class, 'createForm'],
         ['POST', '/worlds/new', WorldController::class, 'create'],
+        ['GET', '/libraries/new', WorldController::class, 'libraryForm'],
+        ['POST', '/libraries/new', WorldController::class, 'createLibrary'],
+        ['POST', '/(w/[a-z0-9-]+)/share', WorldController::class, 'share'],
+        ['GET', '/(c/[a-z0-9-]+)/rules', LibraryController::class, 'index'],
+        ['POST', '/(c/[a-z0-9-]+)/rules', LibraryController::class, 'change'],
+        // A library as a campaign sees it. Everything that changes the library itself is left out.
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)', LibraryController::class, 'home'],
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/type/([a-z]+)', NoteController::class, 'index'],
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/note/([a-z0-9]{12})', NoteController::class, 'show'],
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/note/([a-z0-9]{12})/print', NoteController::class, 'paper'],
+        ['GET', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/image/([a-z0-9]{12})', ImageController::class, 'show'],
+        ['POST', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/note/([a-z0-9]{12})/reveal', NoteController::class, 'reveal'],
+        ['POST', '/(c/[a-z0-9-]+/rules/[a-z0-9-]+)/note/([a-z0-9]{12})/copy', LibraryController::class, 'copy'],
         ['GET', '/(w/[a-z0-9-]+)/settings', WorldController::class, 'settings'],
         ['POST', '/(w/[a-z0-9-]+)/settings', WorldController::class, 'updateSettings'],
         ['POST', '/(w/[a-z0-9-]+)/wiki', WorldController::class, 'wiki'],
@@ -92,6 +107,25 @@ final class App
         ['POST', '/(c/[a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
         ['POST', '/(c/[a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
         ['POST', '/(c/[a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
+        ['POST', '/(c/[a-z0-9-]+)/news', NewsController::class, 'read'],
+        ['GET', '/(c/[a-z0-9-]+)/journal', JournalController::class, 'index'],
+        ['GET', '/(c/[a-z0-9-]+)/journal/new', JournalController::class, 'form'],
+        ['POST', '/(c/[a-z0-9-]+)/journal/new', JournalController::class, 'save'],
+        ['GET', '/(c/[a-z0-9-]+)/journal/names', JournalController::class, 'names'],
+        ['GET', '/(c/[a-z0-9-]+)/journal/([a-z0-9]{12})', JournalController::class, 'show'],
+        ['GET', '/(c/[a-z0-9-]+)/journal/([a-z0-9]{12})/edit', JournalController::class, 'form'],
+        ['POST', '/(c/[a-z0-9-]+)/journal/([a-z0-9]{12})/edit', JournalController::class, 'save'],
+        ['POST', '/(c/[a-z0-9-]+)/journal/([a-z0-9]{12})/delete', JournalController::class, 'delete'],
+        ['GET', '/(c/[a-z0-9-]+)/messages', TalkController::class, 'messages'],
+        ['POST', '/(c/[a-z0-9-]+)/messages', TalkController::class, 'send'],
+        ['GET', '/(c/[a-z0-9-]+)/messages/(\d+)', TalkController::class, 'messages'],
+        ['POST', '/(c/[a-z0-9-]+)/messages/(\d+)', TalkController::class, 'send'],
+        ['POST', '/(c/[a-z0-9-]+(?:/rules/[a-z0-9-]+)?)/note/([a-z0-9]{12})/comments', TalkController::class, 'comment'],
+        ['POST', '/(c/[a-z0-9-]+(?:/rules/[a-z0-9-]+)?)/note/([a-z0-9]{12})/comments/(\d+)', TalkController::class, 'comment'],
+        ['GET', '/(c/[a-z0-9-]+)/fight', FightController::class, 'show'],
+        ['GET', '/(c/[a-z0-9-]+)/fight/now', FightController::class, 'now'],
+        ['POST', '/(c/[a-z0-9-]+)/fight', FightController::class, 'start'],
+        ['POST', '/(c/[a-z0-9-]+)/fight/change', FightController::class, 'change'],
         ['GET', '/([cw]/[a-z0-9-]+)/trash', TrashController::class, 'index'],
         ['POST', '/([cw]/[a-z0-9-]+)/trash', TrashController::class, 'empty'],
         ['GET', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})', TrashController::class, 'picture'],
@@ -119,6 +153,7 @@ final class App
         ['GET', '/([cw]/[a-z0-9-]+)/new', NoteController::class, 'createForm'],
         ['POST', '/([cw]/[a-z0-9-]+)/new', NoteController::class, 'create'],
         ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})', NoteController::class, 'show'],
+        ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/print', NoteController::class, 'paper'],
         ['GET', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'editForm'],
         ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/edit', NoteController::class, 'update'],
         ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/delete', NoteController::class, 'delete'],
@@ -201,6 +236,8 @@ final class App
             $this->notes = new NoteStore($this->db, $this->markdown, $files, $this->images);
             $this->mentions = new Mentions($this->db, $this->notes, $this->markdown);
             $this->reveals = new Reveals($this->db);
+            $this->journal = new Journal($this->db, $files);
+            $this->talk = new Talk($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->dispatch($method, $path);
@@ -300,6 +337,15 @@ final class App
         require $this->root . "/templates/$template.php";
         $content = ob_get_clean();
         require $this->root . "/templates/$layout.php";
+    }
+
+    /** A template on its own, without a page around it. */
+    public function part(string $template, array $vars): string
+    {
+        extract($vars);
+        ob_start();
+        require $this->root . "/templates/$template.php";
+        return (string) ob_get_clean();
     }
 
     public static function post(string $key): string

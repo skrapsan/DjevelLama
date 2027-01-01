@@ -75,7 +75,7 @@ $focus = $chosen ?? ($today !== null && [$today[0], $today[1]] === [$year, $mont
     <nav class="views" aria-label="View"><?php foreach (['month' => 'Month', 'week' => 'Week', 'day' => 'Day'] as $k => $word): ?><a href="<?= $to($k === 'month' && $chosen === null ? [$year, $month] : $focus, $k) ?>"<?= $k === $view ? ' aria-current="true"' : '' ?>><?= $word ?></a><?php endforeach ?></nav>
     <?php if ($edit): ?><a class="button" href="<?= $addUrl($shown ?? $focus) ?>">New event</a><?php endif ?>
   </div>
-  <?php if (!$ctx['is_world'] && $ctx['id']): $at = $view === 'month' && $chosen === null ? [$year, $month] : $focus; ?>
+  <?php if (!$ctx['is_world'] && !$ctx['is_library'] && $ctx['id']): $at = $view === 'month' && $chosen === null ? [$year, $month] : $focus; ?>
   <ul class="legend" aria-label="Show"><li><a href="<?= $to($at, null, '') ?>"<?= $only === '' ? ' aria-current="true"' : '' ?>>Everything</a></li><li><a class="of-world" href="<?= $to($at, null, 'world') ?>"<?= $only === 'world' ? ' aria-current="true"' : '' ?>><?= e($ctx['world_name']) ?></a></li><li><a class="of-campaign" href="<?= $to($at, null, 'campaign') ?>"<?= $only === 'campaign' ? ' aria-current="true"' : '' ?>><?= e($ctx['name']) ?></a></li></ul>
   <?php endif ?>
   <?php if ($view === 'month'):

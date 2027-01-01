@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
-use DjevelLama\Notes\{CampaignDate, Document, Fields, Hints, NoteDate, NoteException, Pins, Reveals, Secrets, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Encounter, Fields, Hints, NoteDate, NoteException, Pins, Reveals, Secrets, Viewer, WikiLinks};
 
 /** Turns the text of notes into HTML with only what the viewer may see. */
 trait ShowsNotes
@@ -46,6 +46,45 @@ trait ShowsNotes
         return $out;
     }
 
+    /**
+     * The opponents of an encounter, with the fields their game systems add up. Only for game masters.
+     *
+     * @return ?array{rows:list<array{name:string,count:int,note:?array,place:array,url:string,numbers:array<string,float>}>,columns:array<string,array{name:string,system:string,total:float,without:int}>}
+     */
+    private function opponents(array $c, Viewer $v, Document $doc): ?array
+    {
+        if (!$v->seesAll || ($doc->meta['type'] ?? '') !== 'encounter' || !($foes = Encounter::read($doc->meta))) {
+            return null;
+        }
+        $find = $this->finder($c, $v);
+        $rows = array_map(function (array $o) use ($c, $find): array {
+            $hit = $find(WikiLinks::key($o['note']));
+            return ['name' => $hit['title'] ?? $o['note'], 'count' => $o['count'], 'note' => $hit, 'place' => $hit['place'] ?? $c, 'numbers' => [],
+                'url' => $hit !== null ? App::$base . note_path($c, $hit) : ($c['can_edit'] ? App::$base . "/{$c['path']}/new?type=opponent&title=" . rawurlencode($o['note']) : '')];
+        }, $foes);
+        $numbers = $this->app->notes->numbers(array_values(array_unique(array_filter(array_map(fn ($r) => $r['note']['uid'] ?? '', $rows), 'strlen'))));
+        $columns = [];
+        foreach ($rows as &$r) {
+            foreach ($r['note'] === null ? [] : $this->app->fields->used($r['place']) as $id) {
+                $set = $this->app->fields->sets($r['place'])[$id];
+                foreach ($set['totals'] as $field) {
+                    $n = $numbers[$r['note']['uid']][Fields::fieldKey($id, $r['note']['type'], $field)] ?? null;
+                    if ($n !== null) {
+                        $key = "$id|" . Fields::key($field);
+                        $columns[$key] ??= ['name' => $field, 'system' => $set['name'], 'total' => 0.0, 'without' => 0];
+                        $columns[$key]['total'] += $n * $r['count'];
+                        $r['numbers'][$key] = $n;
+                    }
+                }
+            }
+        }
+        unset($r);
+        foreach ($columns as $key => &$column) {
+            $column['without'] = array_sum(array_map(fn ($r) => isset($r['numbers'][$key]) ? 0 : $r['count'], $rows));
+        }
+        return ['rows' => $rows, 'columns' => $columns];
+    }
+
     /** One line of text. A value such as "-" or "3." is not the start of a list. */
     private function value(string $text, callable $resolver): string
     {
@@ -57,16 +96,41 @@ trait ShowsNotes
         return preg_replace('#^<p>(.*)</p>\s*$#s', '$1', $this->app->markdown->html($text, $resolver, $pictures));
     }
 
+    /**
+     * Looks up a name in the campaign and its world first, and then in its rules libraries, starting with the one that is open. What the
+     * viewer cannot see is passed over, so a hidden note never makes a link to a library disappear.
+     *
+     * @return \Closure(string): ?array the note's row, with the address of the library it is in as `at`
+     */
+    private function finder(array $c, Viewer $v): \Closure
+    {
+        $home = $c['campaign'] ?? $c;
+        $libraries = $home['libraries'] ?? [];
+        usort($libraries, fn ($a, $b) => ($b['path'] === $c['path']) <=> ($a['path'] === $c['path']));
+        $places = [$home, ...$libraries];
+        $names = [];
+        return function (string $key) use ($c, $v, $places, &$names): ?array {
+            foreach ($places as $i => $p) {
+                $names[$i] ??= $this->app->notes->names($p);
+                $hit = $names[$i][$key] ?? null;
+                if ($hit !== null && ($v->seesAll || ($p['path'] === $c['path'] ? $v : $p['viewer'])->canSee($hit['uid']))) {
+                    return $hit + ($p['path'] === $c['path'] ? [] : ['at' => $p['path'], 'place' => $p]);
+                }
+            }
+            return null;
+        };
+    }
+
     /** Players see links to hidden or missing notes as plain text, so the two look the same. */
     private function resolver(array $c, Viewer $v): callable
     {
-        $names = $this->app->notes->names($c);
-        return function (string $name) use ($c, $v, $names): ?array {
-            $hit = $names[WikiLinks::key($name)] ?? null;
-            if ($hit !== null && $v->canSee($hit['uid'])) {
+        $find = $this->finder($c, $v);
+        return function (string $name) use ($c, $v, $find): ?array {
+            $hit = $find(WikiLinks::key($name));
+            if ($hit !== null) {
                 return [App::$base . note_path($c, $hit), 'wikilink'];
             }
-            return $v->seesAll ? [App::$base . "/{$c['path']}/new?title=" . rawurlencode($name), 'wikilink missing'] : null;
+            return $v->seesAll && !isset($c['campaign']) ? [App::$base . "/{$c['path']}/new?title=" . rawurlencode($name), 'wikilink missing'] : null;
         };
     }
 
@@ -147,22 +211,22 @@ trait ShowsNotes
             return null;
         }
         $base = App::$base . "/{$c['path']}";
-        $names = $this->app->notes->names($c);
+        $find = $this->finder($c, $v);
         $audiences = $this->audiences($c);
         $pins = [];
         foreach (Pins::read($doc->meta) as $id => $p) {
-            $hit = $p['note'] === '' ? null : $names[WikiLinks::key($p['note'])] ?? null;
-            if (($p['note'] !== '' && !$v->seesAll && ($hit === null || !$v->canSee($hit['uid']))) || ($p['hidden'] && !$v->canSee($uid, $id))) {
+            $hit = $p['note'] === '' ? null : $find(WikiLinks::key($p['note']));
+            if (($p['note'] !== '' && !$v->seesAll && $hit === null) || ($p['hidden'] && !$v->canSee($uid, $id))) {
                 continue;
             }
             // Who is let in by the pin itself, and by its note. Null means there is no such barrier.
             $to = $p['hidden'] ? $reveals[$id] ?? [] : null;
-            $noteTo = $p['note'] === '' ? null : ($hit === null ? [] : $audiences[$hit['uid']] ?? []);
+            $noteTo = $p['note'] === '' ? null : ($hit === null ? [] : (isset($hit['place']) ? $this->audiences($hit['place']) : $audiences)[$hit['uid']] ?? []);
             $pins[$id] = $p + [
                 'title' => $p['label'] !== '' ? $p['label'] : ($hit['title'] ?? $p['note']),
                 'type' => $hit['type'] ?? '',
-                'url' => $hit !== null ? App::$base . note_path($c, $hit) : ($p['note'] !== '' ? "$base/new?title=" . rawurlencode($p['note']) : ''),
-                'choice' => $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
+                'url' => $hit !== null ? App::$base . note_path($c, $hit) : ($p['note'] !== '' && !isset($c['campaign']) ? "$base/new?title=" . rawurlencode($p['note']) : ''),
+                'choice' => isset($hit['at']) ? 'keep' : $hit['uid'] ?? ($p['note'] !== '' ? 'keep' : ''),
                 'to' => $to,
                 'note_hidden' => $noteTo === [] && !$c['is_world'],
                 'state' => $c['is_world'] ? ($hit === null && $p['note'] !== '' ? 'is-missing' : ($to === null ? '' : Reveals::look($to))) : (!$v->seesAll || ($to === null && $noteTo === null) ? '' : ($hit === null && $p['note'] !== '' ? 'is-missing'
@@ -192,6 +256,6 @@ trait ShowsNotes
     /** @return array<string,list<int>> note uid => the users it is revealed to, 0 being the whole party. Only for game masters. */
     private function audiences(array $c): array
     {
-        return $c['can_edit'] ? $this->app->reveals->notes($c) : [];
+        return $c['can_reveal'] ? $this->app->reveals->notes($c) : [];
     }
 }

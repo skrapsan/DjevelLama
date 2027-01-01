@@ -18,5 +18,5 @@
 </ul>
 <details class="danger"><summary>Empty the trash</summary><form method="post" action="<?= url("/{$ctx['path']}/trash") ?>"><?= csrf() ?>
   <input type="hidden" name="ids" value="<?= e(implode(' ', array_keys($items))) ?>">
-  <p>Everything on this page is removed for good, also what <?= $ctx['is_world'] ? 'all the campaigns of ' . e($ctx['world_name']) . ' could use' : 'belonged to ' . e($ctx['world_name']) . ' and other campaigns could use' ?>. This cannot be undone.</p><button>Remove all <?= count($items) ?></button></form></details>
+  <p>Everything on this page is removed for good, also what <?= $ctx['is_library'] ? 'campaigns that use the library could read' : ($ctx['is_world'] ? 'all the campaigns of ' . e($ctx['world_name']) . ' could use' : 'belonged to ' . e($ctx['world_name']) . ' and other campaigns could use') ?>. This cannot be undone.</p><button>Remove all <?= count($items) ?></button></form></details>
 <?php endif ?>
