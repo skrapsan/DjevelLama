@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
-use DjevelLama\Notes\{CampaignDate, Document, Fields, Hints, NoteDate, NoteException, Pins, Reveals, Secrets, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Encounter, Fields, Hints, NoteDate, NoteException, Pins, Reveals, Secrets, Viewer, WikiLinks};
 
 /** Turns the text of notes into HTML with only what the viewer may see. */
 trait ShowsNotes
@@ -44,6 +44,45 @@ trait ShowsNotes
             }
         }
         return $out;
+    }
+
+    /**
+     * The opponents of an encounter, with the fields their game systems add up. Only for game masters.
+     *
+     * @return ?array{rows:list<array{name:string,count:int,note:?array,place:array,url:string,numbers:array<string,float>}>,columns:array<string,array{name:string,system:string,total:float,without:int}>}
+     */
+    private function opponents(array $c, Viewer $v, Document $doc): ?array
+    {
+        if (!$v->seesAll || ($doc->meta['type'] ?? '') !== 'encounter' || !($foes = Encounter::read($doc->meta))) {
+            return null;
+        }
+        $find = $this->finder($c, $v);
+        $rows = array_map(function (array $o) use ($c, $find): array {
+            $hit = $find(WikiLinks::key($o['note']));
+            return ['name' => $hit['title'] ?? $o['note'], 'count' => $o['count'], 'note' => $hit, 'place' => $hit['place'] ?? $c, 'numbers' => [],
+                'url' => $hit !== null ? App::$base . note_path($c, $hit) : ($c['can_edit'] ? App::$base . "/{$c['path']}/new?type=opponent&title=" . rawurlencode($o['note']) : '')];
+        }, $foes);
+        $numbers = $this->app->notes->numbers(array_values(array_unique(array_filter(array_map(fn ($r) => $r['note']['uid'] ?? '', $rows), 'strlen'))));
+        $columns = [];
+        foreach ($rows as &$r) {
+            foreach ($r['note'] === null ? [] : $this->app->fields->used($r['place']) as $id) {
+                $set = $this->app->fields->sets($r['place'])[$id];
+                foreach ($set['totals'] as $field) {
+                    $n = $numbers[$r['note']['uid']][Fields::fieldKey($id, $r['note']['type'], $field)] ?? null;
+                    if ($n !== null) {
+                        $key = "$id|" . Fields::key($field);
+                        $columns[$key] ??= ['name' => $field, 'system' => $set['name'], 'total' => 0.0, 'without' => 0];
+                        $columns[$key]['total'] += $n * $r['count'];
+                        $r['numbers'][$key] = $n;
+                    }
+                }
+            }
+        }
+        unset($r);
+        foreach ($columns as $key => &$column) {
+            $column['without'] = array_sum(array_map(fn ($r) => isset($r['numbers'][$key]) ? 0 : $r['count'], $rows));
+        }
+        return ['rows' => $rows, 'columns' => $columns];
     }
 
     /** One line of text. A value such as "-" or "3." is not the start of a list. */

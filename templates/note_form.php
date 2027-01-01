@@ -20,6 +20,12 @@
     <small>Only used by maps. Upload it here or under <a href="<?= url("/{$ctx['path']}/images") ?>">Images</a>. Save the note, and then add pins on the map itself.</small>
     <small>Need a map? Make one with <a href="https://watabou.itch.io/" target="_blank" rel="noopener">watabou's free map generators</a> (opens in a new tab), save it as a PNG picture and upload it here.</small>
   </div>
+  <fieldset class="foe-rows" data-only="encounter"><legend>Opponents</legend>
+    <?php foreach ([...$in['opponents'], ...array_fill(0, 3, ['note' => '', 'count' => ''])] as $o): ?><div class="foe-row"><label>Count <input type="number" name="foe_count[]" value="<?= e($o['count']) ?>" min="1" max="999" placeholder="1"></label>
+    <label>Name <input name="foe[]" value="<?= e($o['note']) ?>" maxlength="150" list="foes" autocomplete="off"></label></div>
+    <?php endforeach ?><datalist id="foes"></datalist>
+    <small>Only used by encounters, and only seen by game masters. Write the title of an opponent<?= $ctx['libraries'] ? ', also one from your rules libraries' : '' ?>. Empty a name to remove it. Their statistics are added up in the encounter.</small>
+  </fieldset>
   <?php $dateOpen = in_array($in['type'], ['event', 'session'], true) || $in['first_day'] . $in['first_month'] . $in['first_year'] !== '' || $lostCalendar; ?>
   <details class="date-fields"<?= $dateOpen ? ' open' : '' ?><?php if ($today): ?> data-today="<?= e(json_encode(array_filter($today, 'strlen'))) ?>"<?php endif ?>><summary>Date</summary>
     <?php if ($lostCalendar): ?><p>This note has a date in a calendar that was deleted or cannot be read. It is kept unless you write a new one.</p><?php endif ?>

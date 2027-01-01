@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use DjevelLama\Db;
-use DjevelLama\Notes\{Document, Fields, Markdown, Secrets, StandardTags, Systems, Types, WikiLinks, WorldFiles};
+use DjevelLama\Notes\{Document, Encounter, Fields, Markdown, NoteException, Secrets, StandardTags, Systems, Types, WikiLinks, WorldFiles};
 
 $fail = 0;
 $check = function (string $name, bool $ok) use (&$fail): void {
@@ -206,6 +206,22 @@ $mails = [];
 $accepts = true;
 $sent = (new DjevelLama\Mailer($settings))->send('to@example.com', 'Hi', 'Text');
 $check('email: sent once when the web host refuses a return address', $sent && count($mails) === 2 && count($mails[1]) === 4 && $mails[1] === array_slice(array_values($mails[0]), 0, 4) && $mails[1][3]['From'] === 'DjevelLama <gm@example.com>');
+
+$foes = [['note' => 'Goblin', 'count' => 3], ['note' => 'Ogre', 'count' => 1]];
+$check('encounter: reads what the form writes', Encounter::check(Encounter::fromForm(['[[Goblin|goblins]]', ' ', 'Ogre', ['x']], ['3', '9', '', '1'])) === $foes && Encounter::read(['opponents' => $foes]) === $foes);
+$check('encounter: reads files written by hand', Encounter::read(['opponents' => ['[[Goblin]]', ['note' => 'Ogre', 'count' => 'many'], ['count' => 2], 'a|b', ['note' => 12, 'count' => 5000], ['note' => ['x']]]])
+    === [['note' => 'Goblin', 'count' => 1], ['note' => 'Ogre', 'count' => 1], ['note' => '12', 'count' => 999]] && Encounter::read(['opponents' => 'Goblin']) === []);
+foreach ([['Goblin', '0'], ['Goblin', '1.5'], ['Goblin', 'x'], ['a]b', '1'], ['Goblin', '1000']] as [$name, $count]) {
+    try {
+        Encounter::check(Encounter::fromForm([$name], [$count]));
+        $check("encounter: refuses $count $name", false);
+    } catch (NoteException) {
+        $check("encounter: refuses $count $name", true);
+    }
+}
+foreach (Systems::all() as $id => $set) {
+    $check("totals: $id has the fields it adds up", $set['totals'] && !array_diff($set['totals'], Fields::fieldsOf($set, 'opponent')));
+}
 
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 

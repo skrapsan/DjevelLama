@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{CampaignDate, Document, Fields, Hints, ImageStore, NoteDate, NoteException, Pins, Reveals, Secrets, Types, Viewer, WikiLinks};
+use DjevelLama\Notes\{CampaignDate, Document, Encounter, Fields, Hints, ImageStore, NoteDate, NoteException, Pins, Reveals, Secrets, Types, Viewer, WikiLinks};
 
 final class NoteController extends Controller
 {
@@ -83,11 +83,54 @@ final class NoteController extends Controller
             'stats' => $this->stats($c, $c['viewer'], $note, $doc, $resolver, $reveals ?? []),
             'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals ?? []) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $c['viewer']) : null,
+            'foes' => $this->opponents($c, $c['viewer'], $doc),
             'when' => $this->when($c, $doc),
             'played' => $note['type'] === 'session' ? self::realDate($doc->meta['played'] ?? '') : null,
             'choices' => $note['type'] === 'map' && $c['can_edit'] ? $tree->flat() : [],
             'body' => $this->renderNodes(Secrets::parse($doc->body), $c, $c['viewer'], $uid, $resolver, $pictures, $reveals),
             'onMaps' => $onMaps, 'backlinks' => array_filter($backlinks, fn ($b) => !in_array($b['uid'], array_column($onMaps, 'uid'), true))]);
+    }
+
+    /** A note for paper, with what the viewer can see and nothing else. An encounter is followed by its opponents. */
+    public function paper(string $slug, string $uid): void
+    {
+        $c = $this->campaign($slug);
+        $note = $this->note($c, $uid);
+        if (!$c['viewer']->canSee($uid)) {
+            throw App::notFound();
+        }
+        try {
+            [$doc] = $this->app->notes->read($c, $note);
+            $parts = [$this->onPaper($c, $note, $doc)];
+            $foes = $this->opponents($c, $c['viewer'], $doc);
+            $done = [$uid => true];
+            foreach ($foes['rows'] ?? [] as $r) {
+                if ($r['note'] !== null && !isset($done[$r['note']['uid']])) {
+                    $done[$r['note']['uid']] = true;
+                    $place = $r['place'];
+                    if ($place['is_library'] && !$place['is_world']) {
+                        $place['campaign'] = $c['campaign'] ?? $c;
+                    }
+                    $foe = $this->note($place, $r['note']['uid']);
+                    $parts[] = $this->onPaper($place, $foe, $this->app->notes->read($place, $foe)[0]);
+                }
+            }
+        } catch (NoteException $e) {
+            throw new HttpError(500, $c['is_gm'] ? $e->getMessage() : 'This note cannot be read right now. Tell your game master.');
+        }
+        $this->app->render('print', ['title' => $note['title'], 'parts' => $parts, 'foes' => $foes, 'back' => "/$slug/note/$uid", 'secrets' => $c['viewer']->seesAll && !$c['is_world']], 'print_layout');
+    }
+
+    private function onPaper(array $c, array $note, Document $doc): array
+    {
+        $v = $c['viewer'];
+        $c = ['can_edit' => false, 'can_reveal' => false] + $c;
+        $resolver = $this->resolver($c, $v);
+        $pictures = $this->pictures($c, $v);
+        // A picture that waits until it is scrolled to would be missing on paper.
+        $now = fn (string $html): string => str_replace(' loading="lazy"', '', $html);
+        return ['note' => $note, 'ctx' => $c, 'stats' => ['rest' => []] + $this->stats($c, $v, $note, $doc, $resolver, []), 'props' => array_map($now, $this->properties($doc, $resolver, $pictures)),
+            'map' => $note['type'] === 'map' ? $this->map($c, $v, $note['uid'], $doc, []) : null, 'body' => $now($this->renderNodes(Secrets::parse($doc->body), $c, $v, $note['uid'], $resolver, $pictures, null))];
     }
 
     public function createForm(string $slug): void
@@ -105,7 +148,7 @@ final class NoteController extends Controller
         }
         $this->form($c, null, self::dateFields($first, '') + ['type' => $type, 'title' => mb_substr(App::query('title'), 0, 150), 'parent' => $parent['uid'] ?? '',
             'scope' => ($parent['campaign_id'] ?? null) !== null ? 'campaign' : Types::defaultScope($type),
-            'aliases' => '', 'image' => '', 'hash' => '', 'stats' => []] + $this->app->templates->get($c, $type));
+            'aliases' => '', 'image' => '', 'hash' => '', 'stats' => [], 'opponents' => []] + $this->app->templates->get($c, $type));
     }
 
     public function create(string $slug): void
@@ -214,9 +257,10 @@ final class NoteController extends Controller
     {
         $c = $this->campaignAsGm($slug);
         $images = $this->app->images->all($c);
-        $titles = array_merge(...array_map(fn ($x) => array_column($this->app->notes->names($x), 'title'), [$c, ...$c['libraries']]));
+        $names = array_merge(...array_map(fn ($x) => array_values($this->app->notes->names($x)), [$c, ...$c['libraries']]));
+        $titles = fn (array $rows): array => array_values(array_unique(array_column($rows, 'title')));
         header('Content-Type: application/json');
-        echo json_encode(['notes' => array_values(array_unique($titles)),
+        echo json_encode(['notes' => $titles($names), 'opponents' => $titles(array_filter($names, fn ($n) => $n['type'] === 'opponent')),
             'images' => array_column(array_values($images), 'name'),
             'pictures' => (object) array_map(fn ($i) => App::$base . "/{$c['path']}/image/{$i['uid']}", $images)], JSON_THROW_ON_ERROR);
     }
@@ -243,10 +287,11 @@ final class NoteController extends Controller
             $in[$k] = App::post($k);
         }
         $in['stats'] = Fields::fromForm($_POST['stats'] ?? []);
+        $in['opponents'] = Encounter::fromForm($_POST['foe'] ?? [], $_POST['foe_count'] ?? []);
         try {
             $props = Document::readProperties($in['properties']);
             $split = fn (string $s): array => (new Document(['x' => $s], ''))->list('x');
-            $uid = $this->app->notes->save($c, $note, ['aliases' => $split($in['aliases']), 'tags' => $split($in['tags']), 'properties' => $props,
+            $uid = $this->app->notes->save($c, $note, ['aliases' => $split($in['aliases']), 'tags' => $split($in['tags']), 'properties' => $props, ...$in['type'] === 'encounter' && isset($_POST['foe']) ? ['opponents' => Encounter::check($in['opponents'])] : ['opponents' => null],
                 'game_date' => $date = $this->dateFrom($c, $note, $in), 'played' => $in['type'] === 'session' ? $in['played'] : ''] + $in, $in['hash']);
         } catch (NoteException $e) {
             http_response_code(422);
@@ -440,7 +485,7 @@ final class NoteController extends Controller
     private static function toForm(Document $doc, array $note): array
     {
         return ['type' => $note['type'], 'title' => $note['title'], 'parent' => (string) $note['parent_uid'], 'scope' => $note['campaign_id'] === null ? 'world' : 'campaign',
-            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $doc->propertyLines(), 'body' => $doc->body, 'stats' => $doc->stats(),
+            'aliases' => implode(', ', $doc->list('aliases')), 'tags' => implode(', ', $doc->list('tags')), 'properties' => $doc->propertyLines(), 'body' => $doc->body, 'stats' => $doc->stats(), 'opponents' => Encounter::read($doc->meta),
             'image' => is_string($doc->meta['image'] ?? null) ? $doc->meta['image'] : ''];
     }
 

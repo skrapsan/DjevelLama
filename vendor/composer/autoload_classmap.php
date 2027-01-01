@@ -91,6 +91,7 @@ return array(
     'DjevelLama\\Notes\\Calendar' => $baseDir . '/src/Notes/Calendar.php',
     'DjevelLama\\Notes\\CampaignDate' => $baseDir . '/src/Notes/CampaignDate.php',
     'DjevelLama\\Notes\\Document' => $baseDir . '/src/Notes/Document.php',
+    'DjevelLama\\Notes\\Encounter' => $baseDir . '/src/Notes/Encounter.php',
     'DjevelLama\\Notes\\Fields' => $baseDir . '/src/Notes/Fields.php',
     'DjevelLama\\Notes\\Hints' => $baseDir . '/src/Notes/Hints.php',
     'DjevelLama\\Notes\\ImageCleaner' => $baseDir . '/src/Notes/ImageCleaner.php',

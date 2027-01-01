@@ -154,6 +154,18 @@ final class NoteStore
         return $out;
     }
 
+    /** The numbers in the fields of some notes, for game masters. @param list<string> $uids @return array<string,array<string,float>> uid => field key => number */
+    public function numbers(array $uids): array
+    {
+        $out = [];
+        if ($uids) {
+            foreach ($this->db->all('SELECT n.uid, s.field_key, s.number FROM {note_stats} s JOIN {notes} n ON n.id = s.note_id WHERE s.number IS NOT NULL AND n.uid IN (' . implode(',', array_fill(0, count($uids), '?')) . ')', $uids) as $r) {
+                $out[$r['uid']][$r['field_key']] = (float) $r['number'];
+            }
+        }
+        return $out;
+    }
+
     /** @param list<array> $notes rows that the viewer can see @return array<string,list<string>> uid => tags */
     public function tags(array $c, array $notes): array
     {
@@ -237,6 +249,9 @@ final class NoteStore
             }
             if ($in['type'] === 'map') {
                 $doc->meta['image'] = $in['image'] === '' ? [] : $in['image'];
+            }
+            if ($in['type'] === 'encounter' && isset($in['opponents'])) {
+                $doc->meta['opponents'] = $in['opponents'];
             }
             if (array_key_exists('game_date', $in)) {
                 $doc->meta['game_date'] = $in['game_date']?->toArray() ?? [];
@@ -709,6 +724,14 @@ final class NoteStore
                 } else {
                     $chunks[$at] .= "\n" . $pin['label'];
                 }
+            }
+        }
+        if ($doc->meta['type'] === 'encounter') {
+            foreach (Encounter::read($doc->meta) as $o) {
+                // Nobody can be let in by this key, so only those who see everything find it.
+                $key = WikiLinks::key($o['note']);
+                $links[Secrets::UNKEYED . "|$key"] = [$key, Secrets::UNKEYED];
+                $chunks[Secrets::UNKEYED] = ltrim(($chunks[Secrets::UNKEYED] ?? '') . "\n" . $o['note']);
             }
         }
         Secrets::walk(Secrets::parse($doc->body), function (array $node, string $path) use (&$chunks, $addLinks): void {

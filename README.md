@@ -21,6 +21,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Whole notes or single passages can be hidden, then revealed to the party or to chosen players
 - Shared worlds: several campaigns can use one world, each with its own reveals and sessions
 - Worlds can be written on their own, by their owner and the editors they add
+- Encounters with their opponents counted and added up, ready to print
 - Rules libraries with spells, items and opponents that campaigns in any world can use
 - A public wiki for each world, if you turn it on, with only what you have revealed to everyone
 - Four roles per campaign: game master, co-game master, player and observer
@@ -155,6 +156,16 @@ Choose a **Parent note** in the editor, or use **Add a child note** on the note 
 The file's properties store the place as `parent`, the other note's `id`, and `order`. The sidebar switch between **Tree** and **By type** is remembered for each user.
 
 A revealed note under a hidden one appears at the top level for players, so the hidden parent stays secret. Reveals do not carry over from parent to child.
+
+## Encounters
+
+In the editor, an encounter has rows for its opponents: how many, and the title of a note. It is found like a link, so it can also be in the world or in a rules library. The encounter then lists its opponents and adds up fields such as XP and hit points for all of them. An opponent without a number in a field is counted as missing below the total. Only game masters see the list and the totals, also when the encounter is revealed.
+
+To choose which fields are added up, open **Fields**, the game system, and **Totals in encounters**. A total uses the first number in the field, so "7 (2d6)" counts as 7. DjevelLama does not work out how hard an encounter is.
+
+**Print** on a note opens it on a plain page for paper, with what you can read yourself. An encounter is followed by each of its opponents. For something to hand to players, first choose **See the campaign as**.
+
+The rows are stored as `opponents` in the file, each with `note` and `count`. What is added up is `totals` in the file of the set of fields.
 
 ## Rules libraries
 

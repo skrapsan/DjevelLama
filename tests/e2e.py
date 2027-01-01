@@ -1245,6 +1245,45 @@ check('what was revealed is remembered, and nothing is open', 'BOLTTEXT' in alic
 gm.post(bolt + '/delete', bolt + '/edit')
 check('a deleted entry is gone', alice.go(inside(bolt)).status == 404 and inside(bolt) not in alice.go(caster).text and 'Fire Bolt' not in alice.go(A + '/type/ability').text and 'Spells' not in main(alice, A))
 
+# Encounters
+def foes(*rows): return {'foe[]': [n for _, n in rows] + [''], 'foe_count[]': [str(k) for k, _ in rows] + ['']}
+def table(b, path): return [re.sub(r'\s+', ' ', re.sub('<[^>]+>', ' ', r)).strip() for r in re.findall(r'<tr>.*?</tr>', main(b, path).split('class="foes"')[1].split('</section>')[0], re.S)] if 'class="foes"' in main(b, path) else None
+grunt = note('Foe Grunt', 'GRUNTBODY', 'opponent', **stat('dnd5e', XP='50', Hit_Points='7 (2d6)', Armor_Class='15'))
+chief = note('Foe Chief', 'CHIEFBODY\n\n:::secret Plan\nCHIEFPLAN\n:::', 'opponent', 'campaign', **stat('dnd5e', XP='1,100'))
+beast = rule('Foe Beast', 'BEASTBODY', 'opponent', **stat('dnd5e', XP='200', Hit_Points='30'))
+fight = note('Foe Ambush', 'FIGHTTEXT', 'encounter', **foes((3, 'foe grunt'), (1, '[[Foe Chief]]'), (2, 'Foe Beast'), (4, 'Foe Nobody')))
+check('an encounter adds up its opponents', table(gm, fight) == ['Count Name XP Hit Points', '3 Foe Grunt 50 7', '1 Foe Chief 1,100 –', '2 Foe Beast 200 30', '4 Foe Nobody – –', '10 In all 1,650 4 not counted 81 5 not counted'])
+check('and links to them', all(x in main(gm, fight) for x in (grunt + '"', chief + '"', inside(beast) + '"', 'new?type=opponent&amp;title=Foe%20Nobody')) and 'Foe Ambush' in main(gm, grunt).split('Linked from')[1] and 'Foe Ambush' in main(gm, inside(beast)).split('Linked from')[1] and 'Foe Ambush</a>' in main(gm, C + '/search?q=nobody'))
+for p in (fight, grunt): reveal(p, '', '0')
+def knows(b): return any(re.search('class="foes"|Foe Chief|Foe Beast|Foe Nobody|1,650|Only game masters', x) for x in (main(b, fight), b.go(fight + '/print').text)) or 'Foe Ambush' in main(b, grunt) or any('Foe Ambush' in main(b, C + '/search?q=' + q) for q in ('grunt', 'nobody', 'chief'))
+check('players never see the list', all('FIGHTTEXT' in main(b, fight) and not knows(b) for b in (alice, bea, olav)))
+gm.post(C + '/view-as', C, **{'as': '0'})
+check('nor does a game master who looks as they do', 'FIGHTTEXT' in main(gm, fight) and not knows(gm))
+gm.post(C + '/view-as', C, **{'as': ''})
+t = gm.go(fight + '/print').text
+check('it prints with its opponents', all(t.count(x) == 1 for x in ('FIGHTTEXT', 'GRUNTBODY', 'CHIEFBODY', 'CHIEFPLAN', 'BEASTBODY', '15</dd>')) and 'name="secret"' not in t and '<form' not in t and 'secrets included' in t and 'class="rail"' not in t)
+reveal(chief, '', ids['Alice'])
+check('a player prints only what they can read', 'CHIEFBODY' in alice.go(chief + '/print').text and 'CHIEFPLAN' not in alice.text and 'Plan' not in alice.text and '1,100' not in alice.text and 'secrets included' not in alice.text and bea.go(chief + '/print').status == 404 and alice.go(inside(beast) + '/print').status == 404 and gm.go(inside(beast) + '/print').status == 200 and Browser().go(fight + '/print').path == '/login')
+gm.go(fight + '/edit')
+check('the editor has the rows', re.findall(r'name="foe\[\]" value="([^"]*)"', gm.text) == ['foe grunt', 'Foe Chief', 'Foe Beast', 'Foe Nobody', '', '', ''] and 'Foe Beast' in json.loads(gm.go(C + '/names').text)['opponents'] and 'Foe Ambush' not in json.loads(gm.text)['opponents'])
+def refit(**kw): gm.go(fight + '/edit'); return gm.post(fight + '/edit', **{'title': 'Foe Ambush', 'type': 'encounter', 'scope': 'world', 'tags': '', 'aliases': '', 'properties': '', 'body': 'FIGHTTEXT', 'hash': gm.field('hash'), **kw})
+check('a wrong count is refused', refit(**foes((0, 'Foe Grunt'), (2, 'Foe Beast'))).status == 422 and 'from 1 to 999' in gm.text and 'value="Foe Beast"' in gm.text)
+refit(**foes((5, 'Foe Grunt')))
+check('rows can be changed', table(gm, fight)[1:] == ['5 Foe Grunt 50 7', '5 In all 250 35'])
+refit()
+check('a form without rows keeps them', table(gm, fight)[1] == '5 Foe Grunt 50 7')
+check('a player cannot change totals', try_post(alice, F + '/dnd5e', action='totals') == 404)
+gm.post(F + '/dnd5e', action='totals', hash=gm.go(F + '/dnd5e').field('hash'), **{'total[]': ['Armor Class', 'Nonsense']})
+check('the game master chooses what is added up', table(gm, fight) == ['Count Name Armor Class', '5 Foe Grunt 15', '5 In all 75'] and 'value="Armor Class" checked' in gm.go(F + '/dnd5e').text and 'value="XP">' in gm.text)
+gm.post(F + '/dnd5e', action='totals', hash=gm.go(F + '/dnd5e').field('hash'))
+check('or nothing', table(gm, fight)[0] == 'Count Name')
+gm.post(C + '/reindex', C + '/settings')
+check('encounters survive a rebuild', table(gm, fight)[1] == '5 Foe Grunt' and not knows(alice))
+public(fight); public(grunt)
+check('the wiki does not show opponents', 'FIGHTTEXT' in gm.go(pw(W + fight[len(C):])).text and 'class="foes"' not in gm.text and 'Foe Ambush' not in main(gm, pw(W + grunt[len(C):])))
+refit(**foes())
+check('all rows can be removed', table(gm, fight) is None and 'No opponents have been added' in gm.text)
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

@@ -174,6 +174,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Notes\\Calendar' => __DIR__ . '/../..' . '/src/Notes/Calendar.php',
         'DjevelLama\\Notes\\CampaignDate' => __DIR__ . '/../..' . '/src/Notes/CampaignDate.php',
         'DjevelLama\\Notes\\Document' => __DIR__ . '/../..' . '/src/Notes/Document.php',
+        'DjevelLama\\Notes\\Encounter' => __DIR__ . '/../..' . '/src/Notes/Encounter.php',
         'DjevelLama\\Notes\\Fields' => __DIR__ . '/../..' . '/src/Notes/Fields.php',
         'DjevelLama\\Notes\\Hints' => __DIR__ . '/../..' . '/src/Notes/Hints.php',
         'DjevelLama\\Notes\\ImageCleaner' => __DIR__ . '/../..' . '/src/Notes/ImageCleaner.php',

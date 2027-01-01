@@ -14,7 +14,7 @@
   <?php elseif ($note['type'] === 'map' && $ctx['can_edit']): ?><p class="map-area">This map has no picture yet. <a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/edit") ?>">Choose one</a>, and then you can put pins on it.</p>
   <?php endif ?>
   <?php if ($cal): ?><div class="map-area"><?php require __DIR__ . '/calendar.php' ?></div><?php endif ?>
-  <div class="prose"><?php $stat = 'open'; require __DIR__ . '/stats.php' ?><?= $body ?><?php $stat = 'hidden'; require __DIR__ . '/stats.php' ?><?php if ($hints): ?><p class="quiet">This note has <?= $hints === 1 ? 'one hint' : "$hints hints" ?> from its template left to fill in. Only <a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/edit") ?>">the editor</a> shows them.</p><?php endif ?></div>
+  <div class="prose"><?php if ($foes): require __DIR__ . '/opponents.php'; elseif ($note['type'] === 'encounter' && $ctx['can_edit']): ?><p class="quiet">No opponents have been added. <a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/edit") ?>">Add them in the editor</a> to see their totals.</p><?php endif; $stat = 'open'; require __DIR__ . '/stats.php' ?><?= $body ?><?php $stat = 'hidden'; require __DIR__ . '/stats.php' ?><?php if ($hints): ?><p class="quiet">This note has <?= $hints === 1 ? 'one hint' : "$hints hints" ?> from its template left to fill in. Only <a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/edit") ?>">the editor</a> shows them.</p><?php endif ?></div>
   <aside>
     <?php if ($ctx['is_world'] && $ctx['is_library']): ?>
     <section><h2>Read it in</h2><?php if ($campaigns): ?><ul><?php foreach ($campaigns as $x): ?><li><a href="<?= url("/c/{$x['slug']}/rules/{$ctx['world_slug']}/note/{$note['uid']}") ?>"><?= e($x['name']) ?></a></li><?php endforeach ?></ul><?php else: ?><p class="quiet">Players see it in campaigns that use this library, as their game masters decide.</p><?php endif ?></section>
@@ -56,6 +56,7 @@
     <?php if ($backlinks): ?><ul><?php foreach ($backlinks as $b): ?><li><a href="<?= url(note_path($ctx, $b)) ?>"><?= icon($b['type'], true) ?> <?= e($b['title']) ?></a></li><?php endforeach ?></ul>
     <?php else: ?><p class="quiet">No other notes link here<?= $ctx['can_edit'] || $ctx['can_reveal'] ? '' : ' that you know of' ?>.</p><?php endif ?>
     <?php if ($ctx['can_edit']): ?><a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/mentions") ?>">Find missing links</a><?php endif ?></section>
+    <?php if ($note['type'] !== 'calendar'): ?><section><a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/print") ?>">Print<?= $foes ? ' with opponents' : '' ?></a></section><?php endif ?>
     <?php if ($ctx['can_edit']): ?><section><a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/history") ?>">Earlier versions</a></section><?php endif ?>
   </aside>
 </article>

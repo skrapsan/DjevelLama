@@ -44,7 +44,19 @@ final class FieldController extends Controller
     public function update(string $slug, string $id): void
     {
         $c = $this->campaignAsGm($slug);
-        if (!$this->set($c, $id)['own']) {
+        $set = $this->set($c, $id);
+        if (App::post('action') === 'totals') {
+            try {
+                $this->app->fields->saveTotals($c, $id, array_filter((array) ($_POST['total'] ?? []), 'is_string'), App::post('hash'));
+            } catch (NoteException $e) {
+                http_response_code(422);
+                $this->show($slug, $id, $e->getMessage());
+                return;
+            }
+            App::flash('Saved what encounters add up.');
+            throw new Redirect("/$slug/fields/$id");
+        }
+        if (!$set['own']) {
             throw App::notFound();
         }
         $delete = App::post('action') === 'delete';

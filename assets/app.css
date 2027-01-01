@@ -660,3 +660,47 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .library .check .quiet { font-weight: 400; }
 .in-libraries { margin-top: 2rem; }
 .in-libraries ul { list-style: none; padding: 0; margin: .4rem 0 0; }
+
+/* Encounters */
+.foe-rows { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: .6rem; min-width: 0; }
+.foe-row { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: .8rem; }
+.foes { font-family: var(--sans); margin-bottom: 1.6rem; }
+.foes h2 { margin-top: 0; }
+.foes table { width: auto; min-width: min(100%, 24rem); margin: 0; }
+.foes :is(th, td) { text-align: left; vertical-align: baseline; }
+.foes .count { text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+.foes tbody th { font: 600 1.2rem var(--serif); }
+.foes tfoot :is(th, td) { border-top: 2px solid var(--ink); border-bottom: 0; font-weight: 700; }
+
+.totals .tag-picks { border: 0; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .4rem; max-width: 60rem; }
+
+/* Paper */
+:root:has(.paper) { color-scheme: light; }
+.paper { background: #fff; }
+.paper main { max-width: 46rem; }
+.paper .note { display: block; }
+.paper-bar { max-width: 46rem; margin: 0 auto; padding: 1.2rem 1.5rem 0; display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; }
+.paper-bar p { flex-basis: 100%; margin: 0; color: var(--quiet); }
+.paper .foe { margin-top: 2rem; padding-top: 1rem; border-top: 2px solid var(--ink); }
+.paper .foe > h2 { margin-top: 0; }
+.paper .props { font-family: var(--sans); display: flex; flex-wrap: wrap; gap: .25rem 1.6rem; }
+.paper .props div { display: flex; gap: .5em; }
+.paper .props dt { font-weight: 700; }
+.paper .props dd { margin: 0; }
+@media print {
+  :root { color-scheme: light; }
+  body { background: #fff; font-size: 10.5pt; }
+  body.has-rail { display: block; }
+  .skip, .top, .rail, .banner, .flash, .paper-bar, .map-tools, .foes > small, .note aside, .head .button, details.reveal form, details.danger { display: none !important; }
+  .has-rail main, .paper main, main { max-width: none; padding: 0; }
+  .note { display: block; }
+  a { color: inherit; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  /* The whole map, also when it is zoomed in on the screen. */
+  .map.is-live { aspect-ratio: auto; min-height: 0; max-height: none; }
+  .map.is-live .stage { position: relative; width: 100% !important; transform: none !important; }
+  /* Browsers leave out backgrounds on paper, so a secret gets a line down its side instead. */
+  .secret, .secret:is(.is-hidden, .to-some, .to-party, .to-everyone) > :not(.secret, blockquote) { background: none; box-shadow: none; }
+  .secret { padding: 0 0 0 .8rem; border-left: 2pt dashed var(--tone); border-radius: 0; }
+  tr, img, .stats dl > div, .stats .secret { break-inside: avoid; }
+}

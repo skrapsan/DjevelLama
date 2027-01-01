@@ -637,3 +637,26 @@ document.querySelectorAll('.tag-field').forEach(field => {
   field.querySelectorAll('[data-for]').forEach(c => { c.hidden = false; });
   show();
 });
+
+// Opponents of an encounter: names to choose from, and always an empty row.
+document.querySelectorAll('.foe-rows').forEach(rows => {
+  const names = () => [...rows.querySelectorAll('[name="foe[]"]')];
+  rows.addEventListener('focusin', async () => {
+    try {
+      const { opponents } = await (await fetch(rows.closest('form').dataset.names)).json();
+      rows.querySelector('datalist').append(...opponents.map(n => new Option(n, n)));
+    } catch { /* The names can still be written. */ }
+  }, { once: true });
+  rows.addEventListener('input', () => {
+    const last = names().at(-1);
+    if (last.value.trim() === '') return;
+    const row = last.closest('.foe-row'), next = row.cloneNode(true);
+    next.querySelectorAll('input').forEach(i => { i.value = ''; });
+    row.after(next);
+  });
+});
+
+document.querySelectorAll('[data-print]').forEach(button => {
+  button.hidden = false;
+  button.addEventListener('click', () => window.print());
+});
