@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments and messages work. Random tables, export and import, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages and export work. Random tables, import, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -28,6 +28,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - A list of what is new to each person since last time
 - Rules libraries with spells, items and opponents that campaigns in any world can use
 - A public wiki for each world, if you turn it on, with only what you have revealed to everyone
+- Export of worlds, campaigns and libraries, as a file for DjevelLama or as plain Markdown
 - Four roles per campaign: game master, co-game master, player and observer
 - A trash where deleted notes and pictures can be restored or removed for good
 - "See the campaign as" any player, to check what they can read
@@ -230,6 +231,16 @@ The wiki shows only what is revealed to **Everyone**, a choice of its own beside
 **Maps** show their open pins, except those that lead to a note that is not public. A hidden pin can be revealed to everyone like anything else. **Calendars** show public notes with a date once the calendar itself is public, and so does the **timeline**. A campaign's timeline has the world's public events and its own. The current date of a campaign is not shown.
 
 **Everyone** includes your players at once, also while the wiki is off. Before you turn it on, choose **See how it would look**. The wiki never shows usernames, members or when you played.
+
+## Export
+
+Choose **Export** in the settings of a campaign, a world or a rules library. Game masters and co-game masters can export their campaign, and a world's owner and editors the world. You choose the parts, and get a ZIP file with nothing in it that you cannot read on the site. A world comes with only the campaigns you run.
+
+- **For DjevelLama:** the files as they are, with reveals, journal entries and comments. Keep it as a copy for now. Importing it is the next part to be built.
+- **Plain Markdown, everything:** for other programs, such as Obsidian. Hidden parts are in boxes that say so, and each note tells who can see it. Do not give this one to players.
+- **Plain Markdown, only what the whole party knows:** safe to give to players. For a world, the choice is instead what is revealed to everyone.
+
+Journal entries for "Only me", messages, a running fight and the trash are never in the file.
 
 ## Hiding things
 

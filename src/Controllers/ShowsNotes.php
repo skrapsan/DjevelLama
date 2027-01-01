@@ -18,11 +18,13 @@ trait ShowsNotes
     /**
      * What this person may see in the fields of the game systems that count here. Groups with nothing in them are left out.
      *
+     * @param ?callable $show turns a value into something else than HTML
      * @return array{open:array,hidden:array,rest:array<string,array<string,string>>} groups by system, and for game masters the
      *     values no field here is for, by the name of the system
      */
-    private function stats(array $c, Viewer $v, array $note, Document $doc, callable $resolver, array $reveals): array
+    private function stats(array $c, Viewer $v, array $note, Document $doc, callable $resolver, array $reveals, ?callable $show = null): array
     {
+        $show ??= fn (string $x): string => $this->value($x, $resolver);
         $out = ['open' => [], 'hidden' => [], 'rest' => []];
         $sets = $this->app->fields->sets($c);
         $used = $this->app->fields->used($c);
@@ -36,11 +38,11 @@ trait ShowsNotes
                 $fields = array_filter($g['fields'], fn ($x) => $x !== '');
                 if ($fields && $v->canSee($note['uid'], $key)) {
                     $out[$g['open'] ? 'open' : 'hidden'][$sets[$id]['name']][] = ['name' => $g['name'], 'key' => $key, 'to' => $reveals[$key] ?? [],
-                        'fields' => array_map(fn ($x) => $this->value($x, $resolver), $fields)];
+                        'fields' => array_map($show, $fields)];
                 }
             }
             if ($left && $v->seesAll) {
-                $out['rest'][$sets[$id]['name'] ?? $id] = array_map(fn ($x) => $this->value($x, $resolver), $left);
+                $out['rest'][$sets[$id]['name'] ?? $id] = array_map($show, $left);
             }
         }
         return $out;

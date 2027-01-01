@@ -1451,6 +1451,62 @@ check('comments and journal entries are new to others', news(gm) == {'New Old': 
 gm.post(C + '/view-as', C, **{'as': '0'}); check('no news while looking as someone else', news(gm) == {}); gm.post(C + '/view-as', C, **{'as': ''})
 new = join('player', 'Nora'); check('someone new does not start with a long list', len(news(new)) <= 3)
 
+# Export
+import io, zipfile
+def export(b, page, kind='site', parts='world pictures sessions reveals journal comments history', see='all', **kw):
+    b.post(page + '/export', **{'kind': kind, 'see': see, 'parts[]': parts.split(), **{k + '[]': v for k, v in kw.items()}})
+    if b.headers['Content-Type'] != 'application/zip': return None
+    z = zipfile.ZipFile(io.BytesIO(b.raw)); assert z.testzip() is None and len(set(z.namelist())) == len(z.namelist())
+    return {n: z.read(n) for n in z.namelist()}
+def words(z): return '\n'.join([*z, *(v.decode() for n, v in z.items() if not n.endswith('.png'))])
+def info(z): return json.loads(z['djevellama.json'])
+def file(z, title): return next((v.decode() for n, v in z.items() if n.endswith(f'/{title}.md')), '')
+up = lambda name, where, c: re.search(r'!\[\[([^\]]+)\]\]', gm.upload(C + '/images', name, png(c), C + '/images', scope=where).text)
+up('Traitor Olga.png', 'world', (1, 2, 3)); up('Exp Campaign.png', 'campaign', (4, 5, 6)); up('Exp Spare.png', 'world', (7, 8, 9))
+expo = note('Exp Open', 'OPENWORDS [[SECRETALIAS2|the keeper]] [[Exp Hidden|a stranger]] [[Exp Hidden#Deep]] ![[Traitor Olga.png|left]]\n\n[//]: # (NOTETOSELF)\n\n{{HINTWORDS}}\n\n:::secret Exp Known {#eeee11}\nKNOWNWORDS\n\n:::secret Exp Deep {#eeee22}\nDEEPWORDS ![[Exp Spare.png]]\n:::\n:::\n\n:::secret Exp Alice {#eeee33}\nALICEWORDS\n:::', 'opponent', tags='exptag', aliases='EXPALIAS', properties='Lives: [[Exp Hidden|somewhere]]', **stat('dnd5e', Hit_Points='4747'))
+expk = note('Exp Keeper', 'x', aliases='SECRETALIAS2'); exph = note('Exp Hidden', 'HIDDENWORDS'); expc = note('Exp Own', 'CAMPWORDS ![[Exp Campaign.png]]', scope='campaign'); exps = note('Exp Session', 'SESSIONWORDS', 'session', 'campaign', played='2026-11-12')
+for p in (expo, expk, expc, exps): reveal(p, '', '0')
+reveal(expo, 'eeee11', '0'); reveal(expo, 'eeee33', ids['Alice']); reveal(exph, '', ids['Alice'])
+say(alice, expo, 'EXPCOMMENT [[Exp Hidden|whisper]] ![[Exp Spare.png]]'); say(gm, exph, 'HUSHCOMMENT')
+entry(alice, 'Exp Mine', 'EXPMINE', 'me'); entry(alice, 'Exp Plan', 'EXPPLAN', 'gm'); entry(alice, 'Exp All', 'EXPALL [[Exp Hidden|shade]]', 'party'); entry(gm, 'Exp Gm Mine', 'EXPGMMINE', 'me')
+check('only those who can edit may export', all(b.go(C + '/export').status == 404 and try_post(b, C + '/export', kind='site') == 404 for b in (alice, olav)) and all(b.go(W + '/export').status == 404 for b in (alice, olav)) and Browser().go(C + '/export').path == '/login' and cora.go(C + '/export').status == 200 and '/export"' in gm.go(C + '/settings').text and '/export"' in gm.go(W + '/settings').text)
+gm.post(C + '/view-as', C, **{'as': '0'}); check('not while looking as a player', gm.go(C + '/export').status == 403 and try_post(gm, C + '/export', kind='site') == 403); gm.post(C + '/view-as', C, **{'as': ''})
+check('a kind has to be chosen', try_post(gm, C + '/export') == 422 and try_post(gm, C + '/export', kind='markdown', see='public') == 422)
+z = export(gm, C); t = words(z); d = info(z); me = d['campaigns'][0]
+check('the file holds the campaign and its world', all(x in t for x in ('OPENWORDS', 'DEEPWORDS', 'HIDDENWORDS', 'CAMPWORDS', 'SESSIONWORDS')) and z['world/Opponents/Exp Open.md'].decode().startswith('---\nid: ') and 'world/campaigns/aesir-rising/images/Exp Campaign.png' in z and z['world/images/Exp Spare.png'][:4] == b'\x89PNG' and d['kind'] == 'campaign' and d['world']['name'] == 'Midgård' and me['name'] == 'Æsir Rising')
+check('with who sees what', {'name': 'Alice', 'role': 'player'} in me['members'] and {(r['part'], r['to']) for r in me['reveals'] if r['note'] == expo[-12:]} == {('', None), ('eeee11', None), ('eeee33', 'Alice')} and any(x['text'].startswith('EXPCOMMENT') and x['by'] == 'Alice' for x in me['comments']) and any(p['note'] == knows1[-12:] for p in d['public']))
+check('entries for one person alone are never exported', all(x in t for x in ('EXPPLAN', 'EXPALL')) and all(x not in t for x in ('EXPMINE', 'Exp Mine', 'EXPGMMINE')))
+check('nor messages, the trash, other campaigns, addresses and passwords', all(x not in t for x in ('MSGONE', 'MSGTWO', '.trash', '@example', '$2y$', 'password_hash')) and all(n.split('/')[2] == 'aesir-rising' for n in z if n.startswith('world/campaigns/')) and not [n for n in z if '.lock' in n or 'data' in n.split('/')])
+check('earlier versions are in it', any(n.startswith(f'world/.history/{old[-12:]}/') for n in z))
+z = export(gm, C, parts='world'); d = info(z); t = words(z)
+check('parts can be left out', not [n for n in z if n.endswith('.png') or '.history' in n or '.journals' in n or 'Sessions/' in n] and 'SESSIONWORDS' not in t and 'reveals' not in d['campaigns'][0] and 'comments' not in d['campaigns'][0] and 'members' not in d['campaigns'][0] and 'public' not in d and 'EXPCOMMENT' not in t and 'Alice' not in json.dumps(d))
+z = export(gm, C, parts='pictures reveals comments'); t = words(z); d = info(z)
+check('also the notes of the world', 'CAMPWORDS' in t and 'OPENWORDS' not in t and 'HUSHCOMMENT' not in t and not [n for n in z if n.startswith('world/Opp')] and expo[-12:] not in json.dumps(d) and 'world/images/Exp Spare.png' not in z)
+z = export(gm, C, libraries=['core-rules']); t = words(z); own = [n for n in z if n.startswith('libraries/')]
+check('a library is in it for those who edit it', any('Ini Sprite' in n for n in own) and info(z)['libraries'][0]['folder'] == 'core-rules')
+z = export(cora, C, libraries=['core-rules']); check('and only for them', z and not [n for n in z if n.startswith('libraries/')] and info(z)['campaigns'][0]['libraries'][0]['name'] == 'Core Rules' and 'EXPPLAN' in words(z) and 'EXPMINE' not in words(z))
+
+z = export(gm, C, 'markdown'); t = words(z); o = file(z, 'Exp Open')
+check('plain Markdown has everything, marked', '> [!secret] Exp Known (revealed to the whole party)' in o and '> > [!secret] Exp Deep (hidden)' in o and 'Exp Alice (revealed to Alice)' in o and '4747' in o and "visible_to: 'the whole party'" in o and 'visible_to: Alice' in file(z, 'Exp Hidden') and 'EXPPLAN' in t and 'EXPMINE' not in t and 'EXPGMMINE' not in t and 'Pictures/Traitor Olga.png' in z and 'djevellama.json' not in z)
+z = export(gm, C, 'markdown', see='party', libraries=['core-rules']); t = words(z); o = file(z, 'Exp Open')
+check('the party gets what it knows', all(x in o for x in ('OPENWORDS [[Exp Keeper|the keeper]] a stranger Exp Hidden ![[Picture ', 'KNOWNWORDS', 'exptag', 'Lives: somewhere', 'EXPCOMMENT whisper')) and 'EXPALL shade' in t and '2026-11-12' in file(z, 'Exp Session') and 'CAMPWORDS' in t)
+check('and nothing else', all(x not in t for x in ('ALICEWORDS', 'Exp Alice', 'DEEPWORDS', 'Exp Deep', 'HIDDENWORDS', 'HUSHCOMMENT', 'EXPALIAS', 'SECRETALIAS', 'NOTETOSELF', 'HINTWORDS', '4747', 'Traitor', 'Exp Spare', 'EXPPLAN', 'EXPMINE', 'hidden', 'visible_to', 'eeee', exph[-12:], 'CULTTEXT meets' if olav.go(cult).status == 404 else 'nothingatall')))
+titles = {n.split('/')[-1][:-3] for n in z if n.endswith('.md')}
+def listed(b): return set(html.unescape(x).strip() for k in ('location', 'opponent', 'map', 'faction', 'item', 'session', 'event', 'calendar', 'encounter', 'knowledge', 'ability') for x in re.findall(r'</svg> ([^<]+)</a>', main(b, C + '/type/' + k)))
+seen = listed(olav); mine = {n.split('/')[-1][:-3] for n in z if n.endswith('.md') and 'Journal/' not in n and not n.startswith('Rules/')}
+check('the same notes as an observer sees', len(mine) > 10 and mine == seen)
+pics = [v for n, v in z.items() if n.startswith('Pictures/')]
+everything = export(gm, C, 'markdown')
+check('only pictures they can see, under new names', everything['Pictures/Traitor Olga.png'] in pics and everything['Pictures/Exp Campaign.png'] in pics and everything['Pictures/Exp Spare.png'] not in pics and {n[9:] for n in z if n.startswith('Pictures/')} == set(re.findall(r'!\[\[(Picture \d+\.\w+)', t)))
+
+public(expo)
+z = export(gm, W, 'markdown', see='public', campaigns=['aesir-rising']); t = words(z)
+check('what is for everyone names nobody', 'OPENWORDS a stranger' not in t and 'OPENWORDS' in t and all(x not in t for x in ('KNOWNWORDS', 'EXPCOMMENT', 'EXPALL', 'CAMPWORDS', 'Alice', 'Gunnar', 'Exp Keeper', 'SESSIONWORDS', 'HIDDENWORDS', '4747')))
+z = export(gm, W, campaigns=['aesir-rising', H[3:] if H.startswith('/c/') else H]); d = info(z)
+check('a world is exported with campaigns they run', [x['folder'] for x in d['campaigns']] == ['aesir-rising'] and 'CAMPWORDS' in words(z) and 'OPENWORDS' in words(z))
+z = export(gm, W); check('or without any', info(z)['campaigns'] == [] and 'CAMPWORDS' not in words(z) and 'OPENWORDS' in words(z) and 'EXPCOMMENT' not in words(z) and 'Alice' not in json.dumps(info(z)))
+z = export(gm, R); check('a library can be exported', info(z)['kind'] == 'library' and any('Ini Sprite' in n for n in z) and export(gm, R, 'markdown') and 'name="see" value="p' not in gm.go(R + '/export').text)
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

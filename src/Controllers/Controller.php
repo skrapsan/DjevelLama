@@ -21,8 +21,9 @@ abstract class Controller
      *
      * @param string $where 'c/' and the campaign's address name, or 'w/' and that of a world or a library. After a campaign's, '/rules/' and that of a
      *     library it uses gives the library as the campaign sees it, which nobody can change there.
+     * @param int|bool $as who a game master sees the campaign as: true for whom they have chosen, false for themselves, or the id of a player, 0 being the whole party
      */
-    protected function campaign(string $where): array
+    protected function campaign(string $where, int|bool $as = true): array
     {
         [$kind, $slug, , $library] = explode('/', $where) + [2 => '', 3 => ''];
         $where = "$kind/$slug";
@@ -41,7 +42,7 @@ abstract class Controller
         $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
         $c['view_as'] = null;
         $c['viewer'] = Viewer::forRole($this->app->db, (int) $c['id'], $c['role'], (int) $user['id'], $this->app->fields->ruler($c));
-        $as = $c['is_gm'] ? ($_SESSION['view_as'][$c['id']] ?? null) : null;
+        $as = $c['is_gm'] && $as !== false ? ($as === true ? $_SESSION['view_as'][$c['id']] ?? null : $as) : null;
         if ($as !== null) {
             $names = [0 => 'the whole party'] + array_column($c['players'], 'username', 'id');
             if (isset($names[$as])) {

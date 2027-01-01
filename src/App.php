@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, FightController, ImageController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
@@ -28,6 +28,7 @@ final class App
     public ImageStore $images;
     public Templates $templates;
     public Fields $fields;
+    public WorldFiles $worldFiles;
     public Journal $journal;
     public Talk $talk;
     public CampaignDate $date;
@@ -132,6 +133,8 @@ final class App
         ['POST', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})/restore', TrashController::class, 'restore'],
         ['POST', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})/remove', TrashController::class, 'remove'],
         ['POST', '/([cw]/[a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
+        ['GET', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'make'],
         ['POST', '/(c/[a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
         ['GET', '/([cw]/[a-z0-9-]+)/templates', TemplateController::class, 'index'],
         ['GET', '/([cw]/[a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'form'],
@@ -229,7 +232,7 @@ final class App
             $this->identities = new Identities($this->db, $this->links);
             $this->signUps = new SignUps($this->db, $this->settings, $this->mail, $this->auth, $this->identities);
             $this->markdown = new Markdown();
-            $files = new WorldFiles($this->dataDir);
+            $files = $this->worldFiles = new WorldFiles($this->dataDir);
             $this->fields = new Fields($this->db, $files);
             $this->images = new ImageStore($this->db, $files);
             $this->templates = new Templates($files, $this->fields);

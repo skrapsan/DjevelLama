@@ -766,3 +766,9 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .readers { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: .4rem; justify-items: start; }
 .readers .check { font-weight: 400; }
 .by-writer { align-items: end; justify-content: flex-start; }
+
+/* Export */
+.export fieldset { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: .7rem; }
+.export .check { align-items: start; font-weight: 400; }
+.export .check > span { font-weight: 600; }
+.export:has([value=site]:checked) .for-markdown, .export:has([value=markdown]:checked) .for-site { display: none; }

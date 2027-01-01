@@ -48,8 +48,15 @@ The early specification ZIP in this repository describes XML as the source of tr
 
 - What everyone may see is in `public_reveals`. A row counts only while the note still belongs to the campaign, or the world, that made it public, so a note that changes hands is never public by accident. `Reveals::mayPublish()` tells who may decide.
 - `WikiController` shows the public wiki (`/wiki/<world>`, and `/c/<campaign>` after it for a section) with its own templates, always through `Viewer::forPublic()`, also for people who are logged in. A wiki that is off gives the same page as one that does not exist. The map, calendar and timeline templates are shared with the app. Never show usernames, members, campaign summaries, real dates or a campaign's current date there. Build links to notes with `note_path()`, since world notes are always in the main part.
+- `ExportController` writes only what the person can open on the site. `PlainExport` with less than everything must match the pages for those readers: it uses the same `Viewer` and the methods of `ShowsNotes`, and `PlainText::clean()` takes out what Markdown keeps in the source but does not show, such as where a link leads, file names of pictures and unused definitions. If a page starts to hide something in the source of a note, hide it there too.
 
 Any new feature that shows note content must filter through `Viewer` and get a leak test in `tests/e2e.py`.
+
+## The export file
+
+A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `djevellama.json` has the version of the `format`, the `kind` (`world`, `campaign` or `library`), the chosen `parts`, the `world`, its `campaigns` with their members, reveals, comments and current date, the `libraries`, and what is `public`. People are known by username, notes by the id in their file, and times are in UTC. A reveal `to` null is for the whole party.
+
+`world/` has the same folders as `data/worlds/<world>`, including `.fields`, `.templates`, `.history` and `.journals`, and `libraries/<library>/` the same for each library. `covers/` has the pictures of the world, campaigns and libraries. Raise `ExportController::FORMAT` when an older site could no longer read the file correctly.
 
 ## Accounts and email
 

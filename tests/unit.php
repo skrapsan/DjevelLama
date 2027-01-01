@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use DjevelLama\Db;
-use DjevelLama\Notes\{Document, Encounter, Fields, Fight, Markdown, NoteException, Secrets, StandardTags, Systems, Types, WikiLinks, WorldFiles};
+use DjevelLama\Notes\{Document, Encounter, Fields, Fight, Markdown, NoteException, PlainText, Secrets, StandardTags, Systems, Types, WikiLinks, WorldFiles};
 
 $fail = 0;
 $check = function (string $name, bool $ok) use (&$fail): void {
@@ -272,6 +272,14 @@ foreach ([['f5', 'health', '-3'], ['f4', 'health', 'many'], ['f4', 'init', 'x'],
 $fight->write($form($fight, array_fill_keys(['f1', 'f3', 'f4', 'f5'], ['name' => ''])));
 $fight->step(1);
 $check('fight: can be empty', $fight->rows === [] && $fight->turn === '' && $sees($fight) === '2 ');
+
+$plain = fn (string $s): string => PlainText::clean($s, fn ($n) => ['inn' => 'The Inn', 'nick' => 'Olga'][strtolower($n)] ?? null, fn ($n) => $n === 'a.png' ? 'Picture 1.png' : null);
+$check('links in plain text only tell what readers see', $plain('[[inn]] [[INN#Hush|here]] [[nick]] [[Hush|a man]] [[Seen]]') === '[[The Inn|inn]] [[The Inn|here]] [[Olga|nick]] a man Seen');
+$check('pictures get their new names', $plain('![[a.png|left|200]] ![[HUSH.png|x]]') === '![[Picture 1.png|left|200]] ');
+foreach (['[//]: # (HUSH)', "[//]: # (HUSH)\n[//]: # (HUSH)", "> [//]: #\n> \"HUSH\"", '[x]: <HUSH>', "[a][x]\n\n[x]: /u\n\n[x]: /HUSH", "```js HUSH\ncode\n```", "~~~ js HUSH\ncode\n~~~", "- [c]: HUSH 'HUSH'"] as $i => $text) {
+    $check("what Markdown does not show is left out $i", !str_contains($plain($text), 'HUSH'));
+}
+$check('what it shows is kept', $plain("[a][x] `b`\n\n[x]: /u \"T\"\n\n```js\ncode x\n```") === "[a][x] `b`\n\n[x]: /u \"T\"\n\n```js\ncode x\n```");
 
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
