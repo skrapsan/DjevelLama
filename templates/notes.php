@@ -23,10 +23,11 @@ $choices = function (string $chosen) use ($fields, $many): string {
 ?>
 <div class="head"><h1><?= e($title) ?></h1>
 <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/{$ctx['path']}/new?type=$type") ?>">New <?= e(Types::singular($type)) ?></a><?php endif ?></div>
-<?php if ($fields): ?>
-<details class="sift"<?= $list['columns'] ? ' open' : '' ?>><summary>Sort and filter</summary>
+<?php $sifted = $list['columns'] || $list['tagged']; if ($fields || $list['tags']): ?>
+<details class="sift"<?= $sifted ? ' open' : '' ?>><summary><?= $fields ? 'Sort and filter' : 'Filter' ?></summary>
 <form action="<?= url($address) ?>">
-  <?php for ($i = 0; $i < min(4, count($list['rows']) + 1); $i++): $r = $list['rows'][$i] ?? ['field' => '', 'from' => '', 'to' => '', 'has' => '']; ?>
+  <?php if ($list['tags']): ?><fieldset class="tag-picks"><legend>Tags</legend><?php foreach ($list['tags'] as $k => $t): ?><label><input type="checkbox" name="tag[]" value="<?= e($k) ?>"<?= in_array((string) $k, $list['tagged'], true) ? ' checked' : '' ?>> <?= e($t['name']) ?> <span class="quiet"><?= $t['notes'] ?><span class="unseen"> <?= $t['notes'] === 1 ? 'note' : 'notes' ?></span></span></label><?php endforeach ?><small>With more than one, a note must have them all.</small></fieldset><?php endif ?>
+  <?php if ($fields): for ($i = 0; $i < min(4, count($list['rows']) + 1); $i++): $r = $list['rows'][$i] ?? ['field' => '', 'from' => '', 'to' => '', 'has' => '']; ?>
   <fieldset><legend class="unseen">Filter <?= $i + 1 ?></legend>
     <label class="which">Field <select name="field[<?= $i ?>]"><option value="">Choose a field</option><?= $choices($r['field']) ?></select></label>
     <label class="number">At least <input name="from[<?= $i ?>]" value="<?= e($r['from']) ?>"></label>
@@ -36,13 +37,14 @@ $choices = function (string $chosen) use ($fields, $many): string {
   <fieldset><legend class="unseen">Order</legend>
     <label class="which">Sort by <select name="sort"><option value="">Name</option><?= $choices($list['sort']) ?></select></label>
     <label class="check"><input type="checkbox" name="down" value="1"<?= $list['down'] ? ' checked' : '' ?>> Highest first</label></fieldset>
-  <div class="row"><button>Show</button><?php if ($list['columns']): ?> <a href="<?= url($address) ?>">Show all</a><?php endif ?></div>
+  <?php endif ?>
+  <div class="row"><button>Show</button><?php if ($sifted): ?> <a href="<?= url($address) ?>">Show all</a><?php endif ?></div>
 </form></details>
 <?php endif ?>
 <?php if (!$notes): ?>
 <p><?= $list['all'] ? 'None of them match.' : ($ctx['can_edit'] ? 'None yet.' : 'Nothing here has been revealed yet.') ?></p>
-<?php elseif ($list['columns']): ?>
-<?php if (count($notes) < $list['all']): ?><p class="quiet"><?= count($notes) ?> of <?= $list['all'] ?></p><?php endif ?>
+<?php else: if (count($notes) < $list['all']): ?><p class="quiet"><?= count($notes) ?> of <?= $list['all'] ?></p><?php endif;
+if ($list['columns']): ?>
 <div class="scroll"><table class="listing"><thead><tr><th>Name</th><?php foreach ($list['columns'] as $k): ?><th><?= e($fields[$k]['name']) ?></th><?php endforeach; if ($ctx['can_edit']): ?><th>Who can see it</th><?php endif ?></tr></thead><tbody>
 <?php foreach ($notes as $n): ?><tr><th scope="row"><a href="<?= url("/{$ctx['path']}/note/{$n['uid']}") ?>"><?= icon($n['type']) ?> <?= e($n['title']) ?></a></th><?php foreach ($list['columns'] as $k): ?><td><?= $show($list['values'][$n['uid']][$k]['value'] ?? '') ?></td><?php endforeach; if ($ctx['can_edit']): ?><td class="notes"><?= $mark($n) ?></td><?php endif ?></tr>
 <?php endforeach ?></tbody></table></div>
@@ -53,4 +55,4 @@ $choices = function (string $chosen) use ($fields, $many): string {
   <?= $mark($n) ?></li>
 <?php endforeach ?>
 </ul>
-<?php endif ?>
+<?php endif; endif ?>

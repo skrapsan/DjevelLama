@@ -158,6 +158,26 @@ final class NoteStore
         return $out;
     }
 
+    /** @param list<array> $notes rows that the viewer can see @return array<string,list<string>> uid => tags */
+    public function tags(array $c, array $notes): array
+    {
+        $out = [];
+        foreach ($notes as $n) {
+            if ($n['tags'] === null) {
+                // Saved before tags were in the index.
+                try {
+                    $tags = $this->read($c, $n)[0]->list('tags');
+                } catch (NoteException) {
+                    continue; // its own page explains what is wrong
+                }
+                $this->db->run('UPDATE {notes} SET tags = ? WHERE id = ? AND tags IS NULL', [json_encode($tags, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $n['id']]);
+            }
+            $out[$n['uid']] = $tags ?? json_decode($n['tags'], true) ?: [];
+            unset($tags);
+        }
+        return $out;
+    }
+
     /** Every secret key in a note, for checking reveal requests. */
     public function secretKeys(array $note): array
     {
@@ -638,9 +658,9 @@ final class NoteStore
             }
         });
         $this->db->transaction(function () use ($uid, $title, $parent, $order, $worldId, $campaignId, $path, $doc, $chunks, $links, $images, $stats): void {
-            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, parent_uid, sort_order, type, title, path, updated_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP())
-                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), sort_order = VALUES(sort_order), type = VALUES(type), title = VALUES(title), path = VALUES(path), updated_at = VALUES(updated_at)',
-                [$uid, $worldId, $campaignId, $parent, $order, $doc->meta['type'], $title, $path]);
+            $this->db->run('INSERT INTO {notes} (uid, world_id, campaign_id, parent_uid, sort_order, type, title, path, tags, updated_at) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE campaign_id = VALUES(campaign_id), parent_uid = VALUES(parent_uid), sort_order = VALUES(sort_order), type = VALUES(type), title = VALUES(title), path = VALUES(path), tags = VALUES(tags), updated_at = VALUES(updated_at)',
+                [$uid, $worldId, $campaignId, $parent, $order, $doc->meta['type'], $title, $path, json_encode($doc->list('tags'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
             $id = (int) $this->db->value('SELECT id FROM {notes} WHERE uid = ?', [$uid]);
             foreach (['note_names', 'note_links', 'note_images', 'note_chunks', 'note_dates', 'note_stats'] as $t) {
                 $this->db->run("DELETE FROM {{$t}} WHERE note_id = ?", [$id]);

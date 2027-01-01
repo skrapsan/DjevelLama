@@ -92,7 +92,7 @@ Change the sets, or make your own, under **Change fields**. They hold names of f
 
 ## Tags
 
-The note form suggests standard tags for each type, such as `town` and `inn` for locations. Click one to add or remove it, or write your own. Anyone who can see the note can see its tags, so do not put a secret in them.
+The note form suggests standard tags for each type, such as `town` and `inn` for locations. Click one to add or remove it, or write your own. Anyone who can see the note can see its tags, so do not put a secret in them. Each list of notes can be filtered by its tags.
 
 ## Templates
 

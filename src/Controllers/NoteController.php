@@ -272,10 +272,10 @@ final class NoteController extends Controller
     }
 
     /**
-     * Filters and sorts a list by the fields chosen in the address. Only what the viewer can see counts, so nobody can find
+     * Filters and sorts a list by the tags and fields chosen in the address. Only what the viewer can see counts, so nobody can find
      * out a hidden value by filtering on it.
      *
-     * @return array{list<array>,array{fields:array<string,array{name:string,system:string}>,rows:list<array>,sort:string,down:bool,columns:list<string>,values:array,all:int}}
+     * @return array{list<array>,array{fields:array<string,array{name:string,system:string}>,rows:list<array>,sort:string,down:bool,columns:list<string>,values:array,all:int,tags:array<string,array{name:string,notes:int}>,tagged:list<string>}}
      */
     private function byFields(array $c, string $type, array $notes): array
     {
@@ -301,6 +301,20 @@ final class NoteController extends Controller
             }
         }
         $all = count($notes);
+        $tags = [];
+        $tagsOf = [];
+        foreach ($this->app->notes->tags($c, $notes) as $uid => $names) {
+            foreach ($names as $name) {
+                $key = Fields::key($name);
+                if (!isset($tagsOf[$uid][$key])) {
+                    $tagsOf[$uid][$key] = true;
+                    $tags[$key] = ['name' => $tags[$key]['name'] ?? $name, 'notes' => ($tags[$key]['notes'] ?? 0) + 1];
+                }
+            }
+        }
+        uasort($tags, fn ($a, $b) => strnatcasecmp($a['name'], $b['name']));
+        $tagged = array_values(array_filter(is_array($_GET['tag'] ?? null) ? $_GET['tag'] : [], fn ($t) => is_string($t) && isset($tags[$t])));
+        $notes = array_filter($notes, fn ($n) => array_all($tagged, fn ($t) => isset($tagsOf[$n['uid']][$t])));
         foreach ($rows as $r) {
             $from = Fields::number($r['from']);
             $to = Fields::number($r['to']);
@@ -326,7 +340,7 @@ final class NoteController extends Controller
             });
         }
         $columns = array_values(array_unique([...array_column($rows, 'field'), ...array_filter([$sort], 'strlen')]));
-        return [array_values($notes), ['fields' => $fields, 'rows' => $rows, 'sort' => $sort, 'down' => $down, 'columns' => $columns, 'values' => $values, 'all' => $all]];
+        return [array_values($notes), ['fields' => $fields, 'rows' => $rows, 'sort' => $sort, 'down' => $down, 'columns' => $columns, 'values' => $values, 'all' => $all, 'tags' => $tags, 'tagged' => $tagged]];
     }
 
     /** The date as the fields of the form. A month is written as calendar:number, so choosing it also chooses the calendar. */

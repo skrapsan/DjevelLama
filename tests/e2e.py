@@ -1152,6 +1152,22 @@ check('another world does not have it', gm.post('/worlds/new', name='Elsewhere',
 
 check('standard tags are suggested for the type', re.search(r'data-only="location" hidden>.*?>noble house</button>', gm.go(C + '/new').text.replace('\n', ' ')) and '>inn</button>' in gm.text and '>inn</button>' in gm.go(C + '/templates/location').text and '>spell</button>' not in gm.text)
 
+# Filtering by tag
+def tags_in(b, kind='faction', *tags, at=C): return re.findall(r'</svg> (Tag \w+)</a>', b.go(at + f'/type/{kind}?' + urllib.parse.urlencode([('tag[]', t) for t in tags])).text.split('<main')[-1])
+def offered(b): return re.findall(r'name="tag\[\]" value="([^"]*)"', b.text)
+one = note('Tag One', 'x', 'faction', tags='guild, Noble House, 1492'); two = note('Tag Two', 'x', 'faction', tags='#Guild'); three = note('Tag Three', 'x', 'faction', tags='guild, HIDDENTAG, <b>"x')
+reveal(one, '', '0'); reveal(two, '', ids['Alice'])
+check('a list can be filtered by tag', sorted(tags_in(gm, 'faction', 'guild')) == ['Tag One', 'Tag Three', 'Tag Two'] and ' of ' in gm.text and tags_in(gm, 'faction', 'guild', 'noble house') == ['Tag One'] and tags_in(gm, 'faction', '1492') == ['Tag One'] and 'value="1492" checked' in gm.text and tags_in(gm, 'faction', 'hiddentag', '1492') == [] and 'None of them match' in gm.text)
+check('a tag is never code', '&lt;b&gt;&quot;x' in gm.text and '<b>"x' not in gm.text)
+both = sorted(tags_in(alice))
+check('players get the tags of what they can see', both == ['Tag One', 'Tag Two'] and offered(alice) == ['1492', 'guild', 'noble house'] and re.search(r'guild <span class="quiet">2<', alice.text, re.I) and sorted(tags_in(alice, 'faction', 'hiddentag')) == both and 'hiddentag' not in alice.text.split('<main')[1].lower())
+check('and no others', tags_in(bea, 'faction', 'guild') == ['Tag One'] and re.search(r'guild <span class="quiet">1<', bea.text))
+check('broken addresses do no harm', gm.go(C + '/type/faction?tag=x&field=1&from[0][a]=2&tag[a][b]=c').status == 200 and gm.go(C + '/type/faction?tag[a][b]=c&tag[]=guild').status == 200)
+edit(two, 'Tag Two', 'faction', tags='guild', scope='campaign'); edit(one, 'Tag One', 'faction', tags='company')
+check('the filter follows changes', tags_in(alice, 'faction', 'guild') == ['Tag Two'] and tags_in(alice, 'faction', 'company') == ['Tag One'])
+gm.post(C + '/reindex', C + '/settings')
+check('also after rebuilding the index', tags_in(alice, 'faction', 'company') == ['Tag One'] and tags_in(gm, 'faction', 'company', at=W) == ['Tag One'])
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

@@ -651,3 +651,8 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .tag-choices { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
 .tag-choices button { padding: .2rem .7rem; font-size: 1rem; font-weight: 400; }
 .tag-choices button[aria-pressed=true] { background: var(--revealed-ground); border-color: var(--revealed); color: var(--revealed); font-weight: 700; }
+.sift .tag-picks { gap: .4rem; }
+.tag-picks legend { padding: 0 0 .3rem; }
+.tag-picks label { display: flex; gap: .4rem; align-items: center; padding: .2rem .7rem; border: 1px solid var(--quiet); border-radius: 4px; cursor: pointer; }
+.tag-picks label:has(:checked) { background: var(--revealed-ground); border-color: var(--revealed); color: var(--revealed); font-weight: 700; }
+.tag-picks small { flex-basis: 100%; }
