@@ -646,3 +646,8 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .listing tbody th a { font: 600 1.25rem var(--serif); }
 .listing :is(th, td) { text-align: left; vertical-align: baseline; }
 .listing .mark { white-space: nowrap; }
+
+/* Standard tags */
+.tag-choices { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+.tag-choices button { padding: .2rem .7rem; font-size: 1rem; font-weight: 400; }
+.tag-choices button[aria-pressed=true] { background: var(--revealed-ground); border-color: var(--revealed); color: var(--revealed); font-weight: 700; }

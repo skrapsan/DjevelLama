@@ -14,6 +14,6 @@
     <small>Write hints as <code>{{What is this place known for?}}</code>. A line with a hint is seen only in the editor. Replace the hint with your own words and the line shows up in the note. A heading with nothing but hints under it stays out of sight too.</small>
   </div>
   <label>Properties <textarea name="properties" rows="5" placeholder="Age: {{young, middle-aged or old}}"><?= "\n" . e($in['properties']) ?></textarea><small>One “Name: value” per line. Hints work here as well.</small></label>
-  <label>Tags <input name="tags" value="<?= e($in['tags']) ?>"><small>Separate with commas. Every new note of this type gets these.</small></label>
+  <?php $tagTypes = [$of]; $about = 'Separate with commas. Every new note of this type gets these.'; require __DIR__ . '/tag_field.php' ?>
   <div class="row"><button>Save template</button><?php if ($in['own']): ?> <button name="action" value="reset" class="second">Use the built-in template</button><?php endif ?> <a href="<?= url("/{$ctx['path']}/templates") ?>">Cancel</a></div>
 </form>

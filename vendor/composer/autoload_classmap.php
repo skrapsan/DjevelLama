@@ -104,6 +104,7 @@ return array(
     'DjevelLama\\Notes\\Reveals' => $baseDir . '/src/Notes/Reveals.php',
     'DjevelLama\\Notes\\SameDay' => $baseDir . '/src/Notes/SameDay.php',
     'DjevelLama\\Notes\\Secrets' => $baseDir . '/src/Notes/Secrets.php',
+    'DjevelLama\\Notes\\StandardTags' => $baseDir . '/src/Notes/StandardTags.php',
     'DjevelLama\\Notes\\Systems' => $baseDir . '/src/Notes/Systems.php',
     'DjevelLama\\Notes\\Templates' => $baseDir . '/src/Notes/Templates.php',
     'DjevelLama\\Notes\\Trash' => $baseDir . '/src/Notes/Trash.php',

@@ -90,6 +90,10 @@ Each list of notes has **Sort and filter**. Players can only use fields they hav
 
 Change the sets, or make your own, under **Change fields**. They hold names of fields only, no rules. All campaigns in the world share them, and a change counts at once in every note. The files are in `data/worlds/<world>/.fields`.
 
+## Tags
+
+The note form suggests standard tags for each type, such as `town` and `inn` for locations. Click one to add or remove it, or write your own. Anyone who can see the note can see its tags, so do not put a secret in them.
+
 ## Templates
 
 A new note starts with the template for its type. Change them under **Members and settings**, **Change templates**. All campaigns in the world share them, and notes you already have stay as they are.

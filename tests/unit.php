@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use DjevelLama\Db;
-use DjevelLama\Notes\{Document, Fields, Markdown, Secrets, Systems, Types, WikiLinks, WorldFiles};
+use DjevelLama\Notes\{Document, Fields, Markdown, Secrets, StandardTags, Systems, Types, WikiLinks, WorldFiles};
 
 $fail = 0;
 $check = function (string $name, bool $ok) use (&$fail): void {
@@ -63,6 +63,9 @@ $check('what is no name is left out', $item('types: {item: [{name: A, open: true
 $check('the other types stay', count($item('types: {item: []}')['types']['opponent']) === 3);
 unlink("$data/worlds/w/.fields/dnd5e.yaml");
 array_map('rmdir', ["$data/worlds/w/.fields", "$data/worlds/w", "$data/worlds", $data]);
+
+$bad = array_filter(array_keys(Types::ALL), fn ($t) => StandardTags::for($t) !== (new Document(['x' => implode(',', array_map('mb_strtolower', StandardTags::for($t)))], ''))->list('x'));
+$check('standard tags are saved as they are written ' . implode(', ', $bad), $bad === []);
 
 $md = new Markdown();
 $html = fn (string $s): string => $md->html($s, fn ($n) => $n === 'Hidden' ? null : ["/x/$n", 'wikilink']);

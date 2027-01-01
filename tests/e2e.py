@@ -1150,6 +1150,8 @@ gm.post(X, X, action='delete')
 check('then it can be deleted, and the values are kept', 'House Rules' not in gm.go(W + '/fields').text and 'TRUTHWORD' in main(gm, loc).split('not used here')[1] and gm.go(X).status == 404)
 check('another world does not have it', gm.post('/worlds/new', name='Elsewhere', system='general') and 'House Rules' not in gm.go(gm.path + '/fields').text and '<option value="general" selected>' in gm.go('/w/elsewhere/settings').text)
 
+check('standard tags are suggested for the type', re.search(r'data-only="location" hidden>.*?>noble house</button>', gm.go(C + '/new').text.replace('\n', ' ')) and '>inn</button>' in gm.text and '>inn</button>' in gm.go(C + '/templates/location').text and '>spell</button>' not in gm.text)
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):

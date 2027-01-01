@@ -187,6 +187,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Notes\\Reveals' => __DIR__ . '/../..' . '/src/Notes/Reveals.php',
         'DjevelLama\\Notes\\SameDay' => __DIR__ . '/../..' . '/src/Notes/SameDay.php',
         'DjevelLama\\Notes\\Secrets' => __DIR__ . '/../..' . '/src/Notes/Secrets.php',
+        'DjevelLama\\Notes\\StandardTags' => __DIR__ . '/../..' . '/src/Notes/StandardTags.php',
         'DjevelLama\\Notes\\Systems' => __DIR__ . '/../..' . '/src/Notes/Systems.php',
         'DjevelLama\\Notes\\Templates' => __DIR__ . '/../..' . '/src/Notes/Templates.php',
         'DjevelLama\\Notes\\Trash' => __DIR__ . '/../..' . '/src/Notes/Trash.php',

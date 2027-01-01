@@ -60,7 +60,7 @@
   </fieldset>
   <?php endforeach ?>
   <label>Properties <textarea name="properties" rows="4" placeholder="Region: [[The Northern Reach]]"><?= "\n" . e($in['properties']) ?></textarea><small>One “Name: value” per line. Anyone who can see the note can see these.</small></label>
-  <label>Tags <input name="tags" value="<?= e($in['tags']) ?>"><small>Separate with commas. Seen by anyone who can see the note.</small></label>
+  <?php $tagTypes = array_keys(Types::ALL); $about = 'Separate with commas. Seen by anyone who can see the note.'; require __DIR__ . '/tag_field.php' ?>
   <div class="row"><button>Save note</button> <a href="<?= url($note ? "/{$ctx['path']}/note/{$note['uid']}" : "/{$ctx['path']}") ?>">Cancel</a></div>
 </form>
 <?php if ($note): ?>
