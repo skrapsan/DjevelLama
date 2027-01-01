@@ -25,10 +25,13 @@
     <a class="me" href="<?= url('/account') ?>"><?= face($user) ?> <?= e($user['username']) ?></a>
     <form method="post" action="<?= url('/logout') ?>"><?= csrf() ?><button class="plain">Log out</button></form>
   </nav>
+  <?php elseif (isset($wikis) && $title !== 'Log in'): ?>
+  <nav aria-label="Account"><a href="<?= url('/login') ?>">Log in</a></nav>
   <?php endif ?>
 </header>
 <?php if ($ctx): $c = $ctx; ?>
 <nav class="rail" aria-label="<?= $c['is_world'] ? 'World' : 'Campaign' ?>">
+  <?php if ($c['picture'] !== null): ?><?= cover($c) ?><?php endif ?>
   <a class="campaign" href="<?= url("/{$c['path']}") ?>"><?= e($c['name']) ?></a>
   <p><?php if ($c['is_world']): ?>World<?php elseif ($c['edits_world'] && $c['is_gm']): ?><a href="<?= url("/w/{$c['world_slug']}") ?>"><?= e($c['world_name']) ?></a><?php else: ?><?= e($c['world_name']) ?><?php endif ?></p>
   <input type="checkbox" id="contents"><label for="contents">Contents</label>

@@ -1,4 +1,4 @@
-<?php use DjevelLama\Controllers\NoteController; use DjevelLama\Notes\Types; ?>
+<?php use DjevelLama\Controllers\NoteController; use DjevelLama\Notes\{Reveals, Types}; ?>
 <article class="note">
   <?php if ($path = $tree->ancestors($note['uid'])): ?>
   <nav class="path" aria-label="Parent notes"><ol><?php foreach ($path as $p): ?><li><a href="<?= url("/{$ctx['path']}/note/{$p['uid']}") ?>"><?= icon($p['type'], true) ?> <?= e($p['title']) ?></a></li><?php endforeach ?></ol></nav>
@@ -16,10 +16,10 @@
   <div class="prose"><?= $body ?><?php if ($hints): ?><p class="quiet">This note has <?= $hints === 1 ? 'one hint' : "$hints hints" ?> from its template left to fill in. Only <a href="<?= url("/{$ctx['path']}/note/{$note['uid']}/edit") ?>">the editor</a> shows them.</p><?php endif ?></div>
   <aside>
     <?php if ($ctx['is_world']): ?>
-    <section class="visibility <?= ($to = $reveals[''] ?? []) ? 'is-revealed' : 'is-hidden' ?>"><h2>This note is</h2><?= NoteController::revealControl($ctx, $note['uid'], '', $to) ?></section>
+    <section class="visibility <?= Reveals::look($to = $reveals[''] ?? []) ?>"><h2>This note is</h2><?= NoteController::revealControl($ctx, $note['uid'], '', $to) ?></section>
     <section><h2>Reveal it in</h2><?php if ($campaigns): ?><ul><?php foreach ($campaigns as $x): ?><li><a href="<?= url("/c/{$x['slug']}/note/{$note['uid']}") ?>"><?= e($x['name']) ?></a></li><?php endforeach ?></ul><?php else: ?><p class="quiet">Players see it once a game master reveals it in their campaign.</p><?php endif ?></section>
     <?php elseif ($ctx['can_edit']): $to = $reveals[''] ?? []; ?>
-    <section class="visibility <?= $to ? 'is-revealed' : 'is-hidden' ?>"><h2>This note is</h2><?= NoteController::revealControl($ctx, $note['uid'], '', $to) ?></section>
+    <section class="visibility <?= Reveals::look($to) ?>"><h2>This note is</h2><?= NoteController::revealControl($ctx, $note['uid'], '', $to) ?></section>
     <?php endif ?>
     <?php if ($map && ($map['pins'] || $ctx['can_edit'])): $pinBase = "/{$ctx['path']}/note/{$note['uid']}/pin"; ?>
     <section class="on-map"><h2>On this map</h2>

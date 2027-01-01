@@ -162,6 +162,15 @@ $check('mentions: code, links, addresses, hints and titles of secrets are left a
 $check('mentions: the rest of such a note is still found', $linked("`Ice` Ice\n\n    Ice\n\n[Ice] <b>Ice</b>\n\n| a | b |\n| - | - |\n| Ice | *Ice* |\n\n:::secret A {#abcd}\n> Ice\n:::") === "`Ice` [[Ice]]\n\n    Ice\n\n[[[Ice]]] <b>[[Ice]]</b>\n\n| a | b |\n| - | - |\n| [[Ice]] | *[[Ice]]* |\n\n:::secret A {#abcd}\n> [[Ice]]\n:::");
 $check('mentions: in properties, not in their names or hints', $linked('', props: ['Ice' => 'North of Ice', 'b' => '{{Ice}}', 'c' => ['Ice'], '7' => 'Ice']) === '{"Ice":"North of [[Ice]]","b":"{{Ice}}","c":["Ice"],"7":"[[Ice]]"}');
 $check('mentions: odd names are only text', $linked('A.B (c) + $x* AxB', ['A.B', '(c) + $x*']) === '[[A.B]] [[(c) + $x*]] AxB');
+// Stands in for PHP's mail() on a web host that does not let a site choose the return address.
+eval('namespace DjevelLama; function mail(...$a) { $GLOBALS["mails"][] = $a; return count($a) < 5 ? $GLOBALS["accepts"] : throw new \TypeError("null given"); }');
+$settings = (new ReflectionClass(DjevelLama\Settings::class))->newInstanceWithoutConstructor();
+(new ReflectionProperty($settings, 'all'))->setValue($settings, ['mail_from' => 'gm@example.com']);
+$mails = [];
+$accepts = true;
+$sent = (new DjevelLama\Mailer($settings))->send('to@example.com', 'Hi', 'Text');
+$check('email: sent once when the web host refuses a return address', $sent && count($mails) === 2 && count($mails[1]) === 4 && $mails[1] === array_slice(array_values($mails[0]), 0, 4) && $mails[1][3]['From'] === 'DjevelLama <gm@example.com>');
+
 $check('spare .htaccess matches the real one', file_get_contents(__DIR__ . '/../src/htaccess.txt') === file_get_contents(__DIR__ . '/../.htaccess'));
 
 echo $fail ? "$fail failed\n" : "All passed\n";

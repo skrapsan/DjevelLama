@@ -15,6 +15,12 @@ final class WikiController extends Controller
 {
     use ShowsNotes;
 
+    /** The worlds whose wikis are on. */
+    public function index(): void
+    {
+        $this->app->render('wiki_list', ['title' => 'Public worlds', 'wikis' => $this->wikis()]);
+    }
+
     public function home(string $where): void
     {
         $c = $this->wiki($where);
@@ -113,9 +119,9 @@ final class WikiController extends Controller
     {
         [$slug, $campaign] = explode('/c/', $where) + [1 => ''];
         $db = $this->app->db;
-        $w = $db->one('SELECT id, slug, name, wiki_on FROM {worlds} WHERE slug = ?', [$slug]) ?? throw App::notFound();
+        $w = $db->one('SELECT id, slug, name, picture, wiki_on FROM {worlds} WHERE slug = ?', [$slug]) ?? throw App::notFound();
         // A section exists only once something in it is public.
-        $sections = $db->all("SELECT c.id, c.slug, c.name FROM {campaigns} c WHERE c.world_id = ? AND EXISTS (SELECT 1 FROM {notes} n
+        $sections = $db->all("SELECT c.id, c.slug, c.name, c.picture FROM {campaigns} c WHERE c.world_id = ? AND EXISTS (SELECT 1 FROM {notes} n
             JOIN {public_reveals} p ON p.note_uid = n.uid AND p.campaign_id = n.campaign_id AND p.secret_key = '' WHERE n.campaign_id = c.id) ORDER BY c.name", [$w['id']]);
         if (!$w['wiki_on']) {
             $me = (int) ($this->app->auth->user()['id'] ?? 0);
@@ -127,7 +133,7 @@ final class WikiController extends Controller
         }
         $section = $campaign === '' ? null : array_find($sections, fn ($s) => $s['slug'] === $campaign) ?? throw App::notFound();
         $id = (int) ($section['id'] ?? 0);
-        $c = ['id' => $id, 'world_id' => $w['id'], 'world_slug' => $w['slug'], 'slug' => $campaign, 'path' => "wiki/$where", 'main_path' => "wiki/$slug", 'name' => $section['name'] ?? $w['name'], 'world_name' => $w['name'],
+        $c = ['id' => $id, 'world_id' => $w['id'], 'world_slug' => $w['slug'], 'slug' => $campaign, 'path' => "wiki/$where", 'main_path' => "wiki/$slug", 'name' => $section['name'] ?? $w['name'], 'world_name' => $w['name'], 'picture' => $section === null ? $w['picture'] : $section['picture'],
             'sections' => $sections, 'is_preview' => !$w['wiki_on'], 'viewer' => Viewer::forPublic($db, $id),
             // No current date, since nobody has made that public.
             'calendar_uid' => null, 'can_edit' => false, 'is_gm' => false, 'is_world' => false, 'players' => []];

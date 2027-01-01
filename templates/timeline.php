@@ -28,6 +28,9 @@ $filtered = $type !== '' || $tag !== '';
     }
     $marker = $today ? '<li class="now"' . ' id="now"><strong>Current date</strong> ' . e($today['text']) . '</li>' : '';
 ?>
+<?php $all = array_merge(...array_values($years)); if (count(array_unique(array_map(fn ($x) => $x['note']['campaign_id'] === null, $all))) > 1): ?>
+<ul class="legend" aria-label="Colours"><li><span class="of-world"><?= e($ctx['world_name']) ?></span></li><li><span class="of-campaign"><?= e($ctx['name']) ?></span></li></ul>
+<?php endif ?>
 <div class="timeline">
 <?php foreach ($years as $year => $entries): $placed = $today === null || $year !== $today['year']; ?>
   <section><h2><?= e($calendar->year($year)) ?></h2>
@@ -36,7 +39,7 @@ $filtered = $type !== '' || $tag !== '';
       if (!$placed && $x['first'] > $today['number']) { echo $marker; $placed = true; }
       $going = $today && $x['first'] < $today['number'] && $x['last'] >= $today['number'];
       $n = $x['note']; ?>
-    <li class="is-<?= in_array($n['type'], ['event', 'session'], true) ? $n['type'] : 'other' ?><?= $audience !== null && !isset($audience[$n['uid']]) ? ' is-secret' : '' ?>">
+    <li class="<?= $n['campaign_id'] === null ? 'of-world' : 'of-campaign' ?><?= $audience !== null && !isset($audience[$n['uid']]) ? ' is-secret' : '' ?>">
       <span class="date"><?= e($x['text']) ?><?php if ($x['last'] > $x['first']): ?>, <?= $x['last'] - $x['first'] + 1 ?> days<?php endif ?></span>
       <a href="<?= $noteUrl($n) ?>"><?= icon($n['type'], true) ?> <?= e($n['title']) ?></a>
       <?php $more = array_filter([$x['yearly'] ? 'Every year' : '', $going ? 'Still going on' : '', $x['played'] ? 'Played ' . $x['played']->format('j F Y') : '', $audience !== null && !isset($audience[$n['uid']]) ? 'Hidden from players' : '']);

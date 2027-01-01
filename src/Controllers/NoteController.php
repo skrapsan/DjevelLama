@@ -18,7 +18,7 @@ final class NoteController extends Controller
             throw App::notFound();
         }
         $this->app->render('notes', ['title' => Types::plural($type), 'ctx' => $c, 'type' => $type,
-            'notes' => $this->app->notes->visible($c, $c['viewer'], $type), 'status' => $this->status($c)]);
+            'notes' => $this->app->notes->visible($c, $c['viewer'], $type), 'status' => $this->status($c), 'looks' => array_map(Reveals::look(...), $this->audiences($c))]);
     }
 
     public function search(string $slug): void

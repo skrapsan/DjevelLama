@@ -24,6 +24,7 @@
   <label>Name <input name="name" value="<?= e($ctx['name']) ?>" maxlength="120" required></label>
   <button>Save settings</button>
 </form>
+<?php require __DIR__ . '/logo_form.php' ?>
 <?php endif ?>
 <?php require __DIR__ . '/files.php' ?>
 </div>

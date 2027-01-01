@@ -25,6 +25,7 @@
   <label>Summary <textarea name="summary" rows="3" maxlength="1000"><?= "\n" . e($ctx['summary']) ?></textarea></label>
   <button>Save settings</button>
 </form>
+<?php require __DIR__ . '/logo_form.php' ?>
 <?php endif ?>
 <?php require __DIR__ . '/files.php' ?>
 </div>

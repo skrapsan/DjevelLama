@@ -4,6 +4,8 @@ Both are off until an administrator adds their keys. You can use one, both or no
 
 You need the site on its final address, with HTTPS. Open **Administration** in DjevelLama and find **Login with Google and Discord**. Each service has a **redirect address** there, which you copy in the steps below. It must be the same in both places, letter for letter.
 
+The services' own pages: [Google](https://support.google.com/cloud/answer/15549257) and [Discord](https://docs.discord.com/developers/topics/oauth2).
+
 Google and Discord change these pages now and then, so names may differ a little from what you see.
 
 ## Google

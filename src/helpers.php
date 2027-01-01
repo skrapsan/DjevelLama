@@ -22,6 +22,25 @@ function face(array $user, string $size = ''): string
     return '<span class="face face-' . $user['id'] % 6 . " $size\" aria-hidden=\"true\">" . e(mb_strtoupper(mb_substr($user['username'], 0, 1))) . '</span>';
 }
 
+/** The picture of a campaign or a world, or its first letter. The name must be beside it. $x needs id, name and picture. */
+function cover(array $x): string
+{
+    return $x['picture'] !== null ? '<img class="cover" src="' . url("/logo/{$x['picture']}") . '" alt="" loading="lazy">'
+        : '<span class="cover face-' . $x['id'] % 6 . '" aria-hidden="true">' . e(mb_strtoupper(mb_substr($x['name'], 0, 1))) . '</span>';
+}
+
+/** How much there is to read in a public world. */
+function pages(int $n): string
+{
+    return match ($n) { 0 => 'Nothing to read yet', 1 => 'One page', default => "$n pages" };
+}
+
+/** An index card for a campaign or a world, as an item in a list. $x needs id, name and picture. */
+function card(array $x, string $path, string $line, string $text = ''): string
+{
+    return '<li class="card">' . cover($x) . '<div><h3><a href="' . url($path) . '">' . e($x['name']) . '</a></h3><p class="quiet">' . e($line) . '</p>' . ($text === '' ? '' : '<p>' . e($text) . '</p>') . '</div></li>';
+}
+
 /** Absolute path to a page or asset, wherever the app is installed. */
 function url(string $path): string
 {

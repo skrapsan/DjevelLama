@@ -245,6 +245,53 @@
   let names = null; // titles and pictures to suggest, fetched when first needed
   const known = () => (names ??= fetch(form.dataset.names).then(r => (r.ok ? r.json() : {})).catch(() => ({})));
 
+  // Brackets and quotes come in pairs. The rules are the same in both editors.
+  const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', '`': '`' };
+  const count = (text, c) => text.split(c).length - 1;
+  const pairs = {
+    /** What closes the character just written, or null when it should stand alone. */
+    closing(c, before, after) {
+      const close = PAIRS[c];
+      if (!close || (after && !/^[\s)\]}"'`.,:;!?|]/.test(after))) return null;
+      return close === c && (/[\p{L}\p{N}]$/u.test(before) || before.endsWith(c)) ? null : close;
+    },
+    wraps: c => PAIRS[c] ?? null,
+    /** Whether the character is there already, closing what was opened on this line. */
+    skips(c, before, after) {
+      if (!after.startsWith(c) || !Object.values(PAIRS).includes(c)) return false;
+      const open = Object.keys(PAIRS).find(k => PAIRS[k] === c), line = before + after;
+      return open === c ? count(before, c) % 2 === 1 : count(line, open) <= count(line, c);
+    },
+    empty: (before, after) => before !== '' && PAIRS[before.at(-1)] === after[0],
+  };
+  area.addEventListener('beforeinput', e => {
+    if (e.isComposing || !e.cancelable) return;
+    const s = area.selectionStart, end = area.selectionEnd, v = area.value;
+    const before = v.slice(v.lastIndexOf('\n', s - 1) + 1, s), after = v.slice(end).split('\n', 1)[0];
+    // Written this way, the browser's own undo still works.
+    const write = (text, from, to, caret, until = caret) => {
+      e.preventDefault();
+      area.setSelectionRange(from, to);
+      if (!document.execCommand(text ? 'insertText' : 'delete', false, text)) area.setRangeText(text, from, to, 'end');
+      area.setSelectionRange(caret, until);
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    if (e.inputType === 'deleteContentBackward' && s === end && pairs.empty(before, after)) return write('', s - 1, s + 1, s - 1);
+    if (e.inputType !== 'insertText' || e.data?.length !== 1) return;
+    if (s !== end) {
+      if (pairs.wraps(e.data)) write(e.data + v.slice(s, end) + pairs.wraps(e.data), s, end, s + 1, end + 1);
+      return;
+    }
+    if (pairs.skips(e.data, before, after)) {
+      e.preventDefault();
+      area.setSelectionRange(s + 1, s + 1);
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    const close = pairs.closing(e.data, before, after);
+    if (close) write(e.data + close, s, s, s + 1);
+  });
+
   const insert = (text, start, end) => {
     area.focus();
     area.setRangeText(text, start, end, 'end');
@@ -451,7 +498,7 @@
       try {
         const { mount } = await import(form.dataset.editor);
         if (area.hidden) preview?.click(); // back from the preview
-        visual = mount({ place: area, text: area.value, label: 'Text', names: known, addImages, changed: () => { dirty = true; }, moved: () => showPlacement() });
+        visual = mount({ place: area, text: area.value, label: 'Text', names: known, pairs, addImages, changed: () => { dirty = true; }, moved: () => showPlacement() });
         show(true);
         return true;
       } catch (e) {
@@ -541,20 +588,23 @@
   area.addEventListener('blur', () => { list.hidden = true; });
 })();
 
-// A picture of yourself is cut to a small square here, so a large photo never has to be sent.
+// Your own picture is cut to a small square here, and that of a campaign or world made smaller, so a large photo never has to be sent.
 (() => {
-  const form = document.querySelector('form[data-square]');
+  const form = document.querySelector('form[data-square], form[data-shrink]');
   form?.addEventListener('submit', async e => {
     const file = form.elements.image.files[0];
     if (!file || e.submitter?.value === 'remove') return;
     e.preventDefault();
     try {
       const photo = await createImageBitmap(file);
-      const side = Math.min(photo.width, photo.height);
-      const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+      const most = +form.dataset.shrink || 256;
+      const square = 'square' in form.dataset;
+      const [w, h] = square ? Array(2).fill(Math.min(photo.width, photo.height)) : [photo.width, photo.height];
+      const scale = square ? most / w : Math.min(1, most / Math.max(w, h));
+      const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) });
       const pen = canvas.getContext('2d');
       pen.imageSmoothingQuality = 'high';
-      pen.drawImage(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side, 0, 0, 256, 256);
+      pen.drawImage(photo, (photo.width - w) / 2, (photo.height - h) / 2, w, h, 0, 0, canvas.width, canvas.height);
       const small = await new Promise(done => canvas.toBlob(done, 'image/webp', .88));
       const files = new DataTransfer();
       files.items.add(new File([small], 'picture'));
