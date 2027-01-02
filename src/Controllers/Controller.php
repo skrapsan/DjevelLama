@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\HttpError;
-use DjevelLama\Notes\{Types, Viewer};
+use DjevelLama\Notes\{ImageCleaner, NoteException, Types, Viewer};
 
 abstract class Controller
 {
@@ -185,6 +185,35 @@ abstract class Controller
     protected function addWorld(string $name, int $ownerId, ?string $system = null, bool $library = false): int
     {
         return $this->app->db->insert('INSERT INTO {worlds} (slug, name, owner_id, game_system, is_library, created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $name), $name, $ownerId, $system, (int) $library]);
+    }
+
+    /** The address changes with the content, so a browser can keep it. */
+    protected function keep(bool $forever): void
+    {
+        session_write_close();
+        header_remove('Pragma');
+        header_remove('Expires');
+        header('Cache-Control: private, ' . ($forever ? 'max-age=31536000, immutable' : 'no-cache'));
+    }
+
+    /** @return array{string,string} an uploaded picture, without what a camera writes in it, and what kind it is */
+    protected static function uploaded(mixed $upload, int $most): array
+    {
+        $error = is_array($upload) && is_int($upload['error']) ? $upload['error'] : UPLOAD_ERR_INI_SIZE;
+        if ($error === UPLOAD_ERR_NO_FILE) {
+            throw new NoteException('Choose a picture first.');
+        }
+        if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || ($error === UPLOAD_ERR_OK && $upload['size'] > $most)) {
+            throw new NoteException('The picture is too large. It can be up to ' . intdiv($most, 1_000_000) . ' MB.');
+        }
+        if ($error !== UPLOAD_ERR_OK) {
+            throw new NoteException('The picture did not arrive in one piece. Try again.');
+        }
+        $mime = @getimagesize($upload['tmp_name'])['mime'] ?? '';
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw new NoteException('Only JPEG, PNG and WebP pictures can be used here.');
+        }
+        return [ImageCleaner::clean((string) file_get_contents($upload['tmp_name']), $mime), $mime];
     }
 
     /** A new world is shown a question about its random tables until someone answers. */

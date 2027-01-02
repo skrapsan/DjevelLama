@@ -267,6 +267,17 @@ DjevelLama has five looks: its own, Old school blue, Old manuscript, Starship an
 
 You see a theme as soon as you click it, and it is kept when you save.
 
+Game masters, co-game masters and those who edit a world can also make their own, with **New theme** on the same settings page:
+
+- Choose seven colours for light and for dark, or start from a ready-made theme. The rest is worked out from them, so that buttons, the sidebar and what is hidden or revealed can always be read.
+- Choose fonts for headings, for notes and for menus, and larger text if you like.
+- Add a background picture, once or as a pattern, and choose how strong it is.
+- A sample shows the theme while you work, and you are told if text, headings or links become hard to read.
+
+A theme belongs to the world, and all its campaigns can use it. It comes along in an export.
+
+Administrators can install theme packages: ZIP files with CSS, fonts and pictures, which can change more than the editor can. Everyone on the site can then choose them. A package cannot run code or load anything from other sites. [Making a theme package](docs/THEMES.md) explains how, and the ready-made themes can be downloaded to begin from. If a theme makes a page impossible to use, add `?theme=none` to its address.
+
 ## The public wiki
 
 Each world can have a wiki that anyone can read without logging in. It is off until the world's owner or an editor turns it on under **Editors and settings**. It is then linked from the login page, the front page and the world's campaigns, and listed at `/wiki` with all other public worlds. Search engines are asked to leave it out, but anyone with the address can open it.

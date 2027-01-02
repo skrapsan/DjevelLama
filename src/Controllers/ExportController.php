@@ -256,7 +256,7 @@ final class ExportController extends Controller
                     }
                 }
             }
-            foreach (['.fields/*.yaml', '.tables/*.yaml', '.templates/*.md'] as $own) {
+            foreach (['.fields/*.yaml', '.tables/*.yaml', '.templates/*.md', '.themes/*.yaml', ...isset($parts['pictures']) ? ['.themes/*.jpg', '.themes/*.png', '.themes/*.webp'] : []] as $own) {
                 foreach (glob(addcslashes($dir, '\\*?[') . "/$own") ?: [] as $file) {
                     $add(substr($file, strlen($dir) + 1));
                 }

@@ -1815,6 +1815,63 @@ pick(gm, W, ''); check('until it follows the site', look(anon, '/wiki/midgard') 
 confirm(gm, bring(gm, packed(export(gm, XC))), 'Theme Copy', {}); check('themes are in an export', look(gm, (opened(gm) + ['/c/x'])[0]) == 'starship' and 'old-manuscript' == look(gm, '/w/theme-copy'))
 check('the style sheets are there', all(anon.go(f'/assets/themes/{t}.css').status == 200 for t in ('old-school-blue', 'old-manuscript', 'starship', 'high-contrast')))
 
+# Themes made for a world
+def sheet(b, p): m = re.search(r'<link rel="stylesheet" href="([^"]+)" data-theme>', b.go(p).text); return html.unescape(m[1])[len(urllib.parse.urlparse(BASE).path):] if m else ''
+TC = {f'{m}[{k}]': v for m, cs in {'light': ('#fdf6e3', '#223344', '#552200', '#114477', '#123321', '#884400', '#ffcc00'), 'dark': ('#101418', '#eeeeee', '#ffddaa', '#99ccff', '#000000', '#335577', '#ffcc00')}.items() for k, v in zip(('page', 'ink', 'heading', 'link', 'rail', 'accent', 'mark'), cs)}
+def make(b, where, page=None, file=b'', **kw):
+    b.go(page or where + '/theme/new'); d = {**TC, 'hash': b.field('hash') if 'name="hash"' in b.text else '', 'mode': 'both', 'size': 'normal', 'headings': 'fraunces', 'notes': 'garamond', 'rest': 'barlow', 'shown': 'cover', 'clear': '10', '_csrf': b.field('_csrf'), **kw}
+    body = b''.join(f'--XX\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in d.items()) + b'--XX\r\nContent-Disposition: form-data; name="image"; filename="' + (b'x.png' if file else b'') + b'"\r\nContent-Type: application/octet-stream\r\n\r\n' + file + b'\r\n--XX--\r\n'
+    r = b.o.open(urllib.request.Request(BASE + (page or where + '/theme/new'), body, {'Content-Type': 'multipart/form-data; boundary=XX'}))
+    b.status, b.text, b.path = r.status, r.read().decode(), r.url[len(BASE):]; return b.path
+def raw(b, p):
+    try: r = b.o.open(BASE + p); return r.status, r.read(), r.headers
+    except urllib.error.HTTPError as e: return e.code, e.read(), e.headers
+PNG2 = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
+t1 = make(gm, XC, name='Salt & Iron', use='1', file=PNG2); check('a game master makes a theme', t1 == XC + '/theme/edit/salt-iron' and 'Theme saved, and in use' in gm.text and 'Hard to read' not in gm.text.split('data-warnings')[1][:60])
+sh = sheet(alice, XC); css = raw(alice, sh); pic = re.search(r'url\("([^"]+/picture/[^"]+)"\)', css[1].decode()); pic = pic[1][len(urllib.parse.urlparse(BASE).path):] if pic else ''
+check('players see it', sh.startswith(XC + '/theme/css/salt-iron?v=') and css[0] == 200 and css[2]['Content-Type'].startswith('text/css') and '--page: light-dark(#fdf6e3, #101418);' in css[1].decode() and 'immutable' in css[2]['Cache-Control'] and raw(alice, pic)[0] == 200 and raw(alice, pic)[2]['Content-Type'] == 'image/png')
+check('others cannot fetch it', raw(Browser(), sh)[1][:5] != css[1][:5] and raw(carl, sh)[0] == raw(carl, pic)[0] == 404)
+t2 = make(gm, XC, name='Spoiler'); ok = raw(gm, XC + '/theme/css/spoiler')[0] == 200; check('players cannot fetch one that is not in use', ok and raw(alice, XC + '/theme/css/spoiler')[0] == 404 and raw(alice, XC + '/theme/css/nothing')[0] == 404)
+check('players cannot make or change one', all(alice.go(XC + p).status == 404 for p in ('/theme/new', '/theme/edit/spoiler')) and all(try_post(alice, XC + p, name='x') == 404 for p in ('/theme/new', '/theme/edit/spoiler', '/theme/preview')) and 'Make a theme' not in alice.go(XC).text and gm.go(R + '/theme/new').status == 404)
+gm.post(XC + '/theme/preview', XC + '/theme/new', **{**TC, 'light[ink]': '#eeeeee', 'mode': 'light', 'has_picture': '1'}); pv = json.loads(gm.text); check('a preview has all colours, and says what is hard to read', pv['values']['page'] == 'light-dark(#fdf6e3, #101418)' and 'PICTURE' in pv['values']['page-image'] and len(pv['warnings']) == 1 and 'text is hard' in pv['warnings'][0])
+pick(gm, XW5, 'own:spoiler'); ok = sheet(gm, XW5).startswith(XW5 + '/theme/css/spoiler'); gm.post(XC + '/theme', XC + '/settings', theme=''); check('a world can use one, and its campaigns follow', ok and sheet(alice, XC).startswith(XC + '/theme/css/spoiler') and raw(alice, sheet(alice, XC))[0] == 200 and 'Now Spoiler' in gm.go(XC + '/settings').text)
+check('it belongs to its world', try_post(gm, W + '/theme', theme='own:spoiler') == 422 and try_post(gm, '/account/theme', theme='own:spoiler') == 422 and try_post(gm, '/admin/theme', theme='own:spoiler') == 422)
+gm.go(XC + '/theme/edit/spoiler'); hs = gm.field('hash'); gm.post(XC + '/theme/edit/spoiler', XC + '/theme/edit/spoiler', name='Renamed', hash=hs, **{'light[page]': '#ffffff'}); ok = 'Renamed' in gm.text
+check('two people cannot overwrite each other, or use a name twice', ok and gm.post(XC + '/theme/edit/spoiler', XC + '/theme/edit/spoiler', name='Lost', hash=hs).status == 422 and 'Someone else' in gm.text and gm.post(XC + '/theme/new', XC + '/theme/new', name='salt & iron').status == 422 and gm.post(XC + '/theme/new', XC + '/theme/new', name=' ').status == 422)
+pick(gm, XC, 'own:salt-iron'); zt = export(gm, XC); check('made themes are in an export, with their picture', 'world/.themes/salt-iron.yaml' in zt and any(n.startswith('world/.themes/salt-iron-') for n in zt))
+confirm(gm, bring(gm, packed({**zt, 'world/.themes/evil.php': 'x', 'world/.themes/x.png.yaml': 'x'})), 'Made Copy', {}); mc = (opened(gm) + ['/c/x'])[0]; ms = sheet(gm, mc); mcss = raw(gm, ms)[1].decode(); mp = re.search(r'url\("([^"]+/picture/[^"]+)"\)', mcss)
+check('and come with an import', ms.startswith(mc + '/theme/css/salt-iron') and mp and raw(gm, mp[1][len(urllib.parse.urlparse(BASE).path):])[0] == 200 and sheet(gm, '/w/made-copy').startswith('/w/made-copy/theme/css/spoiler'))
+make(gm, W, name='Wiki look', use='1'); ws = sheet(anon, '/wiki/midgard'); check('the public wiki can have one', ws.startswith('/wiki/midgard/theme/css/wiki-look') and raw(anon, ws)[0] == 200 and raw(anon, '/wiki/midgard/theme/css/other')[0] == 404 and raw(anon, '/wiki/fifth-world/theme/css/spoiler')[0] == 404)
+def drop(where, id): gm.go(f'{where}/theme/edit/{id}'); return gm.post(f'{where}/theme/edit/{id}', f'{where}/theme/edit/{id}', hash=gm.field('hash'), action='delete')
+drop(W, 'wiki-look'); drop(XC, 'salt-iron'); check('a deleted one is no longer used', sheet(anon, '/wiki/midgard') == '' and sheet(alice, XC).startswith(XC + '/theme/css/spoiler') and raw(alice, pic)[0] == 404 and gm.go(XC + '/theme/edit/salt-iron').status == 404)
+drop(XC, 'spoiler'); check('and the plain look comes back', sheet(alice, XC) == '' and alice.status == 200)
+
+# Theme packages
+TP = '/admin/themes'
+def install(b, files, name='x.zip', **kw):
+    b.go(TP); d = {'_csrf': b.field('_csrf'), **kw}; data = files if isinstance(files, bytes) else packed(files)
+    body = b''.join(f'--XX\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in d.items()) + f'--XX\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: application/zip\r\n\r\n'.encode() + data + b'\r\n--XX--\r\n'
+    try: r = b.o.open(urllib.request.Request(BASE + TP, body, {'Content-Type': 'multipart/form-data; boundary=XX'}))
+    except urllib.error.HTTPError as e: r = e
+    b.status, b.text = r.status, r.read().decode(); m = re.search(r'role="alert">([^<]+)', b.text); return html.unescape(m[1]) if m else ''
+FONT = b'wOF2' + bytes(40)
+frost = {'theme.yaml': 'name: Frost <b>\nabout: Silver & blue\nauthor: Ann', 'theme.css': ':root { --page: #eef4f8; --ink: #dddddd; --page-image: url(pictures/snow.png) }\n@font-face { font-family: F; src: url("fonts/f.woff2") }', 'pictures/snow.png': PNG2, 'fonts/f.woff2': FONT, 'fonts/OFL.txt': 'LICENCETEXT', 'run.php': '<?php', 'unused.png': PNG2}
+check('theme packages are for administrators', alice.go(TP).status == 404 and alice.go(TP + '/example/starship').status == 404 and try_post(alice, TP, replace='1') == 404 and try_post(alice, TP + '/frost-b/remove') == 404 and Browser().go(TP).path == '/login')
+why = {k: install(gm, v) for k, v in {'zip': b'hello', 'theme.css': {'a.txt': 'x'}, 'another site': {'theme.css': 'a{b:url(https://x/)}'}, 'not in the package': {'theme.css': 'a{b:url(x.png)}'}, 'what its name says': {'theme.css': 'a{b:url(x.png)}', 'x.png': '<?php'}, 'WOFF2': {'theme.css': 'a{b:url(x.svg)}', 'x.svg': '<svg/>'}, '@import': {'theme.css': '@import "x.css";', 'x.css': ''}}.items()}
+check('other packages are refused, and say why', all(k.lower() in v.lower() for k, v in why.items()) and gm.status == 422 and 'No packages are installed' in gm.text)
+check('a package is installed', install(gm, {**{'Frost/' + k: v for k, v in frost.items()}, '__MACOSX/Frost/._theme.css': 'x'}) == '' and 'Frost &lt;b&gt;' in gm.text and 'Silver &amp; blue' in gm.text and 'Made by Ann' in gm.text and 'text is hard to read' in gm.text and 'Not in use' in gm.text)
+names = os.listdir(next(d for d in (MAIL + '/../themes', MAIL + '/../../rpg/data/themes') if os.path.exists(d)) + '/frost-b'); check('only what it uses is kept, and its licence', sorted(n.split('.')[-1] for n in names) == ['css', 'png', 'txt', 'woff2', 'yaml'])
+gm.post('/admin/theme', '/admin', theme='pack:frost-b'); fs = sheet(Browser(), '/login'); css = raw(Browser(), fs); files = re.findall(r'url\("([0-9a-f]{16})"\)', css[1].decode())
+check('the whole site can have it', fs.startswith('/theme/frost-b/css?v=') and css[0] == 200 and len(files) == 2 and [raw(Browser(), '/theme/frost-b/' + f)[2]['Content-Type'] for f in files] == ['image/png', 'font/woff2'] and 'Used by the site' in gm.go(TP).text)
+check('nothing else in it can be fetched', all(raw(Browser(), '/theme/frost-b/' + x)[0] == 404 for x in ('0123456789abcdef', 'about', 'theme')) and raw(Browser(), '/theme/nothing/css')[0] == 404)
+check('there is always a way around it', sheet(gm, TP) == '' and sheet(Browser(), '/login?theme=none') == sheet(gm, '/admin?theme=none') == '' and sheet(gm, '/admin') == fs)
+pick(gm, '/admin', 'djevellama'); pick(gm, XC, 'pack:frost-b'); pick(alice, '/account', 'pack:frost-b'); check('a campaign and a person can have it', sheet(gm, XC) == fs and sheet(alice, '/') == fs and 'You see Frost' not in gm.go(XC + '/settings').text and '1 campaign, 1 person' in gm.go(TP).text)
+check('it is not replaced without asking', 'already installed' in install(gm, {**frost, 'theme.css': 'a{}'}) and install(gm, {**frost, 'theme.css': ':root{--page:#fff}'}, replace='1') == '' and sheet(gm, XC) not in ('', fs) and raw(gm, sheet(gm, XC))[1] == b':root{--page:#fff}')
+ex = zipfile.ZipFile(io.BytesIO(raw(gm, TP + '/example/starship')[1])); check('a ready-made theme can be downloaded and installed', {'theme.yaml', 'theme.css', 'fonts/LICENSE-OFL.txt'} <= set(ex.namelist()) and install(gm, {n: ex.read(n) for n in ex.namelist()}, 'ex.zip') == '' and 'My Starship' in gm.text and raw(gm, TP + '/example/nothing')[0] == 404)
+check('a package without a name is called after its file', install(gm, {'style.css': 'a{}'}, 'Dusk_light.zip') == '' and 'Remove Dusk light' in gm.text)
+gm.post(TP + '/frost-b/remove', TP); check('removed, and no longer used', 'Removed' in gm.text and sheet(gm, XC) == sheet(alice, '/') == '' and raw(gm, fs)[0] == 404)
+pack_css = raw(gm, '/theme/my-starship/css')[1]; check('others are left alone', pack_css and 'My Starship' in gm.go('/account').text)
+
 # To-do lists
 def todo(b, page='/'): m = re.search(r'<details class="todo.*?</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
 def do(b, where='', list='mine', **kw): b.go('/'); return b.post('/todo', None, _csrf=b.field('_csrf'), list=list, where=where, **kw)
@@ -1881,6 +1938,7 @@ check('one can be made', gm.status == 200 and len(made) == 1 and 'made by hand' 
 check('and downloaded by administrators with their password', try_post(alice, f'{K}/{made[0]}', action='download', password='x') == 404 and gm.post(f'{K}/{made[0]}', K, action='download', password='wrong').status == 422 and 'PK' not in gm.text[:2])
 gm.post(f'{K}/{made[0]}', K, action='download', password=PW); whole = gm.raw
 bz = zipfile.ZipFile(io.BytesIO(whole)); names = bz.namelist(); about = json.loads(bz.read('djevellama-backup.json')); alltext = b'\n'.join(bz.read(n) for n in names if not n.endswith('.png')).decode(errors='replace')
+check('also theme packages', 'themes/my-starship/theme.css' in names)
 check('it holds everything', bz.testzip() is None and all(x in alltext for x in ('EXPMINE', 'ALICETODO', 'TODOSHARED', 'EXPGMMINE', 'MSGONE', 'DEEPWORDS', 'EXPCOMMENT')) and any('/.history/' in n for n in names) and any(n.startswith('pictures/') for n in names) and not [n for n in names if 'session' in n.lower().split('/')[0] or n.startswith(('config', 'logs', 'mail', 'imports', 'backups'))])
 site = next(d for d in (MAIL + '/../..', MAIL + '/../../rpg') if os.path.exists(d + '/config/config.php')); dd = site + '/data'
 gm.post(K, K, action='schedule', every='1', keep='2')
@@ -1915,6 +1973,7 @@ check('the backup is restored', bad == '' and n.path == '/' and 'The backup is r
 for b in (gm, alice): b.post('/login', username='Gunnar' if b is gm else 'Alice', password=PW) if b.go('/').path == '/login' else None
 after = {k: export(b, p, parts='world pictures sessions reveals journal comments history') for k, b, p in (('c', gm, C), ('w', gm, W), ('r', gm, R))}
 same = lambda a, b: {k: v for k, v in a.items() if k != 'djevellama.json'} == {k: v for k, v in b.items() if k != 'djevellama.json'} and {**info(a), 'made': 0} == {**info(b), 'made': 0}
+check('theme packages come along', raw(gm, '/theme/my-starship/css')[1] == pack_css)
 check('files that do not belong are left out', not [f for f in ('evil.txt', 'data/evil.txt', 'data/worlds/midgard/a.php', 'config/x.php') if os.path.exists(f'{site}/{f}')])
 check('with every note, picture, reveal and comment', all(same({re.sub('^covers/.*', 'c', k): v for k, v in before[k2].items()}, {re.sub('^covers/.*', 'c', k): v for k, v in after[k2].items()}) for k2 in before))
 check('private text, and what each person sees', hers == take(alice, ALLOWN) and len(hers) > 20 and Browser().go('/wiki/midgard').text == shown and re.sub(r'value="\w{48}"', '', her) == re.sub(r'value="\w{48}"', '', main(alice, expo)))

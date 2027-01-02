@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama\Controllers;
 
-use DjevelLama\{App, Themes, Todo, Unzip};
+use DjevelLama\{App, Themes, ThemeStore, Todo, Unzip};
 use DjevelLama\Notes\{Document, Fields, ImageCleaner, ImageStore, Journal, NoteException, Types, WorldFiles};
 use DjevelLama\Tables\TableStore;
 
@@ -175,7 +175,7 @@ final class SiteImport extends Controller
                 $calendar = null;
             }
             $db->run('UPDATE {campaigns} SET game_system = ?, theme = ?, picture = ?, calendar_uid = ?, today_year = ?, today_month = ?, today_day = ? WHERE id = ?',
-                [isset($sets[(string) $x['game_system']]) ? $x['game_system'] : null, $x['theme'], $this->cover($x['picture']), $calendar, ...$calendar === null ? [1, 0, 0] : $x['today']['date'], $x['id']]);
+                [isset($sets[(string) $x['game_system']]) ? $x['game_system'] : null, $this->theme($world, $x['theme']), $this->cover($x['picture']), $calendar, ...$calendar === null ? [1, 0, 0] : $x['today']['date'], $x['id']]);
             foreach ($x['libraries'] as $l) {
                 if (isset($used[$l['folder']])) {
                     $db->run('INSERT IGNORE INTO {campaign_libraries} (campaign_id, library_id, open_types) VALUES (?,?,?)', [$x['id'], $used[$l['folder']], implode(',', $l['open_types'])]);
@@ -254,7 +254,7 @@ final class SiteImport extends Controller
         $result = $this->app->notes->reindex($w);
         array_push($this->warnings, ...$result['warnings']);
         $system = self::text($about['game_system'] ?? null);
-        $this->app->db->run('UPDATE {worlds} SET game_system = ?, theme = ?, picture = ? WHERE id = ?', [isset($this->app->fields->sets($w)[$system]) ? $system : null, Themes::valid($about['theme'] ?? null) ? $about['theme'] : null, $this->cover(self::text($about['picture'] ?? null)), $w['world_id']]);
+        $this->app->db->run('UPDATE {worlds} SET game_system = ?, theme = ?, picture = ? WHERE id = ?', [isset($this->app->fields->sets($w)[$system]) ? $system : null, $this->theme($w, $about['theme'] ?? null), $this->cover(self::text($about['picture'] ?? null)), $w['world_id']]);
         foreach ($this->app->db->all('SELECT uid FROM {notes} WHERE world_id = ?', [$w['world_id']]) as $n) {
             if (isset($this->times[$n['uid']])) {
                 $this->app->db->run('UPDATE {notes} SET updated_at = ? WHERE uid = ?', [gmdate('Y-m-d H:i:s', $this->times[$n['uid']]), $n['uid']]);
@@ -286,6 +286,11 @@ final class SiteImport extends Controller
         }
     }
 
+    private function theme(array $w, mixed $id): ?string
+    {
+        return $this->app->hasTheme($w, $id) ? $id : null;
+    }
+
     /** Where a file goes in the world's folder, or null for one that has no place there. */
     private function place(string $path, array $campaigns): ?string
     {
@@ -296,6 +301,9 @@ final class SiteImport extends Controller
             return $path;
         }
         if (preg_match('#^\.tables/' . TableStore::ID . '\.yaml$#D', $path)) {
+            return $path;
+        }
+        if (preg_match('#^\.themes/(?:' . ThemeStore::ID . '\.yaml|' . ThemeStore::PICTURE . ')$#D', $path)) {
             return $path;
         }
         if (preg_match('#^\.templates/(\w+)\.md$#D', $path, $m)) {
@@ -472,7 +480,7 @@ final class SiteImport extends Controller
                 }
             }
             $out[$x['folder']] = ['folder' => $x['folder'], 'name' => self::validName($n = self::text($x['name'] ?? null)) ? $n : 'Imported campaign', 'summary' => mb_substr(is_string($x['summary'] ?? null) ? trim($x['summary']) : '', 0, 1000),
-                'game_system' => self::text($x['game_system'] ?? null), 'theme' => Themes::valid($x['theme'] ?? null) ? $x['theme'] : null, 'picture' => self::text($x['picture'] ?? null), 'created' => self::time($x['created'] ?? null), 'today' => ['calendar' => self::text($x['today']['calendar'] ?? null), 'date' => $date], 'members' => array_values($members),
+                'game_system' => self::text($x['game_system'] ?? null), 'theme' => self::text($x['theme'] ?? null), 'picture' => self::text($x['picture'] ?? null), 'created' => self::time($x['created'] ?? null), 'today' => ['calendar' => self::text($x['today']['calendar'] ?? null), 'date' => $date], 'members' => array_values($members),
                 'libraries' => array_values(array_map(fn ($l) => ['folder' => $l['folder'], 'name' => self::text($l['name'] ?? null) ?: $l['folder'], 'open_types' => array_values(array_filter(is_array($l['open_types'] ?? null) ? $l['open_types'] : [], fn ($t) => is_string($t) && Types::valid($t)))],
                     array_filter(self::rows($x['libraries'] ?? null), fn ($l) => self::isFolder($l['folder'] ?? null)))),
                 'reveals' => array_values(array_filter(array_map(fn ($r) => ['note' => self::text($r['note'] ?? null), 'part' => self::part($r), 'to' => array_key_exists('to', $r) && $r['to'] === null ? null : self::text($r['to'] ?? null), 'at' => self::time($r['at'] ?? null) ?? gmdate('Y-m-d H:i:s')],

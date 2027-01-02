@@ -43,7 +43,7 @@ final class Unzip
                 continue;
             }
             if (($total += $e['size']) > $most) {
-                throw new NoteException('There is more than ' . ($most >> 30) . ' GB in this file. Export it again in smaller parts, or without pictures.');
+                throw new NoteException($most < 1 << 30 ? 'There is more than ' . ($most >> 20) . ' MB in this file.' : 'There is more than ' . ($most >> 30) . ' GB in this file. Export it again in smaller parts, or without pictures.');
             }
             if ($e['flags'] & 1) {
                 throw new NoteException('This file has a password. Save it again without one.');

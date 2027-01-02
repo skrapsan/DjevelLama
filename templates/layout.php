@@ -8,7 +8,7 @@
 <title><?= e($title) ?> | DjevelLama</title>
 <link rel="icon" href="<?= asset('icon.svg') ?>" type="image/svg+xml">
 <link rel="stylesheet" href="<?= asset('app.css') ?>">
-<?php if ($css = DjevelLama\Themes::css($theme)): ?><link rel="stylesheet" href="<?= e($css) ?>" data-theme><?php endif ?>
+<?php if ($theme !== ''): ?><link rel="stylesheet" href="<?= e($theme) ?>" data-theme><?php endif ?>
 <script src="<?= asset('app.js') ?>" defer></script>
 </head>
 <body<?= $ctx ? ' class="has-rail"' : '' ?>>

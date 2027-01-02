@@ -118,6 +118,7 @@ final class Backup
         });
         $this->folder($zip, 'worlds', true);
         $this->folder($zip, 'pictures', null);
+        $this->folder($zip, 'themes', null);
         $zip->add(self::ABOUT, json_encode(['format' => self::FORMAT, 'made' => gmdate('Y-m-d\TH:i:s\Z'), 'schema' => $this->db->value('SELECT MAX(name) FROM {migrations}'), 'rows' => $rows], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
     }
 
