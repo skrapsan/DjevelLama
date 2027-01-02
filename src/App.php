@@ -280,6 +280,9 @@ final class App
             (new Migrator($this->db, $this->dataDir))->migrateIfNeeded();
             $this->auth = new Auth($this->db);
             $this->settings = new Settings($this->db);
+            if (($config['https'] ?? true) !== false) {
+                $this->secure($method);
+            }
             $this->mail = new Mailer($this->settings);
             $this->captcha = new Captcha($this->settings);
             $this->links = new EmailLinks($this->db, $this->mail, $this->auth);
@@ -373,6 +376,20 @@ final class App
         }
         self::$base = $base;
         return '/' . trim(substr($path, strlen($base)), '/');
+    }
+
+    /** Opens the page over HTTPS instead, if that works. A form that is sent is taken care of first, so that nothing written is lost. */
+    private function secure(string $method): void
+    {
+        $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+        $https = new Https($this->settings);
+        if (self::isHttps()) {
+            if ($this->auth->user()['is_admin'] ?? false) {
+                $https->works($host);
+            }
+        } elseif ($method === 'GET' && ($to = $https->instead($host)) !== null) {
+            throw new Redirect("https://$to" . ($_SERVER['REQUEST_URI'] ?? '/'), true);
+        }
     }
 
     private function startSession(): void

@@ -74,6 +74,7 @@ final class Restore
             if ($settings->get('site_url') !== '') {
                 $settings->set('site_url', $siteUrl);
             }
+            $settings->set('https_hosts', ''); // it may not work where the site is now
             $settings->set('backup_tried', (string) time());
         } catch (\Throwable $e) {
             foreach ([...Backup::TABLES, ...Backup::LEFT_OUT] as $table) {

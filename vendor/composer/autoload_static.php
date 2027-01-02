@@ -184,6 +184,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\EmailLinks' => __DIR__ . '/../..' . '/src/EmailLinks.php',
         'DjevelLama\\Http\\HttpError' => __DIR__ . '/../..' . '/src/Http/HttpError.php',
         'DjevelLama\\Http\\Redirect' => __DIR__ . '/../..' . '/src/Http/Redirect.php',
+        'DjevelLama\\Https' => __DIR__ . '/../..' . '/src/Https.php',
         'DjevelLama\\Identities' => __DIR__ . '/../..' . '/src/Identities.php',
         'DjevelLama\\Mailer' => __DIR__ . '/../..' . '/src/Mailer.php',
         'DjevelLama\\Migrator' => __DIR__ . '/../..' . '/src/Migrator.php',

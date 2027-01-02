@@ -101,6 +101,7 @@ return array(
     'DjevelLama\\EmailLinks' => $baseDir . '/src/EmailLinks.php',
     'DjevelLama\\Http\\HttpError' => $baseDir . '/src/Http/HttpError.php',
     'DjevelLama\\Http\\Redirect' => $baseDir . '/src/Http/Redirect.php',
+    'DjevelLama\\Https' => $baseDir . '/src/Https.php',
     'DjevelLama\\Identities' => $baseDir . '/src/Identities.php',
     'DjevelLama\\Mailer' => $baseDir . '/src/Mailer.php',
     'DjevelLama\\Migrator' => $baseDir . '/src/Migrator.php',
