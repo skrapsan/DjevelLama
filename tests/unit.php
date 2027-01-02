@@ -351,5 +351,40 @@ $check('themes follow the person, campaign, world and site, in that order', Them
     && Themes::for(['theme' => 'starship', 'world_theme' => 'old-manuscript'], ['theme' => null], '') === 'starship' && Themes::for(['theme' => null, 'world_theme' => 'old-manuscript'], null, '') === 'old-manuscript'
     && Themes::for(['campaign' => ['theme' => 'starship'], 'theme' => null], null, '') === 'starship' && Themes::for(null, null, 'old-school-blue') === 'old-school-blue' && Themes::for(['theme' => 'gone'], null, '../x') === Themes::PLAIN);
 
+// Themes made on the site
+use DjevelLama\ThemeMaker;
+mt_srand(11);
+$bad = [];
+for ($i = 0; $i < 3000 && count($bad) < 4; $i++) {
+    $c = array_map(fn () => sprintf('#%06x', mt_rand(0, 0xffffff)), ThemeMaker::COLOURS);
+    if ($i % 2) { // colours that someone could really choose: clear text on a pale or dark page
+        $c['page'] = sprintf($i % 4 === 1 ? '#%02x%02x%02x' : '#%02x%02x%02x', ...array_map(fn () => $i % 4 === 1 ? mt_rand(215, 255) : mt_rand(0, 45), [1, 2, 3]));
+        $c['ink'] = $i % 4 === 1 ? '#201810' : '#f2f2f2';
+    }
+    $x = ThemeMaker::colours($c);
+    $must = ['on-rail' => 'rail', 'rail-ink' => 'rail', 'rail-mark' => 'rail', 'on-accent' => 'accent accent-hover', 'on-mark' => 'mark', 'on-campaign' => 'campaign'];
+    if ($i % 2) {
+        $must += ['ink' => 'page raised hover quote campaign-ground hidden-ground revealed-ground some-ground everyone-ground', 'quiet' => 'page raised', 'hidden' => 'page raised hidden-ground', 'revealed' => 'page raised revealed-ground', 'some' => 'page raised some-ground', 'everyone' => 'page raised everyone-ground'];
+    }
+    foreach ($must as $text => $grounds) {
+        foreach (explode(' ', $grounds) as $g) {
+            if (ThemeMaker::contrast($x[$text], $x[$g]) < 4.5) {
+                $bad[] = "$text {$x[$text]} on $g {$x[$g]}, page {$c['page']}";
+            }
+        }
+    }
+}
+$check('what is worked out from any colours can be read ' . implode('; ', $bad), $bad === []);
+$plain = ThemeMaker::from(Themes::PLAIN);
+$check('every name of a made theme is one that app.css has, and no colour is left out', array_diff_key(ThemeMaker::values($plain, ''), $css('app.css')) === [] && array_diff_key($css('app.css'), ThemeMaker::values($plain, '')) === []);
+$check('one can start from every ready-made theme', array_all(array_keys(Themes::ALL), fn ($id) => ThemeMaker::warnings(ThemeMaker::from($id)) === [] && array_all([...ThemeMaker::from($id)['light'], ...ThemeMaker::from($id)['dark']], fn ($v) => (bool) preg_match('/^#[0-9a-f]{6}$/D', $v))));
+$evil = ThemeMaker::clean(['light' => ['page' => 'red;} body{display:none', 'ink' => "#ffffff\n", 'link' => ['x']], 'dark' => 'x', 'mode' => '</style>', 'headings' => 'url(x)', 'clear' => '999', 'picture' => '../x'], $plain);
+$check('nothing but colours and known choices gets into a style sheet', $evil === $plain);
+$t = ThemeMaker::clean(['light' => ['ink' => '#dddddd', 'link' => '#2b4a9b']], $plain);
+$check('text that is hard to read is pointed out', count(ThemeMaker::warnings($t)) === 1 && str_contains(ThemeMaker::warnings($t)[0], 'Light: text is hard to read') && ThemeMaker::warnings(['mode' => 'dark'] + $t) === []);
+$check('also where a picture makes it so', ThemeMaker::warnings(['picture' => 'x', 'clear' => '10'] + $plain) === [] && str_contains(implode(ThemeMaker::warnings(['picture' => 'x', 'clear' => '60'] + $plain)), 'the picture is at its darkest'));
+$faces = fn (string $f): array => preg_match_all('/^@font-face.*$/m', file_get_contents($f), $m) ? $m[0] : [];
+$check('the editor has all fonts of the themes', array_diff(array_merge(...array_map($faces, glob(__DIR__ . '/../assets/themes/*[!s].css'))), $faces(__DIR__ . '/../assets/themes/fonts.css')) === []);
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);

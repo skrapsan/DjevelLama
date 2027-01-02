@@ -26,17 +26,23 @@ final class Themes
 
     /**
      * @param ?array $ctx the campaign or world of the page; without one, such as on "Page not found", nothing tells that it exists
-     * @param bool $others false leaves out what the person has chosen for themselves
+     * @param ?callable $own whether a theme made for the world, given by its id, can be used
      */
-    public static function for(?array $ctx, ?array $user, string $site, bool $others = true): string
+    public static function for(?array $ctx, ?array $user, string $site, ?callable $own = null): string
     {
         $c = $ctx['campaign'] ?? $ctx;
-        foreach ([$others ? $user['theme'] ?? null : null, $c['theme'] ?? null, $c['world_theme'] ?? null, $site] as $id) {
-            if (self::valid($id)) {
+        foreach ([$user['theme'] ?? null, $c['theme'] ?? null, $c['world_theme'] ?? null, $site] as $id) {
+            if (self::valid($id) || ($own !== null && ($made = self::own($id)) !== null && $own($made))) {
                 return $id;
             }
         }
         return self::PLAIN;
+    }
+
+    /** The id of a theme made for the world, or null if it is a ready-made one. */
+    public static function own(mixed $id): ?string
+    {
+        return is_string($id) && str_starts_with($id, 'own:') ? substr($id, 4) : null;
     }
 
     /** The address of the style sheet, or an empty string for the plain look. */

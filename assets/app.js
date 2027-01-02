@@ -771,3 +771,45 @@ document.querySelector('[data-themes]')?.addEventListener('change', e => {
   link.onload = done;
   document.head.append(link);
 });
+
+// The theme editor: the server works out all colours from the chosen ones, and two samples show them.
+(() => {
+  const form = document.querySelector('[data-theme-editor]');
+  if (!form) return;
+  const looks = [...document.querySelectorAll('[data-look]')], warn = document.querySelector('[data-warnings]');
+  let picture = looks[0].dataset.picture ?? '', fresh = '', wait, turn = 0;
+  const show = async () => {
+    const mine = ++turn, data = new FormData(form), src = fresh || (form.elements.remove?.checked ? '' : picture);
+    data.delete('image');
+    data.set('has_picture', src ? '1' : '0');
+    const r = await fetch(form.dataset.themeEditor, { method: 'POST', body: data }).catch(() => null);
+    if (!r?.ok || mine !== turn) return; // a later change is on its way
+    const { values, warnings } = await r.json();
+    for (const look of looks) {
+      look.hidden = !['both', look.dataset.look].includes(form.elements.mode.value);
+      const el = look.querySelector('.look');
+      for (const [k, v] of Object.entries(values)) el.style.setProperty(`--${k}`, k === 'page-image' ? v.replace('PICTURE', src).replace(' fixed', '') : v);
+    }
+    const list = document.createElement('ul');
+    list.append(...warnings.map(w => Object.assign(document.createElement('li'), { textContent: w })));
+    const title = document.createElement('p');
+    title.append(Object.assign(document.createElement('strong'), { textContent: 'Hard to read' }));
+    warn.replaceChildren(...(warnings.length ? [title, list] : []));
+  };
+  const soon = () => { clearTimeout(wait); wait = setTimeout(show, 120); };
+  form.addEventListener('input', soon);
+  form.elements.image.addEventListener('change', async () => {
+    const file = form.elements.image.files[0];
+    fresh = '';
+    try { // made small, since browsers refuse very long values in a style
+      const photo = await createImageBitmap(file), scale = Math.min(1, 900 / Math.max(photo.width, photo.height));
+      const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(photo.width * scale)), height: Math.max(1, Math.round(photo.height * scale)) });
+      canvas.getContext('2d').drawImage(photo, 0, 0, canvas.width, canvas.height);
+      fresh = canvas.toDataURL('image/webp', .8);
+    } catch { /* No file, or not a picture. The server explains when it is saved. */ }
+    soon();
+  });
+  const fonts = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: form.dataset.fonts });
+  document.head.append(fonts);
+  show();
+})();

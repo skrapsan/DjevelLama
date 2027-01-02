@@ -141,6 +141,8 @@ return array(
     'DjevelLama\\Tables\\Roller' => $baseDir . '/src/Tables/Roller.php',
     'DjevelLama\\Tables\\TableStore' => $baseDir . '/src/Tables/TableStore.php',
     'DjevelLama\\Talk' => $baseDir . '/src/Talk.php',
+    'DjevelLama\\ThemeMaker' => $baseDir . '/src/ThemeMaker.php',
+    'DjevelLama\\ThemeStore' => $baseDir . '/src/ThemeStore.php',
     'DjevelLama\\Themes' => $baseDir . '/src/Themes.php',
     'DjevelLama\\Todo' => $baseDir . '/src/Todo.php',
     'DjevelLama\\Unzip' => $baseDir . '/src/Unzip.php',

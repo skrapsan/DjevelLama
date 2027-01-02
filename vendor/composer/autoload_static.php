@@ -224,6 +224,8 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Tables\\Roller' => __DIR__ . '/../..' . '/src/Tables/Roller.php',
         'DjevelLama\\Tables\\TableStore' => __DIR__ . '/../..' . '/src/Tables/TableStore.php',
         'DjevelLama\\Talk' => __DIR__ . '/../..' . '/src/Talk.php',
+        'DjevelLama\\ThemeMaker' => __DIR__ . '/../..' . '/src/ThemeMaker.php',
+        'DjevelLama\\ThemeStore' => __DIR__ . '/../..' . '/src/ThemeStore.php',
         'DjevelLama\\Themes' => __DIR__ . '/../..' . '/src/Themes.php',
         'DjevelLama\\Todo' => __DIR__ . '/../..' . '/src/Todo.php',
         'DjevelLama\\Unzip' => __DIR__ . '/../..' . '/src/Unzip.php',

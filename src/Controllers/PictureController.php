@@ -5,7 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\App;
 use DjevelLama\Http\{HttpError, Redirect};
-use DjevelLama\Notes\{ImageCleaner, NoteException, WorldFiles};
+use DjevelLama\Notes\{NoteException, WorldFiles};
 
 /** Pictures of users, seen by the people they play with, and of campaigns and worlds. */
 final class PictureController extends Controller
@@ -93,22 +93,9 @@ final class PictureController extends Controller
 
     private function save(mixed $upload): string
     {
-        $error = is_array($upload) && is_int($upload['error']) ? $upload['error'] : UPLOAD_ERR_INI_SIZE;
-        if ($error === UPLOAD_ERR_NO_FILE) {
-            throw new NoteException('Choose a picture first.');
-        }
-        if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || ($error === UPLOAD_ERR_OK && $upload['size'] > self::MAX_BYTES)) {
-            throw new NoteException('The picture is too large. It can be up to 1 MB.');
-        }
-        if ($error !== UPLOAD_ERR_OK) {
-            throw new NoteException('The picture did not arrive in one piece. Try again.');
-        }
-        $mime = @getimagesize($upload['tmp_name'])['mime'] ?? '';
-        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
-            throw new NoteException('Only JPEG, PNG and WebP pictures can be used here.');
-        }
+        [$data] = self::uploaded($upload, self::MAX_BYTES);
         $id = bin2hex(random_bytes(12));
-        WorldFiles::write($this->file($id), ImageCleaner::clean((string) file_get_contents($upload['tmp_name']), $mime));
+        WorldFiles::write($this->file($id), $data);
         return $id;
     }
 

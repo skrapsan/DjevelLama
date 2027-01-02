@@ -8,6 +8,7 @@ data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaig
 data/worlds/<world>/images/…                             pictures; campaigns have their own images folder too
 data/worlds/<world>/.journals/<campaign>/<id>.md         journal entries, with their writer and readers at the top
 data/worlds/<world>/.fields/<set>.yaml                   its own sets of fields, and changes to the ready-made ones
+data/worlds/<world>/.themes/<theme>.yaml                themes made for the world, with their pictures
 data/worlds/<world>/.tables/<table>.yaml                its own random tables, changes to the ready-made ones, and ancestries.yaml
 data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
 data/worlds/<world>/.trash/<time>-<random>/…            a deleted note or picture, and info.json with its old path
@@ -64,11 +65,13 @@ Any new feature that shows note content must filter through `Viewer` and get a l
 
 A theme is `assets/themes/<id>.css`, read after `app.css`. It gives other values to the names at the top of `app.css`, and nothing more except fonts and text size. Never write a colour that a theme should be able to change directly in a rule: give it a name. `tests/unit.php` measures the contrast of every pair of text and background. To add a theme, add the file, its name in `Themes::ALL` and a `.swatch-` line in `app.css`. `Themes::for` decides which one a page has. "Page not found" gets the one of the site or the person, so that it does not tell that a world exists.
 
+Themes made on the site are `ThemeStore`'s files in `.themes`. Worlds and campaigns refer to them as `own:<id>`, and `App::theme` falls back to a ready-made one when the file is gone. `ThemeMaker` turns the chosen colours into a value for every name in `app.css`, so a new name there needs one in `ThemeMaker::colours` too; a unit test checks it, and that what is worked out can be read whatever was chosen. Nothing that someone typed is written into a style sheet: only what `ThemeMaker::clean` recognises. `/c/<campaign>/theme/css/<id>` and `/picture/<id>`, and the same for worlds and the wiki, answer only those who may see that place, and players only for a theme in use there. All fonts are in `assets/themes/fonts.css`; a font in a new ready-made theme goes there and in `ThemeMaker::FONTS`.
+
 ## The export file
 
 A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `djevellama.json` has the version of the `format`, the `kind` (`world`, `campaign` or `library`), the chosen `parts`, the `world`, its `campaigns` with their members, reveals, comments and current date, the `libraries`, and what is `public`. People are known by username, notes by the id in their file, and times are in UTC. A reveal `to` null is for the whole party.
 
-`world/` has the same folders as `data/worlds/<world>`, including `.fields`, `.tables`, `.templates`, `.history` and `.journals`, and `libraries/<library>/` the same for each library. `covers/` has the pictures of the world, campaigns and libraries. Raise `ExportController::FORMAT` when an older site could no longer read the file correctly.
+`world/` has the same folders as `data/worlds/<world>`, including `.fields`, `.tables`, `.templates`, `.themes`, `.history` and `.journals`, and `libraries/<library>/` the same for each library. `covers/` has the pictures of the world, campaigns and libraries. Raise `ExportController::FORMAT` when an older site could no longer read the file correctly.
 
 `SiteImport` reads it. An uploaded file waits in `data/imports` for at most a day, under the id of the user, until they confirm. Treat all of it as written by a stranger: `place()` decides which paths may exist, notes are parsed again, pictures are recognised by content and cleaned, and a reveal without a clear receiver is dropped. All notes get new ids, in `parent`, `game_date` and `same_day` too. If you add another place where a file refers to an id, map it in `content()`. Everything happens in one database transaction, and the new folders are removed if it fails.
 

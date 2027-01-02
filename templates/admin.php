@@ -57,7 +57,7 @@
   <button>Add account</button>
 </form>
 <?php [$action, $choice, $follow, $follows] = ['/admin/theme', $this->siteTheme(), null, ''];
-$about = 'How the site looks, also before someone logs in. Worlds and campaigns can have their own, and everyone can choose one for themselves.'; require __DIR__ . '/theme_form.php' ?>
+$about = 'How the site looks, also before someone logs in. Worlds and campaigns can have their own, and everyone can choose one for themselves.'; $place = null; require __DIR__ . '/theme_form.php' ?>
 <form method="post" action="<?= url('/admin/email') ?>" class="stack" id="email"><?= csrf() ?>
   <h2>Email</h2>
   <p><?php if ($from): ?>Email is on. Links in emails lead to <strong><?= e($siteUrl) ?></strong>.<?php else: ?>Email is off. Turn it on to let people add an email address and choose a new password when they forget theirs.<?php endif ?></p>

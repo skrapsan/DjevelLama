@@ -35,6 +35,7 @@ final class App
     public Backup $backup;
     public Todo $todo;
     public TableStore $tables;
+    public ThemeStore $themes;
     public WorldTrash $worldTrash;
     public CampaignDate $date;
     public Markdown $markdown;
@@ -97,6 +98,14 @@ final class App
         ['POST', '/([cw]/[a-z0-9-]+)/tables/edit/([a-z0-9-]+)', TableController::class, 'save'],
         ['GET', '/([cw]/[a-z0-9-]+)/tables/roll/([a-z0-9-]+)', TableController::class, 'roll'],
         ['POST', '/([cw]/[a-z0-9-]+)/theme', ThemeController::class, 'place'],
+        // Without a file ending, since those get no session, and some web hosts keep such files for everyone.
+        ['GET', '/([cw]/[a-z0-9-]+|wiki/[a-z0-9-]+)/theme/css/([a-z0-9-]+)', ThemeController::class, 'css'],
+        ['GET', '/([cw]/[a-z0-9-]+|wiki/[a-z0-9-]+)/theme/picture/([a-z0-9-]+)', ThemeController::class, 'picture'],
+        ['GET', '/([cw]/[a-z0-9-]+)/theme/new', ThemeController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/theme/new', ThemeController::class, 'save'],
+        ['POST', '/([cw]/[a-z0-9-]+)/theme/preview', ThemeController::class, 'preview'],
+        ['GET', '/([cw]/[a-z0-9-]+)/theme/edit/([a-z0-9-]+)', ThemeController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/theme/edit/([a-z0-9-]+)', ThemeController::class, 'save'],
         ['POST', '/account/theme', ThemeController::class, 'own'],
         ['POST', '/admin/theme', ThemeController::class, 'site'],
         ['POST', '/todo', TodoController::class, 'change'],
@@ -279,6 +288,7 @@ final class App
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->todo = new Todo($this->db);
             $this->tables = new TableStore($files);
+            $this->themes = new ThemeStore($files);
             $this->worldTrash = new WorldTrash($this->db, $files, $this->dataDir);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->backup = new Backup($this->db, $this->settings, $files, $this->dataDir);
@@ -408,8 +418,7 @@ final class App
     public function render(string $template, array $vars = [], string $layout = 'layout'): void
     {
         $vars += ['title' => 'DjevelLama', 'user' => isset($this->auth) ? $this->auth->user() : null, 'ctx' => null];
-        $site = isset($this->settings) ? $this->siteTheme() : Themes::PLAIN;
-        $vars += ['theme' => Themes::for($vars['ctx'], $vars['user'], $site)];
+        $vars += ['theme' => isset($this->settings) ? $this->theme($vars['ctx'], $this->themeOf($vars['ctx'], $vars['user']))['css'] : ''];
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         extract($vars);
@@ -427,6 +436,26 @@ final class App
         } catch (\PDOException) {
             return Themes::PLAIN;
         }
+    }
+
+    /** The theme that a page of a campaign or world has for someone, or for everyone who has not chosen their own. */
+    public function themeOf(?array $ctx, ?array $user): string
+    {
+        $c = $ctx['campaign'] ?? $ctx;
+        return Themes::for($c, $user, $this->siteTheme(), fn ($id) => isset($c['world_id']) && $this->themes->get($c, $id) !== null);
+    }
+
+    /** What to call a theme, its style sheet, and the colours of one that was made here. @return array{name:string,like:string,css:string,colours:?array} */
+    public function theme(?array $ctx, string $id): array
+    {
+        $c = $ctx['campaign'] ?? $ctx;
+        $own = Themes::own($id);
+        $t = $own === null || !isset($c['world_id']) ? null : $this->themes->get($c, $own);
+        if ($t === null) {
+            [$name, $like] = Themes::ALL[$id] ?? Themes::ALL[Themes::PLAIN];
+            return ['name' => $name, 'like' => $like, 'css' => Themes::css($id), 'colours' => null];
+        }
+        return ['name' => $t['name'], 'like' => "Made for {$c['world_name']}", 'css' => url('/' . ($c['main_path'] ?? $c['path']) . "/theme/css/$own") . '?v=' . substr($t['hash'], 0, 12), 'colours' => $t[$t['mode'] === 'dark' ? 'dark' : 'light']];
     }
 
     /** A template on its own, without a page around it. */
