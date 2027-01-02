@@ -10,7 +10,7 @@ the test plays the part of Google and Discord.
 
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import base64, email, glob, hashlib, html, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
+import subprocess, base64, email, glob, hashlib, html, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
@@ -1921,8 +1921,21 @@ at = give(gm, P1, other); gm.post(at, at, action='cancel'); check('a pack can be
 at = give(gm, R, pack); ok = set(asked(gm)) == {'Salt Rules', 'Changes to D&D 5e', 'Locations'} and '4 things in the pack are' in gm.text; gm.post(at, at, action='cancel'); check('a rules library takes only fields and templates', ok)
 bring(gm, packed(pack)); check('the import page knows a pack', gm.status == 422 and 'This is a content pack' in gm.text)
 
+# HTTPS
+def sql(q): return subprocess.run(['docker', 'exec', sys.argv[2], 'mariadb', '-N', '-udjevellama', '-pdjevellama', 'djevellama', '-e', q], capture_output=True, text=True).stdout.strip()
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+def leads(path, data=None, host=None):
+    try: return urllib.request.build_opener(urllib.request.ProxyHandler({}), Stay).open(urllib.request.Request(BASE + path, data, {'Host': host} if host else {})).headers.get('Location')
+    except urllib.error.HTTPError as e: return e.headers.get('Location')
+base = urllib.parse.urlparse(BASE).path; before_ = sql("SELECT value FROM dl_settings WHERE name='https_hosts'")
+ok = not (leads('/wiki?a=1', host='game.example') or '').startswith('https'); sql("REPLACE INTO dl_settings (name, value) VALUES ('https_hosts', 'game.example')")
+check('people are sent on to the secure address, if it is known to work', ok and leads('/wiki?a=1', host='game.example') == f'https://game.example{base}/wiki?a=1' and leads('/login', host='www.Game.example') == f'https://game.example{base}/login')
+check('but not to any other, nor when a form is sent', not (leads('/wiki', host='other.example') or '').startswith('https') and not (leads('/login', b'username=x&password=y', 'game.example') or '').startswith('https') and gm.go('/').status == 200)
+sql("DELETE FROM dl_settings WHERE name='https_hosts'")
+
 # To-do lists
-def todo(b, page='/'): m = re.search(r'<details class="todo.*?</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
+def todo(b, page='/'): m = re.search(r'<details class="todo".*?</div>\n</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
 def do(b, where='', list='mine', **kw): b.go('/'); return b.post('/todo', None, _csrf=b.field('_csrf'), list=list, where=where, **kw)
 def items(t, done='done'): return dict(reversed(x) for x in re.findall(rf'name="{done}" value="(\d+)"[^>]*><span>(.*?)</span>', t))
 CP = C[1:]; do(gm, text='TODOMINE  <b>'); do(gm, CP, 'shared', text='TODOSHARED')
@@ -1939,6 +1952,15 @@ do(gm, CP, 'shared', done=its['TODOSHARED']); t = todo(gm, C); ok = 'TODOSHARED'
 do(gm, CP, 'shared', undone=its['TODOSHARED']); check('things are ticked and unticked', ok and 'TODOSHARED' in items(todo(gm, C)))
 do(gm, done=its['TODOMINE <b>']); do(gm, clear='1'); check('what is done can be removed', 'TODOMINE' not in todo(gm) and 'TODOSHARED' in todo(gm, C))
 do(gm, text=' '); empty = 'Write what to do' in gm.text; do(gm, text='x' * 301); check('empty and far too long ones are refused', empty and 'Write what to do' in gm.text and 'xxx' not in todo(gm))
+for t in ('ORDERA', 'ORDERB', 'ORDERC'): do(gm, text=t)
+its = items(todo(gm)); order = lambda: [k for k in items(todo(gm)) if 'ORDER' in k or k == 'NEWTEXT']
+do(gm, up=its['ORDERC']); a = order(); do(gm, down=its['ORDERA']); b = order(); do(gm, move=its['ORDERB'], before=its['ORDERC']); c_ = order(); do(gm, move=its['ORDERB'], before='last'); check('things can be moved', (a, b, c_, order()) == (['ORDERA', 'ORDERC', 'ORDERB'], ['ORDERC', 'ORDERA', 'ORDERB'], ['ORDERB', 'ORDERC', 'ORDERA'], ['ORDERC', 'ORDERA', 'ORDERB']))
+do(gm, up=its['ORDERC']); do(gm, down=its['ORDERB']); do(gm, move=its['ORDERA'], before='x'); check('not past the ends, or to a place that is not there', order() == ['ORDERC', 'ORDERA', 'ORDERB'])
+i = its['ORDERA']; do(gm, save=i, **{f'body[{i}]': ' NEWTEXT '}); ok = order() == ['ORDERC', 'NEWTEXT', 'ORDERB']; do(gm, save=i, **{f'body[{i}]': ' '}); check('the text can be changed, but not emptied', ok and 'Write what to do' in gm.text and order() == ['ORDERC', 'NEWTEXT', 'ORDERB'])
+for k in ('save', 'up', 'move', 'remove'): do(alice, **{k: i, f'body[{i}]': 'STOLEN', 'before': 'last'})
+check('nobody changes the list of someone else', order() == ['ORDERC', 'NEWTEXT', 'ORDERB'] and do(alice, CP, 'shared', save=i, **{f'body[{i}]': 'x'}).status == 404)
+for k in its: do(gm, remove=its[k]) if 'ORDER' in k else None
+check('one thing can be removed', order() == [])
 do(gm, CP, 'shared', text='PANELONLY', panel='1'); check('scripts get the list alone', '<html' not in gm.text and 'PANELONLY' in gm.text and 'TODOSHARED' in gm.text)
 do(gm, open='1'); ok = 'class="todo" open' in gm.go('/').text; do(gm, open='0'); check('whether it is open is remembered', ok and 'class="todo" open' not in gm.go('/').text)
 def after(b, referer): b.go('/'); return b.go('/todo', {'_csrf': b.field('_csrf'), 'list': 'mine', 'open': '0'}, {'Referer': referer}).path

@@ -193,8 +193,8 @@ final class SiteImport extends Controller
                     $db->run('INSERT IGNORE INTO {reveals} VALUES (?,?,?,?,?)', [$x['id'], $uid, $r['part'], $to, $r['at']]);
                 }
             }
-            foreach ($x['todo'] as $r) {
-                $db->run('INSERT INTO {todos} (campaign_id, body, created_at, done_at) VALUES (?,?,?,?)', [$x['id'], $r['text'], $r['at'], $r['done']]);
+            foreach ($x['todo'] as $n => $r) {
+                $db->run('INSERT INTO {todos} (campaign_id, body, created_at, done_at, position) VALUES (?,?,?,?,?)', [$x['id'], $r['text'], $r['at'], $r['done'], $n + 1]);
             }
             foreach ($x['comments'] as $r) {
                 $who = $accounts[$r['by']] ?? null;

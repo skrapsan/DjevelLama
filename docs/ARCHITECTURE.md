@@ -102,6 +102,10 @@ A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `dj
 - Pictures of users are in `data/pictures`, named by a random id that is new for every picture. Only people in a campaign together, and administrators, can open them. Those of campaigns and worlds are kept the same way, and `PictureController::logo` decides who can open them.
 - `Auth::allows()` limits how often something can be done in 15 minutes. `Captcha` guards forms that people can send without logging in. Each solution counts once, and only for the visitor who got the challenge.
 
+## HTTPS
+
+A page opened over HTTP is sent on to HTTPS, but only to an address that an administrator has used over HTTPS while logged in (`https_hosts` in the settings), or the one in emails. Otherwise a site without HTTPS would become unreachable. With and without `www.` lead to the one that is known. Forms are never sent on, since what was written would be lost. `'https' => false` in `config/config.php` turns it off, and a restored backup forgets the addresses.
+
 ## Code
 
 The project folder is the web root, because simple hosting plans allow nothing outside it. `.htaccess` sends every address except `assets/` to `index.php`, and each private folder also refuses visitors by itself. `src/WebRoot.php` restores these files if an upload leaves them out.
