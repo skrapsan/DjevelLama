@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Notes\{NoteException, WorldFiles};
+use DjevelLama\Notes\{ImageCleaner, NoteException, WorldFiles};
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -61,6 +61,13 @@ final class ThemeStore
     {
         $file = $this->dir($c) . "/$name";
         return preg_match('/^' . self::PICTURE . '$/D', $name) && is_file($file) ? $file : null;
+    }
+
+    /** A picture from a content pack, without what a camera writes in it. @return array{string,string} the picture, and what kind it is */
+    public static function cleaned(string $data): array
+    {
+        $kind = @getimagesizefromstring($data)['mime'] ?? '';
+        return in_array($kind, ['image/jpeg', 'image/png', 'image/webp'], true) ? [ImageCleaner::clean($data, $kind), $kind] : throw new NoteException('Its picture cannot be read.');
     }
 
     /**

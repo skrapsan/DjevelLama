@@ -419,5 +419,9 @@ $check('every ready-made theme can be made a package again', array_all(array_key
     return $t['name'] === 'My ' . Themes::ALL[$id][0] && $t['warnings'] === [] && $t['light'] === ThemeMaker::from($id)['light'] && $t['dark'] === ThemeMaker::from($id)['dark'];
 }));
 
+$doc = fn (string $s) => DjevelLama\Notes\Document::parse($s);
+$check('a text without properties is the same when read again', array_all(["A\n", "---\nx: y\n---\nA\n", "- a\n- b\n\n---\n\nend\n"], fn ($b) => ($d = $doc(new DjevelLama\Notes\Document([], $b)->toString()))->meta === [] && $d->body === $b));
+$check('what an old version wrote wrongly is mended', $doc("---\n{}---\n\n---\n{}---\n\nA\n\n---\nB\n")->body === "A\n\n---\nB\n" && $doc("---\n{}---\n\n---\ntags: [x]\n---\n\nA")->list('tags') === ['x']);
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);
