@@ -26,6 +26,7 @@ final class WorldController extends Controller
             return;
         }
         $id = $this->addWorld($name, (int) $u['id'], isset(Systems::all()[App::post('system')]) ? App::post('system') : null);
+        $this->askAboutTables($id);
         throw new Redirect('/w/' . $this->app->db->value('SELECT slug FROM {worlds} WHERE id = ?', [$id]));
     }
 

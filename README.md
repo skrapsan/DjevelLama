@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages, export, import and backups of the whole site work. Random tables and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages, the randomizer, export, import and backups of the whole site work. Plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -23,6 +23,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Worlds can be written on their own, by their owner and the editors they add
 - Encounters with their opponents counted and added up, ready to print
 - An initiative tracker that players can follow on their own screens
+- A randomizer that makes NPCs and encounters, with lists you can change and random tables of your own
 - Journals for players, who choose who can read each entry
 - Comments under notes, and a private conversation between each player and the game masters
 - A list of what is new to each person since last time
@@ -186,6 +187,28 @@ Open an encounter and choose **Set up the fight**, or choose **Initiative** in t
 Players see **Initiative** in their sidebar once the first round begins. Their page follows along by itself and shows only the order, the round and whose turn it is. An opponent is "Unknown" until its note is revealed to that player. For each one, you can also let players see the name you wrote, or nothing at all. When someone they see nothing of has the turn, their marker stays where it was. Health, conditions and initiative numbers are never sent to them.
 
 A campaign has one fight at a time. It is kept in the database, not in your notes, and is gone when you end it.
+
+## Randomizer
+
+Choose **Randomizer** in the sidebar of a campaign or a world. Only game masters and those who edit the world see it.
+
+- **Random NPC** makes a person with a name that suits their ancestry and gender, a manner, a past, something they want, and perhaps a connection to one of the players in the campaign. Roll any part again, or write over it. **Save as a note** makes an opponent with the tag `npc`. It is hidden, and its manner, background, wishes and the rest are separate secrets, so you can reveal one at a time.
+- **Random encounter** makes a goal, the terrain, and a mix of monsters that follows the number of players. The monsters are your own opponents, from the campaign, the world and its rules libraries, with the statistics you have filled in. Narrow them down with a tag or a level. Where nothing suits, there is an empty place to fill. **Save as a note** makes an encounter you can print or start in Initiative.
+- **Your own tables** can be about anything, and can be rolled up to 20 times at once.
+
+Give opponents the tag `solo`, `elite`, `standard` or `minion` to say what kind they are. In Draw Steel, the field Organization does the same. An opponent without a kind counts as standard if it has statistics, unless it has the tag `npc`.
+
+All the lists can be changed under **Lists behind the tools**, and belong to the world, so its campaigns share them. A new world asks if you want to look at them first. The ready-made ancestries follow the main game system of the world. Write one result on each line:
+
+| Write | To get |
+| --- | --- |
+| `Low *6` | a line that comes up six times as often |
+| `{2d6+1}` or `{3-12}` | dice, or a number between two others |
+| `{Profession}` | a roll on the table with that name, also your own |
+| `{Name}` or `{Name: Elf}` | a name |
+| `{player}` | one of the players in the campaign |
+
+A mix of monsters is written like `Elite and guards = 1 elite, players-2 standard`, where `players` is the number of players. Halves are rounded up.
 
 ## Journals, comments and messages
 

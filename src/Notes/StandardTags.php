@@ -14,7 +14,7 @@ final class StandardTags
         'location' => ['region', 'city', 'town', 'village', 'district', 'building', 'inn', 'shop', 'temple', 'castle', 'dungeon', 'ruin', 'wilderness', 'road'],
         'map' => ['world', 'region', 'city', 'building', 'dungeon', 'battle map'],
         'faction' => ['guild', 'noble house', 'government', 'military', 'religious', 'criminal', 'company', 'adventurers'],
-        'opponent' => ['npc', 'monster', 'humanoid', 'beast', 'undead', 'noble', 'merchant', 'guard', 'priest', 'scholar', 'criminal', 'ally'],
+        'opponent' => ['npc', 'monster', 'humanoid', 'beast', 'undead', 'noble', 'merchant', 'guard', 'priest', 'scholar', 'criminal', 'ally', 'solo', 'elite', 'standard', 'minion'],
         'encounter' => ['combat', 'social', 'exploration', 'puzzle', 'trap', 'chase', 'stealth', 'travel', 'random'],
         'item' => ['weapon', 'armour', 'clothing', 'jewellery', 'potion', 'scroll', 'book', 'tool', 'treasure', 'vehicle', 'magic', 'consumable'],
         'ability' => ['spell', 'ritual', 'feat', 'attack', 'healing', 'protection', 'movement', 'illusion', 'summoning', 'passive'],

@@ -736,3 +736,28 @@ document.querySelectorAll('.todo').forEach(panel => {
     busy = false;
   });
 });
+
+// Rolling again changes only the form, so the page does not jump.
+document.querySelectorAll('[data-random]').forEach(form => {
+  let busy = false, plain = false;
+  form.addEventListener('submit', async e => {
+    const by = e.submitter;
+    if (by?.name !== 'roll' || plain) return; // saving opens the note
+    e.preventDefault();
+    if (busy) return;
+    busy = true;
+    try {
+      const r = await fetch(form.getAttribute('action'), { method: 'POST', body: new FormData(form, by) }); // form.action is a button here
+      const fresh = r.redirected ? null : new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('[data-random]');
+      if (!fresh) throw new Error();
+      const open = [...form.querySelectorAll('details')].map(d => d.open), at = document.activeElement?.id;
+      form.innerHTML = fresh.innerHTML;
+      form.querySelectorAll('details').forEach((d, i) => { d.open = open[i] ?? d.open; });
+      (by.value === 'none' ? at && document.getElementById(at) : form.querySelector(`button[name=roll][value="${by.value}"]`))?.focus();
+    } catch {
+      plain = true; // the browser sends it, with everything that is typed
+      form.requestSubmit(by);
+    }
+    busy = false;
+  });
+});
