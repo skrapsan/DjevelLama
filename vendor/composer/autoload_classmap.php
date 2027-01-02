@@ -135,6 +135,7 @@ return array(
     'DjevelLama\\Notes\\Viewer' => $baseDir . '/src/Notes/Viewer.php',
     'DjevelLama\\Notes\\WikiLinks' => $baseDir . '/src/Notes/WikiLinks.php',
     'DjevelLama\\Notes\\WorldFiles' => $baseDir . '/src/Notes/WorldFiles.php',
+    'DjevelLama\\Offers' => $baseDir . '/src/Offers.php',
     'DjevelLama\\Providers' => $baseDir . '/src/Providers.php',
     'DjevelLama\\Restore' => $baseDir . '/src/Restore.php',
     'DjevelLama\\Settings' => $baseDir . '/src/Settings.php',

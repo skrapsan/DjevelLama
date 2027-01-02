@@ -218,6 +218,7 @@ class ComposerStaticInit398edbe6f31f4a6b73a4cfdf37f46ac3
         'DjevelLama\\Notes\\Viewer' => __DIR__ . '/../..' . '/src/Notes/Viewer.php',
         'DjevelLama\\Notes\\WikiLinks' => __DIR__ . '/../..' . '/src/Notes/WikiLinks.php',
         'DjevelLama\\Notes\\WorldFiles' => __DIR__ . '/../..' . '/src/Notes/WorldFiles.php',
+        'DjevelLama\\Offers' => __DIR__ . '/../..' . '/src/Offers.php',
         'DjevelLama\\Providers' => __DIR__ . '/../..' . '/src/Providers.php',
         'DjevelLama\\Restore' => __DIR__ . '/../..' . '/src/Restore.php',
         'DjevelLama\\Settings' => __DIR__ . '/../..' . '/src/Settings.php',

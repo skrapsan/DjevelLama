@@ -45,7 +45,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 
 You need Apache, **PHP 8.5 or 8.6** with `pdo_mysql` and `mbstring`, and one MariaDB database. Composer, Node.js and SSH are not needed.
 
-1. In the hosting control panel, set the PHP version to 8.5 or newer, create an empty database with a user, and turn on HTTPS. DjevelLama sends people on from HTTP to HTTPS by itself, once an administrator has been logged in over HTTPS. If HTTPS ever stops working, add the line `'https' => false,` right after `return array (` in `config/config.php`, and people stay on the address they open.
+1. In the hosting control panel, set the PHP version to 8.5 or newer, create an empty database with a user, and turn on HTTPS. DjevelLama sends people on from HTTP to HTTPS by itself, once an administrator has been logged in over HTTPS. If HTTPS ever stops working, add the line `'https' => false,` right after `return array (` in `config/config.php`, and people stay on the address they open. The address with and the one without `www.` lead to the same one: the one in emails, or else the one an administrator used first. To choose yourself, write it there instead of `false`, such as `'https' => 'www.example.com',`.
 2. Download this repository as a ZIP file and unpack it.
 3. Upload everything to the folder your domain shows, or to a subfolder of it. Some programs hide or skip files whose names start with a dot, such as `.htaccess`. If one is left behind, the site creates it on the first visit to its front page.
 4. Open the site in a browser and fill in the installer. Do this right after uploading, because the first visitor to reach the installer sets the administrator password.
@@ -317,7 +317,7 @@ Journal entries for "Only me", messages, a running fight and the trash are never
 
 Choose **Import** on the front page, and a file exported for DjevelLama. You first see what is in it, and can cancel. It always becomes a new world or library that you own, and changes nothing that was there.
 
-- Write the username each person has on this site. They become members at once, and keep what was revealed to them, their comments and their journal entries. Anyone you leave empty is left out. You become the game master, and a former game master a co-game master.
+- Write the username each person has on this site. They are asked on their front page, and become members when they say yes. They keep what was revealed to them, their comments and their journal entries. If they say no, their comments and journal entries are removed from the copy. Anyone you leave empty is left out. You become the game master, and a former game master a co-game master.
 - A rules library can be imported too, or you can use one that is already on the site.
 - The public wiki of the new world is off.
 

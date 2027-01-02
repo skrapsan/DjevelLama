@@ -94,7 +94,7 @@ final class Journal
             foreach (glob($this->dir($c) . '/*.md') ?: [] as $file) {
                 $uid = basename($file, '.md');
                 try {
-                    $doc = Document::parse((string) file_get_contents($file));
+                    $doc = Document::load($file);
                 } catch (NoteException) {
                     unset($known[$uid]); // kept as it was
                     continue;

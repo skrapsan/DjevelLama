@@ -11,6 +11,13 @@
 <select name="role" aria-label="Role for <?= e($m['username']) ?>"><?php foreach (Controller::ROLES as $k => $r): ?><option value="<?= $k ?>"<?= $k === $m['role'] ? ' selected' : '' ?>><?= e($r) ?></option><?php endforeach ?><option value="remove">Remove from campaign</option></select>
 <button class="second">Update</button></form><?php else: ?><?= e(Controller::ROLES[$m['role']]) ?><?php endif ?></td></tr><?php endforeach ?>
 </tbody></table></div>
+<?php if ($waiting): ?>
+<h3>Waiting for an answer</h3>
+<p>They are asked on their front page, and see nothing of the campaign before they join. If you change who something is revealed to before that, reveal it to them again afterwards.</p>
+<div class="scroll"><table><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody>
+<?php foreach ($waiting as $m): ?><tr><td><?= face($m) ?> <?= e($m['username']) ?></td><td><?php if ($owner): ?><form method="post" class="actions" action="<?= url("/{$ctx['path']}/offers/{$m['id']}") ?>"><?= csrf() ?><?= e(Controller::ROLES[$m['role']]) ?> <button class="second">Stop asking</button> <small>Also removes their comments and journal entries</small></form><?php else: ?><?= e(Controller::ROLES[$m['role']]) ?><?php endif ?></td></tr><?php endforeach ?>
+</tbody></table></div>
+<?php endif ?>
 <div class="narrow">
 <?php if ($owner): ?>
 <form method="post" class="stack" action="<?= url("/{$ctx['path']}/invites") ?>"><?= csrf() ?>

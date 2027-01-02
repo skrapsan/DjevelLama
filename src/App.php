@@ -34,6 +34,7 @@ final class App
     public Talk $talk;
     public Backup $backup;
     public Todo $todo;
+    public Offers $offers;
     public TableStore $tables;
     public ThemeStore $themes;
     public ThemePackages $packages;
@@ -152,6 +153,8 @@ final class App
         ['POST', '/(c/[a-z0-9-]+)/settings', CampaignController::class, 'updateSettings'],
         ['POST', '/(c/[a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
         ['POST', '/(c/[a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
+        ['POST', '/(c/[a-z0-9-]+)/offers/(\d+)', CampaignController::class, 'withdrawOffer'],
+        ['POST', '/offers/([a-z0-9-]+)', CampaignController::class, 'answerOffer'],
         ['POST', '/(c/[a-z0-9-]+)/news', NewsController::class, 'read'],
         ['GET', '/(c/[a-z0-9-]+)/journal', JournalController::class, 'index'],
         ['GET', '/(c/[a-z0-9-]+)/journal/new', JournalController::class, 'form'],
@@ -281,7 +284,7 @@ final class App
             $this->auth = new Auth($this->db);
             $this->settings = new Settings($this->db);
             if (($config['https'] ?? true) !== false) {
-                $this->secure($method);
+                $this->secure($method, is_string($config['https'] ?? null) ? $config['https'] : '');
             }
             $this->mail = new Mailer($this->settings);
             $this->captcha = new Captcha($this->settings);
@@ -298,6 +301,7 @@ final class App
             $this->mentions = new Mentions($this->db, $this->notes, $this->markdown);
             $this->reveals = new Reveals($this->db);
             $this->journal = new Journal($this->db, $files);
+            $this->offers = new Offers($this->db, $this->journal);
             $this->talk = new Talk($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->todo = new Todo($this->db);
@@ -378,16 +382,15 @@ final class App
         return '/' . trim(substr($path, strlen($base)), '/');
     }
 
-    /** Opens the page over HTTPS instead, if that works. A form that is sent is taken care of first, so that nothing written is lost. */
-    private function secure(string $method): void
+    /** Opens the page over HTTPS and at the one address of the site instead, if that works. A form that is sent is taken care of first, so that nothing written is lost. */
+    private function secure(string $method, string $chosen): void
     {
         $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
-        $https = new Https($this->settings);
-        if (self::isHttps()) {
-            if ($this->auth->user()['is_admin'] ?? false) {
-                $https->works($host);
-            }
-        } elseif ($method === 'GET' && ($to = $https->instead($host)) !== null) {
+        $https = new Https($this->settings, $chosen);
+        if (self::isHttps() && ($this->auth->user()['is_admin'] ?? false)) {
+            $https->works($host);
+        }
+        if ($method === 'GET' && ($to = $https->instead($host)) !== null && (!self::isHttps() || $to !== strtolower($host))) {
             throw new Redirect("https://$to" . ($_SERVER['REQUEST_URI'] ?? '/'), true);
         }
     }

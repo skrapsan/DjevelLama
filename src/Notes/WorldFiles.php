@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace DjevelLama\Notes;
 
+use DjevelLama\Http\HttpError;
+
 /** Reads and writes files in a world's folder. */
 final class WorldFiles
 {
@@ -16,11 +18,17 @@ final class WorldFiles
         return $this->dataDir . '/worlds/' . $c['world_slug'];
     }
 
+    /** Whether the database can hold the path. Names from old programs may not be UTF-8. */
+    public static function isIndexable(string $path): bool
+    {
+        return mb_check_encoding($path, 'UTF-8') && mb_strlen($path) <= 500;
+    }
+
     /** Runs $fn while nobody else can change the world. Do not nest calls: that would wait forever. */
     public function locked(array $c, callable $fn): mixed
     {
         self::ensureDir($this->dir($c));
-        $lock = fopen($this->dir($c) . '/.lock', 'c');
+        $lock = @fopen($this->dir($c) . '/.lock', 'c') ?: throw new HttpError(500, 'The server may not write in the folder of this world. Check the permissions of data/worlds.');
         flock($lock, LOCK_EX);
         try {
             return $fn();
@@ -29,16 +37,23 @@ final class WorldFiles
         }
     }
 
-    /** @return list<string> matching paths relative to the world folder; dot folders are skipped */
-    public function find(string $dir, string $pattern, string $sub = ''): array
+    /**
+     * @param list<string> $closed gets the folders that could not be opened
+     * @return list<string> matching paths relative to the world folder; dot folders are skipped
+     */
+    public function find(string $dir, string $pattern, string $sub = '', array &$closed = []): array
     {
         $out = [];
-        foreach (scandir("$dir/$sub") ?: [] as $name) {
+        $names = @scandir("$dir/$sub");
+        if ($names === false) {
+            $closed[] = $sub;
+        }
+        foreach ($names ?: [] as $name) {
             if ($name[0] === '.' || is_link("$dir/$sub$name")) {
                 continue;
             }
             if (is_dir("$dir/$sub$name")) {
-                array_push($out, ...$this->find($dir, $pattern, "$sub$name/"));
+                array_push($out, ...$this->find($dir, $pattern, "$sub$name/", $closed));
             } elseif (preg_match($pattern, $name)) {
                 $out[] = "$sub$name";
             }

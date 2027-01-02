@@ -17,7 +17,7 @@ final class Backup
     public const ID = '\d{8}-\d{6}-[a-f0-9]{8}(?:-auto)?';
 
     /** All tables but those with what soon expires. A new table must be added here. */
-    public const TABLES = ['users', 'identities', 'sign_ups', 'settings', 'worlds', 'world_editors', 'campaigns', 'members', 'campaign_libraries', 'invites', 'notes', 'note_names', 'note_links',
+    public const TABLES = ['users', 'identities', 'sign_ups', 'settings', 'worlds', 'world_editors', 'campaigns', 'members', 'offers', 'campaign_libraries', 'invites', 'notes', 'note_names', 'note_links',
         'note_chunks', 'note_images', 'note_dates', 'note_stats', 'images', 'reveals', 'public_reveals', 'journal', 'comments', 'messages', 'message_reads', 'fights', 'todos'];
     public const LEFT_OUT = ['login_failures', 'email_links', 'migrations'];
     private const PICTURE = '/\.(jpe?g|png|gif|webp)$/i';

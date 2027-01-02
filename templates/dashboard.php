@@ -3,6 +3,12 @@
 <p class="flash"><?= count($waiting) === 1 ? '<strong>' . e($waiting[0]['username']) . '</strong> asks' : count($waiting) . ' people ask' ?> for an account. <a href="<?= url('/admin') ?>">Approve or decline</a></p>
 <?php endif ?>
 <?php if ($user['is_admin'] && $this->settings->get('backup_error') !== ''): ?><p class="flash">The last scheduled backup failed. <a href="<?= url('/admin/backups') ?>">See what to do</a></p><?php endif ?>
+<?php foreach ($offers as $o): $mine = array_filter([$o['comments'] ? ($o['comments'] == 1 ? 'a comment' : (int) $o['comments'] . ' comments') : '', $o['entries'] ? ($o['entries'] == 1 ? 'a journal entry' : (int) $o['entries'] . ' journal entries') : '']); ?>
+<form method="post" class="flash offer" action="<?= url("/offers/{$o['slug']}") ?>"><?= csrf() ?>
+  <p><strong><?= e($o['gms'] ?? 'Someone') ?></strong> has imported the campaign <strong><?= e($o['name']) ?></strong> in <?= e($o['world_name']) ?>, and asks you to join with the role <?= e(mb_strtolower(Controller::ROLES[$o['role']])) ?>.<?= $mine ? ' It has ' . implode(' and ', $mine) . ' in your name, which will be removed if you say no.' : '' ?></p>
+  <div class="row"><button name="answer" value="join">Join</button> <button class="second" name="answer" value="no">No thanks</button></div>
+</form>
+<?php endforeach ?>
 <?php if ($askForEmail): ?><p class="quiet"><a href="<?= url('/account') ?>#email">Add your email address</a>, so you can choose a new password yourself if you forget yours.</p><?php endif ?>
 <div class="columns">
 <section>

@@ -154,6 +154,7 @@ button.plain { background: none; border: 0; padding: 0; font-weight: 400; text-d
 .error, .flash, .banner { padding: .7rem 1rem; border-radius: 4px; margin: 0 0 1.5rem; }
 .error { background: var(--hidden-ground); color: var(--hidden); font-weight: 700; }
 .flash { background: var(--revealed-ground); }
+.offer > p { margin: 0 0 .8rem; }
 .banner { background: var(--mark); color: var(--on-mark); display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; font-weight: 700; }
 .checks { list-style: none; padding: 0; }
 .checks .ok strong { color: var(--revealed); }

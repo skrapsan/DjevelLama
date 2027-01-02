@@ -125,6 +125,7 @@ final class SiteImport extends Controller
 
         $world = $this->newWorld($name, $me, $isLibrary);
         $campaigns = [];
+        $asked = [];
         foreach ($isLibrary ? [] : $this->campaigns() as $x) {
             $slug = $this->slug('campaigns', $x['name']);
             $id = $db->insert('INSERT INTO {campaigns} (world_id, slug, name, summary, created_at) VALUES (?,?,?,?,?)', [$world['world_id'], $slug, $x['name'], $x['summary'], $x['created'] ?? gmdate('Y-m-d H:i:s')]);
@@ -132,8 +133,9 @@ final class SiteImport extends Controller
             foreach ($x['members'] as $m) {
                 $who = $accounts[$m['name']] ?? null;
                 if ($who !== null && $who['id'] !== $me) {
-                    // The one who imports it is its game master.
-                    $db->run('INSERT INTO {members} (campaign_id, user_id, role) VALUES (?,?,?)', [$id, $who['id'], $m['role'] === 'gm' ? 'cogm' : $m['role']]);
+                    // The one who imports it is its game master. The others decide for themselves.
+                    $this->app->offers->add($id, $who['id'], $m['role'] === 'gm' ? 'cogm' : $m['role']);
+                    $asked[$who['username']] = true;
                 }
             }
             $campaigns[$x['folder']] = ['id' => $id, 'slug' => $slug] + $x + $world;
@@ -212,7 +214,7 @@ final class SiteImport extends Controller
                 $db->run('INSERT IGNORE INTO {public_reveals} VALUES (?,?,?,?)', [$uid, $part, (int) $notes[$uid]['campaign_id'], self::time($r['at'] ?? null) ?? gmdate('Y-m-d H:i:s')]);
             }
         }
-        return ['world' => $world, 'campaigns' => array_values($campaigns), 'libraries' => array_slice($this->worlds, 1), 'isLibrary' => $isLibrary, 'left' => $left, 'warnings' => $this->warnings];
+        return ['world' => $world, 'campaigns' => array_values($campaigns), 'libraries' => array_slice($this->worlds, 1), 'isLibrary' => $isLibrary, 'left' => $left, 'asked' => array_map(strval(...), array_keys($asked)), 'warnings' => $this->warnings];
     }
 
     /** @return array<string,array{id:int,username:string}> accounts here by the names in the file */

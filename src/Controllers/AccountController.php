@@ -95,6 +95,7 @@ final class AccountController extends Controller
                 }
                 // An invite never changes the role of someone who is already a member.
                 $db->run('INSERT IGNORE INTO {members} (campaign_id, user_id, role) VALUES (?,?,?)', [$invite['campaign_id'], $user['id'], $invite['role']]);
+                $this->app->offers->joined((int) $invite['campaign_id'], (int) $user['id']);
                 if (!$this->app->auth->user()) {
                     $this->app->auth->login($user);
                 }

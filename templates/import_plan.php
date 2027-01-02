@@ -7,7 +7,7 @@
 <form method="post" class="stack" action="<?= url("/import/$id") ?>"><?= csrf() ?>
   <label>Name of the new <?= $word ?> <input name="name" value="<?= e(DjevelLama\App::post('name') ?: $plan['name']) ?>" maxlength="120" required></label>
   <?php if ($plan['people']): ?><fieldset class="matches"><legend>Who is who?</legend>
-    <p>Write the username each person has on this site. They become members at once, and what was revealed to them is kept. If a box is empty, that person is left out, with their comments and journal entries.</p>
+    <p>Write the username each person has on this site. They are asked to join, and what was revealed to them is kept. If a box is empty, that person is left out, with their comments and journal entries.</p>
     <?php foreach ($plan['people'] as $i => $p): $what = array_filter([...$p['roles'], $p['roles'] ? '' : 'No longer in the campaign', $p['comments'] ? $n($p['comments'], 'comment', 'comments') : '', $p['entries'] ? $n($p['entries'], 'journal entry', 'journal entries') : '']); ?>
     <label><?= e($p['name']) ?> <input name="people[<?= $i ?>]" list="known" maxlength="40" autocomplete="off" value="<?= e(is_array($_POST['people'] ?? null) ? (is_string($_POST['people'][$i] ?? null) ? $_POST['people'][$i] : '') : (mb_strtolower($p['name']) === mb_strtolower($user['username']) ? $user['username'] : '')) ?>"><small><?= e(implode(', ', $what)) ?></small></label>
     <?php endforeach ?><datalist id="known"><?php foreach ($known as $k): ?><option value="<?= e($k) ?>"><?php endforeach ?></datalist>

@@ -34,6 +34,6 @@ Each milestone ends with something you can use at the table.
    3. Done: theme packages (ZIP) with CSS, fonts and pictures, installed only by administrators. A package cannot load anything from other sites, since CSS can be used to spy on what people see.
    4. Done: content packs: fields for a game system, random tables, ancestries, note templates and a theme in one file, to share between worlds and sites. Importing shows what is in it first, and never overwrites anything without asking.
 
-Done since: deleting a whole world or library, with 30 days to restore it, to-do lists beside every page where things can be changed and moved, and sending people on from HTTP to HTTPS.
+Done since: deleting a whole world or library, with 30 days to restore it, to-do lists beside every page where things can be changed and moved, sending people on from HTTP to HTTPS and to one address, asking people before an import adds them to a campaign, and rebuilding the index past files that cannot be read or written.
 
-Smaller things: a sidebar that stays fast with thousands of notes, rebuilding the index without stopping at a file that cannot be written or has a badly encoded name, note boxes (`> [!note]`), archiving campaigns, a graph of links. Finding places in other notes that could link to a note is done.
+Smaller things: a sidebar that stays fast with thousands of notes, note boxes (`> [!note]`), archiving campaigns, a graph of links. Finding places in other notes that could link to a note is done.
