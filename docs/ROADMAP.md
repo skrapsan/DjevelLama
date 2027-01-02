@@ -28,7 +28,11 @@ Each milestone ends with something you can use at the table.
    3. Done: export for a player, and for the others in a campaign. Their own journal, comments and messages are chosen from the start, and what has been revealed to them can be added.
    4. Done: backup of the whole site, for administrators, with a schedule and a number to keep, and restoring one into a new installation. It holds everything, "Only me" entries and messages too, and the pages where people write those will say so.
 9. **Player side.** Done: player journals, private conversations with the game masters, comments under notes, and a "new since last time" list.
-10. **Themes and plugins.** Themes as CSS packages first. Then plugins, installable only by administrators, since PHP plugins can do anything the site can.
+10. **Themes and content packs.** No plugins with PHP code: a pack or a theme never runs code on the site.
+   1. Done: themes: today's look and four more, each light and dark: old school blue (`#18769D`), old manuscript, starship and high contrast. An administrator chooses for the site, and a world or a campaign can have its own, also in its public wiki. Everyone can turn off the themes of others in their account.
+   2. A theme editor for game masters: colours, fonts from a list and a background picture, with a preview and a warning when text gets hard to read.
+   3. Theme packages (ZIP) with CSS, fonts and pictures, installed only by administrators, since CSS can be used to spy on what people see.
+   4. Content packs: fields for a game system, random tables, ancestries, note templates and a theme in one file, to share between worlds and sites. Importing shows what is in it first, and never overwrites anything without asking.
 
 Done since: deleting a whole world or library, with 30 days to restore it, and to-do lists beside every page.
 

@@ -60,6 +60,10 @@ Any new feature that shows note content must filter through `Viewer` and get a l
 
 `Tables\Defaults` and `Tables\Names` have the ready-made lists, `TableStore` reads and writes those of a world, `Roller` rolls on them and `Mix` reads how many monsters there are of each kind. Only what a world has changed is a file, so the rest follows new versions. A roll is never stored: the form holds it until it is saved as a note. Results are plain text until then, and are escaped like any other. Players never reach these pages, since tables can hold spoilers.
 
+## Themes
+
+A theme is `assets/themes/<id>.css`, read after `app.css`. It gives other values to the names at the top of `app.css`, and nothing more except fonts and text size. Never write a colour that a theme should be able to change directly in a rule: give it a name. `tests/unit.php` measures the contrast of every pair of text and background. To add a theme, add the file, its name in `Themes::ALL` and a `.swatch-` line in `app.css`. `Themes::for` decides which one a page has. "Page not found" gets the one of the site or the person, so that it does not tell that a world exists.
+
 ## The export file
 
 A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `djevellama.json` has the version of the `format`, the `kind` (`world`, `campaign` or `library`), the chosen `parts`, the `world`, its `campaigns` with their members, reveals, comments and current date, the `libraries`, and what is `public`. People are known by username, notes by the id in their file, and times are in UTC. A reveal `to` null is for the whole party.

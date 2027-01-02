@@ -31,7 +31,7 @@ abstract class Controller
             return $this->world($slug);
         }
         $user = $this->app->auth->requireUser();
-        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, w.wiki_on, m.role, (SELECT f.round FROM {fights} f WHERE f.campaign_id = c.id) AS fight_round FROM {campaigns} c
+        $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, w.wiki_on, w.theme AS world_theme, m.role, (SELECT f.round FROM {fights} f WHERE f.campaign_id = c.id) AS fight_round FROM {campaigns} c
             JOIN {worlds} w ON w.id = c.world_id JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? WHERE c.slug = ? AND w.deleted_at IS NULL', [$user['id'], $slug]);
         if (!$c) {
             throw App::notFound();
@@ -90,9 +90,9 @@ abstract class Controller
     private function world(string $slug): array
     {
         $user = $this->app->auth->requireUser();
-        $w = $this->app->db->one("SELECT w.id, w.name, w.picture, w.wiki_on, w.is_library, w.is_shared, w.game_system, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
+        $w = $this->app->db->one("SELECT w.id, w.name, w.picture, w.wiki_on, w.is_library, w.is_shared, w.game_system, w.theme, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
             WHERE w.slug = ? AND w.deleted_at IS NULL AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))", [$user['id'], $slug, $user['id'], $user['id']]) ?? throw App::notFound();
-        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'], 'game_system' => $w['game_system'],
+        return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'], 'game_system' => $w['game_system'], 'theme' => $w['theme'],
             'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'is_world' => true, 'is_library' => (bool) $w['is_library'], 'is_shared' => (bool) $w['is_shared'], 'edits_world' => true, 'is_gm' => true, 'can_edit' => true, 'can_reveal' => !$w['is_library'], 'libraries' => [],
             'members' => [], 'players' => [], 'view_as' => null, 'viewer' => new Viewer($this->app->db, 0, true, 0)];
     }

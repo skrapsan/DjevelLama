@@ -761,3 +761,13 @@ document.querySelectorAll('[data-random]').forEach(form => {
     busy = false;
   });
 });
+
+// A theme is shown as soon as it is chosen, and kept once it is saved.
+document.querySelector('[data-themes]')?.addEventListener('change', e => {
+  const old = document.querySelectorAll('link[data-theme]'), css = e.target.dataset.css, done = () => old.forEach(l => l.remove());
+  if (!css) return done();
+  const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: css });
+  link.dataset.theme = '';
+  link.onload = done;
+  document.head.append(link);
+});

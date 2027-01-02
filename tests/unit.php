@@ -313,5 +313,43 @@ $check('other text is not a mix', array_all(['many elites', '1 dragon', '', '= '
 $check('the ready-made mixes all work', array_all(Defaults::ALL['mix'][3], fn ($m) => array_all(range(1, 12), fn ($p) => count(Mix::read(Roller::line($m)[0], $p)['parts']) > 0)));
 $check('the ready-made lists are complete', array_all(Defaults::NPC, fn ($id) => Defaults::label($id) !== '') && count(Defaults::ALL['profession'][3]) === 19 && count(Defaults::ALL['encounter-goal'][3]) === 12);
 
+// Themes: every text has to be readable, in light and in dark
+use DjevelLama\Themes;
+$css = fn (string $f): array => preg_match('/:root \{(.*?)\n\}/s', file_get_contents(__DIR__ . "/../assets/$f"), $m) && preg_match_all('/^\s*--([a-z-]+): ([^;]+);/m', $m[1], $v) ? array_combine($v[1], $v[2]) : [];
+$light = function (string $hex): float {
+    [$r, $g, $b] = array_map(fn ($x) => ($x = hexdec($x) / 255) <= 0.04045 ? $x / 12.92 : (($x + 0.055) / 1.055) ** 2.4, str_split(substr($hex, 1, 6), 2));
+    return 0.2126 * $r + 0.7152 * $g + 0.0722 * $b;
+};
+$contrast = function (array $names, string $a, string $b, int $dark) use ($light): float {
+    $hex = function (string $name) use ($names, $dark): string {
+        for ($v = "var(--$name)"; preg_match('/^var\(--([a-z-]+)\)$/', $v, $m);) { $v = $names[$m[1]]; }
+        return preg_match('/^light-dark\((#\w+), (#\w+)\)$/', $v, $m) ? $m[1 + $dark] : $v;
+    };
+    [$x, $y] = [$light($hex($a)), $light($hex($b))];
+    return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
+};
+$pairs = ['ink' => 'page raised quote hidden-ground revealed-ground some-ground everyone-ground campaign-ground hover', 'heading' => 'page raised', 'quiet' => 'page raised', 'link' => 'page raised quote', 'hidden' => 'page raised hidden-ground',
+    'revealed' => 'page raised revealed-ground', 'some' => 'page raised some-ground', 'everyone' => 'page raised everyone-ground', 'on-rail' => 'rail', 'rail-ink' => 'rail', 'rail-mark' => 'rail', 'on-accent' => 'accent accent-hover', 'on-mark' => 'mark', 'on-campaign' => 'campaign'];
+$bad = [];
+foreach (array_keys(Themes::ALL) as $id) {
+    $names = ($id === Themes::PLAIN ? [] : $css("themes/$id.css")) + $css('app.css');
+    foreach ($pairs as $text => $grounds) {
+        foreach (explode(' ', $grounds) as $ground) {
+            foreach ([0, 1] as $dark) {
+                $least = $id === 'high-contrast' ? 7 : 4.5;
+                if (($c = $contrast($names, $text, $ground, $dark)) < $least) {
+                    $bad[] = sprintf('%s %s on %s, %s: %.1f', $id, $text, $ground, $dark ? 'dark' : 'light', $c);
+                }
+            }
+        }
+    }
+}
+$check('all themes are easy to read ' . implode('; ', $bad), $bad === []);
+$check('themes only change names that exist', array_all(array_diff(array_keys(Themes::ALL), [Themes::PLAIN]), fn ($id) => array_diff_key($css("themes/$id.css"), $css('app.css')) === []));
+$check('fonts of the themes are here', array_all(glob(__DIR__ . '/../assets/themes/*.css'), fn ($f) => preg_match_all('/url\((.*?)\)/', file_get_contents($f), $m) && array_all($m[1], fn ($u) => is_file(dirname($f) . "/$u"))));
+$check('themes follow the person, campaign, world and site, in that order', Themes::for(['theme' => 'starship', 'world_theme' => 'old-manuscript'], ['theme' => 'high-contrast'], 'old-school-blue') === 'high-contrast'
+    && Themes::for(['theme' => 'starship', 'world_theme' => 'old-manuscript'], ['theme' => null], '') === 'starship' && Themes::for(['theme' => null, 'world_theme' => 'old-manuscript'], null, '') === 'old-manuscript'
+    && Themes::for(['campaign' => ['theme' => 'starship'], 'theme' => null], null, '') === 'starship' && Themes::for(null, null, 'old-school-blue') === 'old-school-blue' && Themes::for(['theme' => 'gone'], null, '../x') === Themes::PLAIN);
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);

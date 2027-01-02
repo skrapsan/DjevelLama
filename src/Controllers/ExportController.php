@@ -170,15 +170,15 @@ final class ExportController extends Controller
         };
         $withWorld = $c['is_world'] || isset($parts['world']);
         $about = ['format' => self::FORMAT, 'kind' => $c['is_library'] ? 'library' : ($c['is_world'] ? 'world' : 'campaign'), 'made' => gmdate('Y-m-d\TH:i:s\Z'), 'parts' => array_keys($parts)];
-        $w = $this->app->db->one('SELECT name, game_system, picture FROM {worlds} WHERE id = ?', [$c['world_id']]);
-        $about['world'] = ['name' => $w['name'], 'game_system' => $w['game_system'], 'picture' => isset($parts['pictures']) ? $this->picture($zip, $w['picture']) : null];
+        $w = $this->app->db->one('SELECT name, game_system, theme, picture FROM {worlds} WHERE id = ?', [$c['world_id']]);
+        $about['world'] = ['name' => $w['name'], 'game_system' => $w['game_system'], 'theme' => $w['theme'], 'picture' => isset($parts['pictures']) ? $this->picture($zip, $w['picture']) : null];
 
         $known = [];
         $this->files($zip, 'world', $c, $withWorld ? [null, ...array_column($campaigns, 'id')] : array_column($campaigns, 'id'), $parts, $known, $missing);
         $about['campaigns'] = [];
         foreach ($campaigns as $x) {
             $row = $this->app->db->one('SELECT calendar_uid, today_year, today_month, today_day, created_at FROM {campaigns} WHERE id = ?', [$x['id']]);
-            $about['campaigns'][] = ['folder' => $x['slug'], 'name' => $x['name'], 'summary' => $x['summary'], 'game_system' => $x['game_system'], 'created' => $row['created_at'],
+            $about['campaigns'][] = ['folder' => $x['slug'], 'name' => $x['name'], 'summary' => $x['summary'], 'game_system' => $x['game_system'], 'theme' => $x['theme'], 'created' => $row['created_at'],
                 'picture' => isset($parts['pictures']) ? $this->picture($zip, $x['picture']) : null,
                 'today' => isset($known[(string) $row['calendar_uid']]) ? ['calendar' => $row['calendar_uid'], 'date' => [(int) $row['today_year'], (int) $row['today_month'], (int) $row['today_day']]] : null,
                 'libraries' => array_map(fn ($l) => ['folder' => $l['world_slug'], 'name' => $l['name'], 'open_types' => $l['open_types']], $x['libraries'])];

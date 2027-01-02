@@ -27,6 +27,8 @@
   <button>Save settings</button>
 </form>
 <?php require __DIR__ . '/logo_form.php' ?>
+<?php [$action, $choice, $follow, $follows] = ["/{$ctx['path']}/theme", $ctx['theme'], 'Same as the world', \DjevelLama\Themes::for(['theme' => $ctx['world_theme']], null, $this->siteTheme())];
+$about = 'How the campaign looks for everyone in it, except those who have chosen a theme for themselves.' . (\DjevelLama\Themes::valid($user['theme']) ? ' You see ' . \DjevelLama\Themes::ALL[$user['theme']][0] . ' yourself, which you have chosen under your account.' : ''); require __DIR__ . '/theme_form.php' ?>
 <?php endif ?>
 <?php if ($owner): ?><section><h2>Rules libraries</h2>
   <p><?= $ctx['libraries'] ? 'This campaign uses ' . e(implode(', ', array_column($ctx['libraries'], 'name'))) . '.' : 'Use spells, items, opponents and other rules from a library.' ?> <a href="<?= url("/{$ctx['path']}/rules") ?>">Choose libraries</a></p></section><?php endif ?>

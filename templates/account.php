@@ -15,6 +15,8 @@
   <label>New password <input name="password" type="password" minlength="10" required autocomplete="new-password"><small>At least 10 characters.</small></label>
   <button><?= $user['password_hash'] === '' ? 'Save password' : 'Change password' ?></button>
 </form>
+<?php [$action, $choice, $follow, $follows] = ['/account/theme', $user['theme'], 'As others have chosen', $this->siteTheme()];
+$about = 'Game masters can choose how their campaigns look. Choose a theme here to see that one everywhere instead, for example if another is hard to read.'; require __DIR__ . '/theme_form.php' ?>
 <?php if ($mail): ?>
 <form method="post" action="<?= url('/account/email') ?>" class="stack" id="email"><?= csrf() ?>
   <h2>Email address</h2>
