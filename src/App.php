@@ -154,6 +154,8 @@ final class App
         ['POST', '/(c/[a-z0-9-]+)/members/(\d+)', CampaignController::class, 'updateMember'],
         ['POST', '/(c/[a-z0-9-]+)/invites', CampaignController::class, 'createInvite'],
         ['POST', '/(c/[a-z0-9-]+)/offers/(\d+)', CampaignController::class, 'withdrawOffer'],
+        ['POST', '/(c/[a-z0-9-]+)/archive', CampaignController::class, 'archive'],
+        ['POST', '/([cw]/[a-z0-9-]+)/note/([a-z0-9]{12})/library', LibraryController::class, 'give'],
         ['POST', '/offers/([a-z0-9-]+)', CampaignController::class, 'answerOffer'],
         ['POST', '/(c/[a-z0-9-]+)/news', NewsController::class, 'read'],
         ['GET', '/(c/[a-z0-9-]+)/journal', JournalController::class, 'index'],

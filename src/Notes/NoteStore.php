@@ -762,7 +762,7 @@ final class NoteStore
         }
         Secrets::walk(Secrets::parse($doc->body), function (array $node, string $path) use (&$chunks, $addLinks): void {
             $text = Hints::strip($node['text'] ?? $node['title']);
-            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ImageEmbeds::strip($text));
+            $chunks[$path] = ltrim(($chunks[$path] ?? '') . "\n" . ImageEmbeds::strip(Boxes::strip($text)));
             if (isset($node['text'])) {
                 $addLinks($text, $path);
             }

@@ -10,7 +10,7 @@ import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirr
 import { EditorState, NodeSelection, Plugin, Selection, TextSelection } from 'prosemirror-state';
 import { ReplaceAroundStep } from 'prosemirror-transform';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
-import { PICTURE, render, Source, WIKI } from './markdown.js';
+import { BOX, PICTURE, render, Source, WIKI } from './markdown.js';
 import { schema } from './schema.js';
 
 const { nodes: N, marks: M } = schema;
@@ -220,6 +220,37 @@ export function mount(o) {
         ignoreMutation: m => !contentDOM.contains(m.target),
       };
     },
+    box(node, v, getPos) {
+      const kinds = { note: 'Note', 'read-aloud': 'Read aloud', rules: 'Rules', warning: 'Warning' };
+      const set = attrs => v.dispatch(v.state.tr.setNodeMarkup(getPos(), null, { ...v.state.doc.nodeAt(getPos()).attrs, ...attrs }));
+      const kind = el('select'), input = el('input', { maxLength: 200 }), contentDOM = el('div'), dom = el('div');
+      kind.setAttribute('aria-label', 'Kind of box');
+      input.setAttribute('aria-label', 'Title of the box');
+      kind.addEventListener('change', () => set({ kind: kind.value }));
+      input.addEventListener('input', () => set({ title: input.value.trim() }));
+      input.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        v.dispatch(v.state.tr.setSelection(Selection.near(v.state.doc.resolve(getPos() + 1))));
+        v.focus();
+      });
+      const remove = button('Remove box', () => {
+        const pos = getPos(), now = v.state.doc.nodeAt(pos);
+        v.dispatch(closeHistory(v.state.tr).replaceWith(pos, pos + now.nodeSize, now.content));
+        v.focus();
+      });
+      const header = el('header', { contentEditable: 'false' }, kind, input, remove);
+      const show = n => {
+        const all = { ...kinds, ...(Object.hasOwn(kinds, n.attrs.kind) ? {} : { [n.attrs.kind]: n.attrs.kind }) };
+        kind.replaceChildren(...Object.entries(all).map(([k, name]) => new Option(name, k, false, k === n.attrs.kind)));
+        dom.className = `box ve-box ${{ 'read-aloud': 'is-read', rules: 'is-rules', warning: 'is-warning' }[n.attrs.kind] ?? 'is-note'}`;
+        input.placeholder = all[n.attrs.kind];
+        if (document.activeElement !== input) input.value = n.attrs.title;
+      };
+      show(node);
+      dom.append(header, contentDOM);
+      return { dom, contentDOM, update(n) { if (n.type !== N.box) return false; show(n); return true; }, stopEvent: e => header.contains(e.target), ignoreMutation: m => !contentDOM.contains(m.target) };
+    },
     table(node, v, getPos) {
       const contentDOM = el('tbody');
       const change = how => () => {
@@ -309,6 +340,11 @@ export function mount(o) {
     textblockTypeInputRule(/^(#{1,6})\s$/, N.heading, m => ({ level: m[1].length })),
     wrappingInputRule(/^\s*([-+*])\s$/, N.bullet_list), wrappingInputRule(/^(\d+)\.\s$/, N.ordered_list, m => ({ order: +m[1] }), (m, n) => n.childCount + n.attrs.order === +m[1]),
     wrappingInputRule(/^\s*>\s$/, N.blockquote),
+    new InputRule(new RegExp(`${BOX.source.replace('[ \\t]*', '\\s')}$`, 'u'), (state, m, from, to) => {
+      const { $from } = state.selection, at = $from.depth - 1;
+      if (at < 1 || $from.node(at).type !== N.blockquote || $from.index(at) !== 0) return null;
+      return state.tr.delete(from, to).setNodeMarkup($from.before(at), N.box, { kind: m[1].trim(), fold: m[2], title: '' });
+    }),
     markRule(/(?:^|[\s(])(\*\*([^\s*](?:[^*]*[^\s*])?)\*\*)$/, M.strong), markRule(/(?:^|[\s(])(\*([^\s*](?:[^*]*[^\s*])?)\*)$/, M.em), markRule(/(?:^|[\s(])(`([^`]+)`)$/, M.code),
   ] });
 
@@ -446,6 +482,7 @@ export function mount(o) {
     [button('List', () => run(listButton(N.bullet_list))()), () => inside(N.bullet_list)],
     [button('Numbers', () => run(listButton(N.ordered_list))(), { title: 'Numbered list' }), () => inside(N.ordered_list)],
     [button('Quote', () => run(inside(N.blockquote) ? lift : wrapIn(N.blockquote))()), () => inside(N.blockquote)],
+    [button('Box', () => run(inside(N.box) ? lift : wrapIn(N.box))(), { title: 'Box for a note, rules or text to read aloud' }), () => inside(N.box)],
     [button('Link', link, { title: 'Link to a note' }), null],
     [button('Table', () => run(insertTable)()), null],
     [button('Undo', () => run(undo)()), null],

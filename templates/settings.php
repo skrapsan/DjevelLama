@@ -40,4 +40,9 @@ $about = 'How the campaign looks for everyone in it, except those who have chose
 <?php if ($owner): ?><section><h2>Rules libraries</h2>
   <p><?= $ctx['libraries'] ? 'This campaign uses ' . e(implode(', ', array_column($ctx['libraries'], 'name'))) . '.' : 'Use spells, items, opponents and other rules from a library.' ?> <a href="<?= url("/{$ctx['path']}/rules") ?>">Choose libraries</a></p></section><?php endif ?>
 <?php require __DIR__ . '/theme_own.php'; require __DIR__ . '/files.php' ?>
+<?php if ($owner): $away = $ctx['archived_at'] !== null; ?><form method="post" class="stack" action="<?= url("/{$ctx['path']}/archive") ?>"><?= csrf() ?>
+  <h2><?= $away ? 'This campaign is archived' : 'Archive' ?></h2>
+  <p><?= $away ? 'It is under Archived campaigns on the front page of everyone in it.' : 'When the campaign is over, put it away under Archived campaigns on the front page of everyone in it.' ?> Everyone can still read and write in it as before.</p>
+  <button class="second" name="archive" value="<?= $away ? '0' : '1' ?>"><?= $away ? 'Bring it back' : 'Archive campaign' ?></button>
+</form><?php endif ?>
 </div>

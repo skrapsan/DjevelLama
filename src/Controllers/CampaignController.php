@@ -26,7 +26,7 @@ final class CampaignController extends Controller
                 error_log((string) $e);
             }
         });
-        $this->app->render('dashboard', ['deleted' => count($this->app->worldTrash->of((int) $u['id'])), 'title' => 'Your campaigns', 'offers' => $this->app->offers->to((int) $u['id']), 'worlds' => array_filter($worlds, fn ($w) => !$w['is_library']), 'libraries' => array_filter($worlds, fn ($w) => $w['is_library']), 'wikis' => $this->wikis(), 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
+        $this->app->render('dashboard', ['deleted' => count($this->app->worldTrash->of((int) $u['id'])), 'title' => 'Your campaigns', 'offers' => $this->app->offers->to((int) $u['id']), 'worlds' => array_filter($worlds, fn ($w) => !$w['is_library']), 'libraries' => array_filter($worlds, fn ($w) => $w['is_library']), 'wikis' => $this->wikis(), 'campaigns' => array_filter($campaigns, fn ($c) => $c['archived_at'] === null), 'archived' => array_filter($campaigns, fn ($c) => $c['archived_at'] !== null), 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
     }
 
     public function createForm(string $error = ''): void
@@ -109,6 +109,16 @@ final class CampaignController extends Controller
         }
         $this->app->db->run('UPDATE {campaigns} SET name = ?, summary = ?, game_system = ? WHERE id = ?', [$name, mb_substr(trim(App::post('summary')), 0, 1000), $this->gameSystem($c), $c['id']]);
         App::flash('Settings saved.');
+        throw new Redirect("/$slug/settings");
+    }
+
+    /** Puts a finished campaign away on everyone's front page, or brings it back. Nothing else in it changes. */
+    public function archive(string $slug): void
+    {
+        $c = $this->campaignAsOwner($slug);
+        $away = App::post('archive') === '1';
+        $this->app->db->run('UPDATE {campaigns} SET archived_at = ' . ($away ? 'UTC_TIMESTAMP()' : 'NULL') . ' WHERE id = ?', [$c['id']]);
+        App::flash($away ? 'The campaign is archived. Everyone in it finds it under Archived campaigns on the front page.' : 'The campaign is back among the others.');
         throw new Redirect("/$slug/settings");
     }
 

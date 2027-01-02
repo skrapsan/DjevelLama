@@ -31,6 +31,12 @@
       <label>Copy to <select name="scope"><option value="world"><?= e($ctx['campaign']['world_name']) ?>, for all its campaigns</option><option value="campaign">This campaign only</option></select></label>
       <button>Copy</button></form></details></section>
     <?php endif ?>
+    <?php if ($giveTo): ?>
+    <section><h2>Use it in other worlds</h2><details><summary>Copy it to a library</summary><form method="post" class="stack" action="<?= url("/{$ctx['path']}/note/{$note['uid']}/library") ?>"><?= csrf() ?>
+      <label>Rules library <select name="library"><?php foreach ($giveTo as $l): ?><option value="<?= (int) $l['id'] ?>"><?= e($l['name']) ?></option><?php endforeach ?></select></label>
+      <small>Secrets come along. Game masters who use the library can read them.</small>
+      <button>Copy</button></form></details></section>
+    <?php endif ?>
     <?php if ($map && ($map['pins'] || $ctx['can_edit'])): $pinBase = "/{$ctx['path']}/note/{$note['uid']}/pin"; ?>
     <section class="on-map"><h2>On this map</h2>
     <?php if ($map['pins']): ?><ul><?php foreach ($map['pins'] as $id => $p): ?><li><?php if ($p['url']): ?><a href="<?= e($p['url']) ?>"><?= $p['type'] ? icon($p['type'], true) . ' ' : '' ?><?= e($p['title']) ?></a><?php else: ?><?= e($p['title']) ?><?php endif ?><?php if ($ctx['can_edit'] || $ctx['can_reveal']): ?>

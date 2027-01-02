@@ -23,6 +23,7 @@ final class Markdown
         $env->addExtension(new GithubFlavoredMarkdownExtension());
         $env->addExtension($this->links);
         $env->addExtension($this->images);
+        $env->addExtension(new Boxes());
         $this->converter = new MarkdownConverter($env);
     }
 

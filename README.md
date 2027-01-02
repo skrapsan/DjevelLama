@@ -233,6 +233,8 @@ The game master chooses libraries under **Members and settings**, **Choose libra
 - **To change an entry for your own game**, open it in the campaign and choose **Copy it to change it**. Links then lead to your copy. Players keep seeing the library's entry, if they could before, until you reveal the copy to them.
 - **Who can use it:** the owner and the editors, until the owner shares it with every game master on the site under **Editors and settings**. The game masters of a campaign that uses it can read all of it, secrets included.
 
+- **To put a note of your own in a library,** open it in the campaign or the world and choose **Copy it to a library**. Its pictures and secrets come along, and game masters who use the library can read the secrets. The original stays as it is. Sessions, events and calendars cannot be copied.
+
 A library is never part of a public wiki. Its files are in `data/worlds/<library>`, like those of a world.
 
 ## Worlds on their own
@@ -242,6 +244,22 @@ Open a world under **Your worlds** on the front page, or from its name above the
 The owner is whoever created the world. Under **Editors and settings**, the owner can rename it and add other users as editors. Editors can read and change all notes of the world, secrets included, but not notes that belong to a campaign they are not in.
 
 **To delete a world or a library,** the owner chooses **Delete** at the bottom of **Editors and settings**. The page shows what goes with it, such as campaigns that others run, and asks for the name. It then disappears for everyone at once. The owner can restore it from **Deleted worlds and libraries** on the front page for 30 days, or remove it for good before that. After 30 days it is removed with all its files. This happens when somebody opens the front page.
+
+**When a campaign is over,** its game master can choose **Archive campaign** under **Members and settings**. It then moves to **Archived campaigns** on the front page of everyone in it. Everything in it works as before, and it can be brought back.
+
+## Boxes
+
+A box makes rules, warnings and text to read aloud stand out. Write it as in Obsidian, or choose **Box** in the visual editor:
+
+```
+> [!read-aloud] The gate
+> Two stone wolves watch you come closer.
+```
+
+- The kinds with a look of their own are `note`, `read-aloud`, `rules` and `warning`. Names that Obsidian knows, such as `tip`, `quote` and `danger`, use the one that fits best.
+- Without a title, the box is called what its kind is called.
+- `[!rules]-` makes a box that is folded until someone opens it, and `[!rules]+` one that can be folded.
+- **A box hides nothing.** Use a secret for what players should not see.
 
 ## To-do lists
 

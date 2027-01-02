@@ -18,6 +18,12 @@ export const schema = new Schema({
       toDOM: n => [`h${n.attrs.level}`, 0],
     },
     blockquote: { content: 'block+', group: 'block', defining: true, parseDOM: [{ tag: 'blockquote' }], toDOM: () => ['blockquote', 0] },
+    // > [!note] Title, with - or + after the bracket if it can be folded. The same as src/Notes/Boxes.php
+    box: {
+      content: 'block+', group: 'block', defining: true, attrs: { kind: { default: 'note' }, fold: { default: '' }, title: { default: '' } },
+      parseDOM: [{ tag: 'div[data-box]', getAttrs: el => ({ kind: el.dataset.box, fold: el.dataset.fold ?? '', title: el.dataset.title ?? '' }) }],
+      toDOM: n => ['div', { 'data-box': n.attrs.kind, 'data-fold': n.attrs.fold, 'data-title': n.attrs.title }, 0],
+    },
     horizontal_rule: { group: 'block', parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
     bullet_list: list('ul', { marker: { default: '-' } }),
     ordered_list: list('ol', { order: { default: 1 }, marker: { default: '.' } }),

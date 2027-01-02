@@ -236,6 +236,23 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .prose blockquote > :first-child { margin-top: 0; }
 .prose blockquote > :last-child { margin-bottom: 0; }
 .prose blockquote blockquote { background: var(--raised); }
+.box { display: flow-root; margin: 1.3em 0; padding: .7em 1.2em; background: var(--raised); border: 1px solid var(--line); border-radius: 3px; }
+.box > .box-title { margin: 0 0 .5em; font: 700 1.05em/1.35 var(--sans); }
+.box > .box-title:last-child, details.box:not([open]) > .box-title { margin-bottom: 0; }
+.box > .box-title + * { margin-top: 0; }
+.box > :last-child { margin-bottom: 0; }
+summary.box-title { cursor: pointer; }
+.box.is-read { padding: .9em 1.4em; background: var(--quote); border: solid var(--quote-line); border-width: 4px 0; border-style: double none; border-radius: 0; font-size: 1.06em; }
+.box.is-read > .box-title { font: italic 400 .95em/1.35 var(--serif); }
+.box:is(.is-rules, .is-warning) { padding-top: 0; }
+.box:is(.is-rules, .is-warning) > .box-title { margin: 0 -1.2em .7em; padding: .35em 1.2em; }
+.box:is(.is-rules, .is-warning) > .box-title:last-child, details.box:is(.is-rules, .is-warning):not([open]) > .box-title { margin-bottom: -.7em; }
+.box.is-rules > :not(.box-title) { font-family: var(--sans); }
+.box.is-rules > .box-title { background: var(--rail); color: var(--rail-ink); }
+.box.is-rules > .box-title a { color: inherit; }
+.box.is-warning { border: 2px solid var(--mark); }
+.box.is-warning > .box-title { background: var(--mark); color: var(--on-mark); }
+.box.is-warning > .box-title a { color: inherit; }
 .note .missing, .preview .missing { color: var(--hidden); text-decoration-style: dashed; }
 
 /* Who can see it. Each has a colour and a pattern: hatched for nobody, dots for some, stripes for the party, a grid for everyone. */
@@ -247,7 +264,7 @@ th, td { text-align: left; padding: .5rem 1.2rem .5rem 0; border-bottom: 1px sol
 .secret { margin: 1.4rem 0; padding: .8rem 1.2rem; border-radius: 3px; background: var(--pattern), var(--ground); }
 .secret > header { display: flex; flex-wrap: wrap; gap: .3rem 1rem; justify-content: space-between; align-items: baseline; font-family: var(--sans); font-size: 1.05rem; }
 .secret h4 { margin: 0; font: 700 1.15rem var(--sans); color: var(--tone); }
-.secret:is(.is-hidden, .to-some, .to-party, .to-everyone) > :not(.secret, blockquote) { background: var(--ground); box-shadow: 0 0 0 4px var(--ground); }
+.secret:is(.is-hidden, .to-some, .to-party, .to-everyone) > :not(.secret, blockquote, .box) { background: var(--ground); box-shadow: 0 0 0 4px var(--ground); }
 .note .visibility { position: relative; padding-left: 1.3rem; }
 .visibility::before { content: ""; position: absolute; inset: 0 auto 0 0; width: .8rem; border: 1px solid var(--tone); border-radius: 2px; background: var(--pattern), var(--ground); }
 .reveal { position: relative; font-family: var(--sans); }
@@ -412,6 +429,16 @@ a.pin:hover path { stroke: var(--mark); }
 .visual .secret header button { flex: none; background: var(--hidden-ground); }
 .visual .secret > div > :first-child { margin-top: 0; }
 .visual .secret > div > :last-child { margin-bottom: 0; }
+.ve-box > header { display: flex; gap: .5rem; align-items: center; margin: 0 -1.2em .7em; padding: .4em 1.2em; background: inherit; }
+.ve-box.is-read > header { margin: 0 0 .7em; padding: 0; }
+.ve-box.is-rules > header { background: var(--rail); }
+.ve-box.is-warning > header { background: var(--mark); }
+.ve-box > header select { width: auto; flex: none; }
+.ve-box > header :is(select, input, button) { padding: .25rem .6rem; font: 1rem/1.4 var(--sans); }
+.ve-box > header button { flex: none; background: var(--raised); color: var(--ink); }
+.ve-box > div > :first-child { margin-top: 0; }
+.ve-box > div > :last-child { margin-bottom: 0; }
+.ve-box.is-rules > div { font-family: var(--sans); }
 .ve-raw { margin: 1rem 0; padding: .4rem .8rem; border: 1px dashed var(--quiet); border-radius: 4px; overflow-x: auto; }
 .ve-raw textarea { font: 1rem/1.45 ui-monospace, monospace; }
 .ve-raw .ve-picture-code { font-family: var(--sans); color: var(--quiet); }
@@ -724,9 +751,10 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
   .map.is-live { aspect-ratio: auto; min-height: 0; max-height: none; }
   .map.is-live .stage { position: relative; width: 100% !important; transform: none !important; }
   /* Browsers leave out backgrounds on paper, so a secret gets a line down its side instead. */
-  .secret, .secret:is(.is-hidden, .to-some, .to-party, .to-everyone) > :not(.secret, blockquote) { background: none; box-shadow: none; }
+  .secret, .secret:is(.is-hidden, .to-some, .to-party, .to-everyone) > :not(.secret, blockquote, .box) { background: none; box-shadow: none; }
   .secret { padding: 0 0 0 .8rem; border-left: 2pt dashed var(--tone); border-radius: 0; }
-  tr, img, .stats dl > div, .stats .secret { break-inside: avoid; }
+  tr, img, .stats dl > div, .stats .secret, .box { break-inside: avoid; }
+  .box > .box-title { background: none !important; color: inherit !important; }
 }
 
 /* Initiative */
@@ -977,3 +1005,4 @@ svg.sample { display: block; width: 100%; }
 .package label { display: grid; gap: .2rem; }
 .pack-lines { margin: .5rem 0; padding-left: 1.1rem; max-height: 20rem; overflow: auto; overflow-wrap: anywhere; }
 .package .warn { padding: .5rem .8rem; background: var(--raised); border: 1px solid var(--line); border-left: 5px solid var(--mark); }
+.archived > summary { cursor: pointer; padding: .4rem 0; }

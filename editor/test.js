@@ -37,6 +37,16 @@ check('typed text can never end or start a secret', [':::', ':::secret x', '  ::
   const r2 = s.text(N.doc.create(d.attrs, d.content.addToEnd(p('seen'))));
   check('text after an unclosed secret stays outside it', r2.safe && r2.text === ':::secret A\nx\n:::\n\nseen');
 }
+{
+  const box = (attrs, ...c) => N.box.create(attrs, c);
+  const same = ['> [!note] Box\n> text', '> [!rules]- Falling *fast*\n> 1d6 for each **10 feet**\n>\n> - a\n> - b', '> [!read-aloud]\n> The door is open.', '> [!warning] Only a title', '> [!note] A\n>\n> - list', '> [!Own kind]+ [[Olga]]\n> x'];
+  check('boxes are read and written', same.every(t => { const [s, d] = open(t); return d.firstChild.type === N.box && s.rewritten(d) === t; }), same.map(t => open(t)[0].rewritten(open(t)[1])));
+  const [, d] = open('> [!note] T\n>\n> text');
+  check('a blank line after the title is fine', d.firstChild.type === N.box && d.firstChild.attrs.title === 'T' && d.firstChild.textContent === 'text');
+  check('a quote with the same letters stays a quote', open(again(doc(N.blockquote.create(null, p('[!note] x')))).text)[1].firstChild.type === N.blockquote);
+  const r = again(doc(secret(':::secret A', box({ kind: 'note', title: ':::secret B' }, p(':::'), p('HIDDEN'))), p('seen')));
+  check('a box never ends a secret', r.safe && split(r.text.split('\n')).length === 3, r.text);
+}
 const strong = t => schema.text(t, [M.strong.create()]), em = t => schema.text(t, [M.em.create()]);
 const wrote = d => again(d).text;
 check('emphasis beside letters and spaces', wrote(doc(p('a', strong(' b.'), 'c', em('d '), strong('e')))) === 'a **b.**&#99;*d* **e**', wrote(doc(p('a', strong(' b.'), 'c', em('d '), strong('e')))));
@@ -51,7 +61,7 @@ const rnd = n => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n, pick = a
 const bits = ['word', ' ', ' ', '*', '_', '**', '[x]', '](y)', '# ', '- ', '1. ', '> ', '`', '~', '<b>', '&amp;', '\\', '!', '|', ':::', '---', '=', 'é', '.', '"', 'https://x.y/a_b', '{{hint}}', '(', ')', ':', '+ ', '\\*', '12) ', '[ ] ', '[a]: b'];
 const text = () => Array.from({ length: 1 + rnd(5) }, () => pick(bits)).join('');
 const run = () => { const out = []; for (let i = rnd(5) + 1; i--;) { const m = [M.em, M.strong, M.strike, M.code].filter(() => rnd(6) === 0).map(t => t.create()); if (rnd(8) === 0) m.push(M.link.create({ href: 'http://x.y/(a)' })); out.push(rnd(9) === 0 ? N.wiki.create({ src: '[[Olga|the [host]'.replace('[host', 'host') + ']' }) : rnd(12) === 0 && out.length ? N.hard_break.create() : schema.text(text(), m.reduce((s, x) => x.addToSet(s), []))); } return out; };
-const blockOf = d => { const k = rnd(d > 2 ? 3 : 9); return k < 3 ? N.paragraph.create(null, run()) : k === 3 ? N.heading.create({ level: 1 + rnd(4) }, run().filter(n => n.type !== N.hard_break)) : k === 4 ? N.blockquote.create(null, [blockOf(d + 1), blockOf(d + 1)]) : k < 7 ? pick([N.bullet_list, N.ordered_list]).create(null, Array.from({ length: 1 + rnd(3) }, () => N.list_item.create(null, [N.paragraph.create(null, run()), ...(rnd(4) ? [] : [blockOf(d + 1)])]))) : k === 7 ? N.horizontal_rule.create() : N.paragraph.create(null, run()); };
+const blockOf = d => { const k = rnd(d > 2 ? 3 : 9); return k < 3 ? N.paragraph.create(null, run()) : k === 3 ? N.heading.create({ level: 1 + rnd(4) }, run().filter(n => n.type !== N.hard_break)) : k === 4 ? (rnd(2) ? N.blockquote : N.box).create(null, [blockOf(d + 1), blockOf(d + 1)]) : k < 7 ? pick([N.bullet_list, N.ordered_list]).create(null, Array.from({ length: 1 + rnd(3) }, () => N.list_item.create(null, [N.paragraph.create(null, run()), ...(rnd(4) ? [] : [blockOf(d + 1)])]))) : k === 7 ? N.horizontal_rule.create() : N.paragraph.create(null, run()); };
 const words = d => d.textBetween(0, d.content.size, ' ', ' ').replace(/\s+/g, '');
 let unsafe = 0, lost = 0, sample = null;
 for (let i = 0; i < 4000; i++) {

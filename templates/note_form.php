@@ -54,7 +54,7 @@
     <textarea id="body" name="body" rows="22" spellcheck="true"><?= "\n" . e($in['body']) ?></textarea>
     <div class="prose preview" hidden></div>
     <p class="upload-status" role="status"></p>
-    <small data-markdown-help>Markdown. Link with [[Note title]] or [[Note title|other words]]. Show a picture with ![[file.jpg]], or ![[file.jpg|300]] for a width. Add <code>|left</code>, <code>|right</code> or <code>|center</code> to place it, with the text around it. Text between <code>:::secret Title</code> and <code>:::</code> stays hidden until you reveal it. Lines with <code>{{hints}}</code> are seen only here.<?php if (!$note): ?> <a href="<?= url("/{$ctx['path']}/templates") ?>">Change what new notes start with</a>.<?php endif ?></small>
+    <small data-markdown-help>Markdown. Link with [[Note title]] or [[Note title|other words]]. Show a picture with ![[file.jpg]], or ![[file.jpg|300]] for a width. Add <code>|left</code>, <code>|right</code> or <code>|center</code> to place it, with the text around it. Text between <code>:::secret Title</code> and <code>:::</code> stays hidden until you reveal it. A box starts with <code>&gt; [!note] Title</code>, or read-aloud, rules or warning in place of note. Lines with <code>{{hints}}</code> are seen only here.<?php if (!$note): ?> <a href="<?= url("/{$ctx['path']}/templates") ?>">Change what new notes start with</a>.<?php endif ?></small>
     <small data-visual-help hidden>Type <code>[[</code> to link to a note, and click a link to change it. Lines with <code>{{hints}}</code> are seen only here. The note is still saved as Markdown.</small>
   </div>
   <?php foreach ($fieldsets as $f): $on = $f['type'] === $in['type']; ?>

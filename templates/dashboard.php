@@ -13,11 +13,15 @@
 <div class="columns">
 <section>
 <div class="head"><h1>Your campaigns</h1><a class="button" href="<?= url('/campaigns/new') ?>">New campaign</a></div>
-<?php if (!$campaigns): ?>
+<?php if (!$campaigns && $archived): ?>
+<p>All your campaigns are archived.</p>
+<?php elseif (!$campaigns): ?>
 <p>You are not in any campaigns yet. Create one to run a game, or open the invite link your game master sent you.</p>
 <?php else: ?>
 <ul class="cards"><?php foreach ($campaigns as $c): ?><?= card($c, "/c/{$c['slug']}", Controller::ROLES[$c['role']] . ' in ' . $c['world_name'], $c['summary']) ?><?php endforeach ?></ul>
 <?php endif ?>
+<?php if ($archived): ?><details class="archived"><summary>Archived campaigns (<?= count($archived) ?>)</summary>
+<ul class="cards"><?php foreach ($archived as $c): ?><?= card($c, "/c/{$c['slug']}", Controller::ROLES[$c['role']] . ' in ' . $c['world_name'], $c['summary']) ?><?php endforeach ?></ul></details><?php endif ?>
 </section>
 <section>
 <div class="head"><h2>Your worlds</h2><a class="button second" href="<?= url('/worlds/new') ?>">New world</a></div>

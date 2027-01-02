@@ -116,6 +116,14 @@ abstract class Controller
         return $this->app->db->all('SELECT c.id, c.name, c.slug, c.picture, c.summary, m.role FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id AND w.deleted_at IS NULL JOIN {members} m ON m.campaign_id = c.id WHERE ' . ($c['is_library'] ? 'EXISTS (SELECT 1 FROM {campaign_libraries} x WHERE x.campaign_id = c.id AND x.library_id = ?)' : 'c.world_id = ?') . ' AND m.user_id = ? ORDER BY c.name', [$c['world_id'], $this->app->auth->user()['id']]);
     }
 
+    /** @return list<array> the libraries a note can be copied to. Dates and sessions belong to a world. */
+    protected function librariesFor(array $note): array
+    {
+        $me = $this->app->auth->user()['id'];
+        return in_array($note['type'], ['calendar', 'event', 'session'], true) ? [] : $this->app->db->all('SELECT w.id, w.slug, w.name FROM {worlds} w WHERE w.is_library = 1 AND w.deleted_at IS NULL
+            AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} e WHERE e.world_id = w.id AND e.user_id = ?)) ORDER BY w.name, w.id', [$me, $me]);
+    }
+
     /** For everything that writes or shows unfiltered notes. */
     protected function campaignAsGm(string $slug): array
     {

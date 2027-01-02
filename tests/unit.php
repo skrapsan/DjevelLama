@@ -423,5 +423,18 @@ $doc = fn (string $s) => DjevelLama\Notes\Document::parse($s);
 $check('a text without properties is the same when read again', array_all(["A\n", "---\nx: y\n---\nA\n", "- a\n- b\n\n---\n\nend\n"], fn ($b) => ($d = $doc(new DjevelLama\Notes\Document([], $b)->toString()))->meta === [] && $d->body === $b));
 $check('what an old version wrote wrongly is mended', $doc("---\n{}---\n\n---\n{}---\n\nA\n\n---\nB\n")->body === "A\n\n---\nB\n" && $doc("---\n{}---\n\n---\ntags: [x]\n---\n\nA")->list('tags') === ['x']);
 
+$md = new DjevelLama\Notes\Markdown();
+$html = fn (string $s) => preg_replace('/\s*\n\s*/', '', $md->html($s, fn ($n) => null));
+$check('boxes', $html("> [!note] Fine *print*\n> text\n>\n> - a") === '<div class="box is-note"><p class="box-title">Fine <em>print</em></p><p>text</p><ul><li>a</li></ul></div>'
+    && $html("> [!read-aloud]\n> The door") === '<div class="box is-read"><p class="box-title">Read aloud</p><p>The door</p></div>'
+    && $html("> [!WARNING] Only this") === '<div class="box is-warning"><p class="box-title">Only this</p></div>'
+    && $html("> [!my kind]\n>\n> x") === '<div class="box is-note"><p class="box-title">My kind</p><p>x</p></div>');
+$check('boxes that fold', $html("> [!rules]- A\n> b") === '<details class="box is-rules"><summary class="box-title">A</summary><p>b</p></details>' && str_contains($html("> [!rules]+ A\n> b"), '<details class="box is-rules" open>'));
+$check('boxes in lists and boxes', str_contains($html("- > [!note] A\n  > b"), '<li><div class="box is-note">') && substr_count($html("> [!note] A\n> b\n>\n> > [!rules] C\n> > d"), 'class="box ') === 2);
+$check('quotes that are not boxes', array_all(['> \[!note] a', '> a [!note] b', '> a\n>\n> [!note] b', '[!note] a', '> [!] a', '> [! x] a', '> **[!note]** a'], fn ($s) => !str_contains($html(str_replace('\n', "\n", $s)), 'box')));
+$check('nothing in a box becomes HTML', !preg_match('/<(script|b)>/', $html("> [!<b>] x\n\n> [!note] <script>\n> <b>")));
+$check('links in a box are found', $md->references("> [!note] [[A]]\n> [[B]]")[0] === ['a', 'b']);
+$check('the code of a box is not searched', DjevelLama\Notes\Boxes::strip("> [!note]- A\n> b [!x]\n- > [!rules] C\n[!d]") === "> A\n> b [!x]\n- > C\n[!d]");
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);

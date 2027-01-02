@@ -72,6 +72,25 @@ final class LibraryController extends Controller
         throw new Redirect("/{$c['path']}/note/$new");
     }
 
+    /** A note from a campaign or a world, for everyone who uses the library. The original stays as it is. */
+    public function give(string $where, string $uid): void
+    {
+        $c = $this->campaign($where);
+        if (!$c['can_edit'] || $c['is_library']) {
+            throw App::notFound();
+        }
+        $note = $this->app->notes->find($c, $uid) ?? throw App::notFound();
+        $l = array_find($this->librariesFor($note), fn ($l) => $l['id'] == App::post('library')) ?? throw App::notFound();
+        try {
+            $new = $this->app->notes->copy($c, $note, $this->campaign("w/{$l['slug']}"), false);
+        } catch (NoteException $e) {
+            App::flash($e->getMessage());
+            throw new Redirect("/$where/note/$uid");
+        }
+        App::flash("Copied to {$l['name']}. Links in it only work if the library has a note with that name.");
+        throw new Redirect("/w/{$l['slug']}/note/$new");
+    }
+
     /** @return list<array> the libraries this user may add to the campaign */
     private function available(array $c): array
     {

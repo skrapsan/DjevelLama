@@ -106,6 +106,10 @@ A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `dj
 
 Those the importer matches with accounts get a row in `offers`, not in `members`, and answer on the front page. Every check of access uses `members`, so they see nothing before that. `Offers::remove()` takes away all that came in their name.
 
+## Boxes
+
+`Boxes` adds `> [!note] Title` to the Markdown parser. Its inline parser marks the start, and when the whole document has been read, the quote becomes a `Box` with a `BoxTitle`. `editor/src/markdown.js` has the same rule for the visual editor. Change both together.
+
 ## HTTPS
 
 A page opened over HTTP is sent on to HTTPS, but only to an address that an administrator has used over HTTPS while logged in (`https_hosts` in the settings), or the one in emails. Otherwise a site without HTTPS would become unreachable. With and without `www.` lead to the one that is known, also over HTTPS, since a login on one does not count on the other. A host name instead of `false` chooses which. Forms are never sent on, since what was written would be lost. `'https' => false` in `config/config.php` turns it off, and a restored backup forgets the addresses.

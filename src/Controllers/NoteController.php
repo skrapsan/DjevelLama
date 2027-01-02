@@ -79,7 +79,7 @@ final class NoteController extends Controller
         $tree = $this->app->notes->tree($c, $c['viewer']);
         $backlinks = [...isset($c['campaign']) ? $this->linksFromCampaign($c, $note) : [], ...$this->app->notes->backlinks($c, $note, $c['viewer'])];
         $onMaps = $this->app->notes->onMaps($c, $note, $c['viewer'], $backlinks);
-        $this->app->render('note', ['campaigns' => $c['is_world'] ? array_filter($this->campaignsIn($c), fn ($x) => in_array($x['role'], ['gm', 'cogm'], true)) : [], 'hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals ?? [],
+        $this->app->render('note', ['giveTo' => $c['can_edit'] && !$c['is_library'] ? $this->librariesFor($note) : [], 'campaigns' => $c['is_world'] ? array_filter($this->campaignsIn($c), fn ($x) => in_array($x['role'], ['gm', 'cogm'], true)) : [], 'hints' => $c['can_edit'] ? Hints::count($doc->body) + count(array_diff_key($doc->properties(), $doc->shownProperties())) : 0, 'tree' => $tree, 'title' => $note['title'], 'ctx' => $c, 'note' => $note, 'doc' => $doc, 'props' => $props, 'reveals' => $reveals ?? [],
             'stats' => $this->stats($c, $c['viewer'], $note, $doc, $resolver, $reveals ?? []),
             'map' => $note['type'] === 'map' ? $this->map($c, $c['viewer'], $uid, $doc, $reveals ?? []) : null,
             'cal' => $note['type'] === 'calendar' ? CalendarController::view($this->app, $c, $note, $doc, $c['viewer']) : null,

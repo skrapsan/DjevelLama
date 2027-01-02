@@ -1954,8 +1954,33 @@ at = give(gm, P1, other); gm.post(at, at, action='cancel'); check('a pack can be
 at = give(gm, R, pack); ok = set(asked(gm)) == {'Salt Rules', 'Changes to D&D 5e', 'Locations'} and '4 things in the pack are' in gm.text; gm.post(at, at, action='cancel'); check('a rules library takes only fields and templates', ok)
 bring(gm, packed(pack)); check('the import page knows a pack', gm.status == 422 and 'This is a content pack' in gm.text)
 
-# HTTPS
+# Archived campaigns
 def sql(q): return subprocess.run(['docker', 'exec', sys.argv[2], 'mariadb', '-N', '-udjevellama', '-pdjevellama', 'djevellama', '-e', q], capture_output=True, text=True).stdout.strip()
+front = lambda b: main(b, '/'); put_away = lambda b: (front(b).split('Archived campaigns') + [''])[1].split('</details>')[0]
+ok = C + '"' in front(gm) and C + '"' not in put_away(gm); gm.post(C + '/archive', C + '/settings', archive='1')
+check('an archived campaign is kept apart for everyone in it', ok and all(C + '"' in put_away(b) and C + '"' not in front(b).split('Archived campaigns')[0] for b in (gm, bea)) and 'Archived campaigns' not in front(Browser()))
+check('and still works', gm.go(C).status == 200 and bea.go(C).status == 200 and 'is archived' in gm.go(C + '/settings').text)
+check('only its game master decides', try_post(bea, C + '/archive', archive='0') in (403, 404) and C + '"' in put_away(gm))
+gm.post(C + '/archive', C + '/settings', archive='0'); check('it can be brought back', C + '"' not in put_away(bea) and C + '"' in front(bea))
+
+# Boxes
+boxed = note('Boxed', '> [!read-aloud] The gate\n> BOXWORDS [[Olga]]\n\n> [!rules]- Climbing\n> FOLDWORDS\n\n:::secret Trap\n> [!warning] Careful\n> TRAPWORDS\n:::'); reveal(boxed, '', '0')
+t = main(bea, boxed); check('boxes are shown, and never what is hidden', '<div class="box is-read">' in t and '<details class="box is-rules">' in t and 'BOXWORDS' in t and 'TRAPWORDS' not in t and 'is-warning' not in t and '<div class="box is-warning">' in main(gm, boxed))
+check('the search does not show their codes', 'Boxed' in main(gm, C + '/search?q=BOXWORDS') and '[!' not in gm.text)
+
+# Copying a note to a library
+gm.upload(C + '/images', 'gift.png', png((7, 9, 20)), C + '/images')
+gift = note('Gift Sword', 'GIFTTEXT [[Olga]] ![[gift.png]]\n\n:::secret Curse\nGIFTSECRET\n:::', 'item', scope='campaign', tags='sword'); own = re.search(r'name="library">(.*?)</select>', gm.go(gift).text, re.S)[1]; lid = re.search(r'value="(\d+)">Core Rules<', own)[1]
+check('players cannot copy to a library', 'Copy it to a library' not in bea.go(boxed).text and try_post(bea, boxed + '/library', library=lid) == 404)
+bea.post('/libraries/new', name='Bea Rules', system=''); RB = bea.path; bid = re.search(r'name="library".*?value="(\d+)"', bea.go(rule('Bea Entry', 'x', page=RB, b=bea)).text, re.S); all_ = [int(x) for x in sql("SELECT id FROM dl_worlds WHERE slug='" + RB[3:] + "'").split()]
+check('nor anyone to a library they do not edit', len(all_) == 1 and f'value="{all_[0]}"' not in own and try_post(gm, gift + '/library', library=str(all_[0])) == 404)
+gm.post(gift + '/library', gift, library=lid); there = gm.path; t = main(gm, there)
+check('a note is copied with its picture', there.startswith(R + '/note/') and there[-12:] != gift[-12:] and 'GIFTTEXT' in t and 'GIFTSECRET' in t and '#sword' in t and gm.go(re.search(re.escape(R) + r'/image/\w{12}', t)[0]).status == 200)
+check('and the original stays', 'GIFTTEXT' in main(gm, gift) and bea.go(f'{C}/rules/{R[3:]}{there[len(R):]}').status == 404 and 'GIFTTEXT' not in main(bea, C + '/search?q=GIFTTEXT').replace('GIFTTEXT”', ''))
+gm.post(gift + '/library', gift, library=lid); check('but not twice', gm.path == gift and 'already a note called' in gm.text)
+day_ = note('Gift Day', 'x', 'session', scope='campaign'); check('sessions are not for libraries', 'Copy it to a library' not in gm.go(day_).text and try_post(gm, day_ + '/library', library=lid) == 404 and 'Copy it to a library' not in gm.go(there).text)
+
+# HTTPS
 class Stay(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a): return None
 def leads(path, data=None, host=None):

@@ -11,6 +11,8 @@ export const WIKI = /\[\[(?=[^\[\]|#\n]*[^\[\]|#\s])[^\[\]|#\n]+(?:#[^\[\]|\n]*)
 export const PICTURE = /!\[\[([^\[\]|#\n]+\.(?:jpe?g|png|gif|webp))((?:\|[^\[\]|\n]*)*)\]\]/i;
 const OPEN = /^[\s>*+\-]*:{3,}\s*secret(?![\p{L}\p{N}_])(.*)$/iu;
 const CLOSE = /^[\s>]*:{3,}\s*$/;
+// The same rule as src/Notes/Boxes.php
+export const BOX = /^\[!(\p{L}[\p{L}\p{N} _-]{0,30})\]([+-]?)[ \t]*/u;
 const marker = line => OPEN.test(line) || CLOSE.test(line);
 const blank = line => line.trim() === '';
 
@@ -100,7 +102,7 @@ function inline(tokens) {
   return Fragment.fromArray(out); // joins texts with the same marks
 }
 
-function blocks(tokens) {
+function blocks(tokens, env = {}) {
   const stack = [{ content: [] }];
   const top = () => stack[stack.length - 1];
   const open = (type, attrs) => stack.push({ type, attrs, content: [] });
@@ -110,14 +112,23 @@ function blocks(tokens) {
     if (!type.validContent(fragment)) throw new Unsupported(type.name);
     top().content.push(type.create(attrs, fragment));
   };
-  for (const [i, t] of tokens.entries()) {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
     switch (t.type) {
       case 'paragraph_open':
         open(N.paragraph);
         if (!t.hidden && stack.length > 3 && stack.at(-2).type === N.list_item) stack.at(-3).attrs.tight = false;
         break;
       case 'heading_open': open(N.heading, { level: +t.tag[1] }); break;
-      case 'blockquote_open': open(N.blockquote); break;
+      case 'blockquote_open': {
+        const first = tokens[i + 1]?.type === 'paragraph_open' ? tokens[i + 2].content : '', m = first.match(BOX);
+        if (!m) { open(N.blockquote); break; }
+        const [title, ...rest] = first.slice(m[0].length).split('\n');
+        open(N.box, { kind: m[1].trim(), fold: m[2], title: title.trim() });
+        i += 3; // the paragraph with the title, which can go on with text
+        if (rest.length || tokens[i + 1].type === 'blockquote_close') top().content.push(N.paragraph.create(null, rest.length ? inline(md.parseInline(rest.join('\n'), env)[0].children) : null));
+        break;
+      }
       case 'bullet_list_open': open(N.bullet_list, { tight: true, marker: t.markup }); break;
       case 'ordered_list_open': open(N.ordered_list, { tight: true, marker: t.markup, order: t.attrGet('start') ?? 1 }); break;
       case 'list_item_open': open(N.list_item); if (tokens[i + 1].type === 'list_item_close') top().content.push(N.paragraph.create()); break;
@@ -141,8 +152,9 @@ const UNSURE = [
   /(?<!\\)<(?!https?:)[a-z\/!?]/i, // HTML
   /(?:[-+*]|\d[.)])\s+\[[ x]\]\s/i, // tasks
   /(?<![\\~])~(?!~)[^~]*(?<![\\~])~(?!~)/, // ~one tilde~
-  /^\s*>\s*\[!/m, // > [!note] boxes
 ];
+// A blank line between the title of a box and its text makes no difference.
+const even = html => html.replace(/(<blockquote>\n<p>\[![^\n]*)<\/p>\n<p>/g, '$1\n');
 const literalLink = node => { let found = false; node.descendants(n => { found ||= n.isTextblock && /\[\[[^\[\]\n]+\]\]/.test(n.textContent) && !n.firstChild?.marks.some(m => m.type === M.code); }); return found || (node.isTextblock && /\[\[[^\[\]\n]+\]\]/.test(node.textContent)); };
 
 /** Keeps where every block came from. One for each open editor. */
@@ -219,8 +231,8 @@ export class Source {
 
   #node(tokens, src, env) {
     try {
-      const [node] = blocks(tokens);
-      if (!UNSURE.some(r => r.test(src)) && !literalLink(node) && md.renderer.render(tokens, md.options, env) === md.render(write(node))) return node;
+      const [node] = blocks(tokens, env);
+      if (!UNSURE.some(r => r.test(src)) && !literalLink(node) && even(md.renderer.render(tokens, md.options, env)) === even(md.render(write(node)))) return node;
     } catch (e) {
       if (!(e instanceof Unsupported)) throw e;
     }
@@ -332,6 +344,11 @@ function block(node, how) {
     case N.heading: return `${'#'.repeat(node.attrs.level)} ${inlineText(node, how).replace(/\\?\n/g, ' ').replace(/(#+)$/, '\\$1')}`.trimEnd();
     case N.horizontal_rule: return '---';
     case N.blockquote: return children(node, how).join('\n\n').split('\n').map(l => (l === '' ? '>' : `> ${l}`)).join('\n');
+    case N.box: {
+      const { kind, fold, title } = node.attrs, text = children(node, how);
+      const gap = text.length && node.firstChild.type !== N.paragraph ? '\n\n' : '\n';
+      return `[!${kind}]${fold} ${title}`.trimEnd().concat(text.length ? gap + text.join('\n\n') : '').split('\n').map(l => (l === '' ? '>' : `> ${l}`)).join('\n');
+    }
     case N.table: return table(node, how);
     default: {
       let number = node.attrs.order;
