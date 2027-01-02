@@ -1872,6 +1872,55 @@ check('a package without a name is called after its file', install(gm, {'style.c
 gm.post(TP + '/frost-b/remove', TP); check('removed, and no longer used', 'Removed' in gm.text and sheet(gm, XC) == sheet(alice, '/') == '' and raw(gm, fs)[0] == 404)
 pack_css = raw(gm, '/theme/my-starship/css')[1]; check('others are left alone', pack_css and 'My Starship' in gm.go('/account').text)
 
+# Content packs
+def give(b, where, files, as_='packs/upload'):
+    b.go(where + '/packs'); tok = re.search(r'name="_csrf" value="(\w+)"', b.text)[1]; data = files if isinstance(files, bytes) else packed(files)
+    body = f'--XX\r\nContent-Disposition: form-data; name="_csrf"\r\n\r\n{tok}\r\n--XX\r\nContent-Disposition: form-data; name="file"; filename="p.zip"\r\n\r\n'.encode() + data + b'\r\n--XX--\r\n'
+    try: r = b.o.open(urllib.request.Request(BASE + where + '/' + as_, body, {'Content-Type': 'multipart/form-data; boundary=XX'}))
+    except urllib.error.HTTPError as e: r = e
+    b.status, b.text, b.path = r.status, r.read().decode(), r.url[len(BASE):]; return b.path
+def asked(b): return {html.unescape(n): (i, re.findall(r'<option value="(\w+)"', o), re.search(r'value="(\w+)" selected', o)[1]) for i, n, o in re.findall(r'name="do\[(\d+)\]" aria-label="What to do with ([^"]*)">(.*?)</select>', b.text)}
+def add_(b, at, state=None, **how):
+    b.go(at); q = asked(b); return b.post(at, at, state=state or b.field('state'), **{f'do[{i}]': how.get(n, how.get('_', d)) for n, (i, _, d) in q.items()})
+def oops(b): m = re.search(r'role="alert">([^<]+)', b.text); return html.unescape(m[1]) if m else ''
+about = json.dumps({'format': 1, 'name': 'Salt <Pack>', 'about': 'For sea & salt', 'author': 'Ann'})
+pack = {'djevellama-pack.json': about, 'fields/own-12ab34cd.yaml': 'name: Salt Rules\ntotals: [Brine]\ntypes:\n  opponent:\n    - {name: Seen, open: true, fields: [Brine]}\n    - {name: Kept, open: false, fields: [PACKSECRET]}',
+    'fields/dnd5e.yaml': 'types:\n  item:\n    - {name: Salted, open: true, fields: [Saltiness]}', 'tables/rumour.yaml': 'name: Salt rumours\nentries: [RUMOURONE, "{Gender} sailor"]', 'tables/terrain.yaml': 'entries: [SALTFLAT]',
+    'ancestries.yaml': 'ancestries:\n  - {name: Saltling, weight: 2, any: [Brino, Salta]}', 'templates/Locations.md': '---\ntags: [salty]\n---\nPACKTEMPLATE <b>', 'themes/salt.yaml': "name: Salt\nmode: light\nlight: {page: '#eeffee'}\npicture: salt.png", 'themes/salt.png': PNG2, 'evil.php': 'x', '../up.yaml': 'x'}
+gm.post('/worlds/new', name='Pack One', system='dnd5e'); P1 = gm.path; gm.post('/worlds/new', name='Pack Two', system='dnd5e'); P2 = gm.path
+check('packs are for those who run a game', alice.go(C + '/packs').status == 404 and try_post(alice, C + '/packs', name='x') == 404 and try_post(alice, C + '/packs/upload') == 404 and alice.go(P1 + '/packs').status == 404 and 'There is nothing to put in a pack yet' in gm.go(P1 + '/packs').text and '/packs"' in gm.go(C + '/settings').text)
+why = {k: (give(gm, P1, v), oops(gm), gm.status) for k, v in {'not a zip': b'hello', 'not a content pack': {'a.txt': 'x'}, 'exported world': {'djevellama.json': '{}'}, 'newer': {'djevellama-pack.json': '{"format":9}'}, 'damaged': {'djevellama-pack.json': '[]'}, 'is empty': {'djevellama-pack.json': about}}.items()}
+check('other files are refused, and say why here too', all((k in v[1] or k == 'not a zip' and 'not a ZIP' in v[1]) and v[2] == 422 for k, v in why.items()))
+at = give(gm, P1, pack); q = asked(gm); check('first it shows what is in a pack', 'Salt &lt;Pack&gt;' in gm.text and 'Made by Ann' in gm.text and 'PACKSECRET' in gm.text and '(hidden)' in gm.text and 'PACKTEMPLATE &lt;b&gt;' in gm.text and set(q) == {'Salt Rules', 'Changes to D&D 5e', 'Salt rumours', 'Changes to Walkable terrain', 'Ancestries and their names', 'Locations', 'Salt'} and all(x[2] == 'add' for x in q.values()))
+check('and nothing is added yet', 'There is nothing to put in a pack yet' in gm.go(P1 + '/packs').text and 'PACKTEMPLATE' not in gm.go(P1 + '/templates/location').text)
+check('a pack that waits is only for the one who sent it', alice.post('/worlds/new', name='Alice Packs') and alice.go(alice.path + at[len(P1):]).status == 404 and gm.go(P2 + at[len(P1):]).status == 404 and alice.go(C + at[len(P1):]).status == 404)
+add_(gm, at); ok = 'Added 7 things from Salt &lt;Pack&gt;' in gm.text
+def has(w): return ['Salt Rules' in gm.go(w + '/fields').text, 'Saltiness' in gm.go(w + '/fields/dnd5e/item').text, 'Salt rumours' in gm.go(w + '/tables').text, 'SALTFLAT' in gm.go(w + '/tables/edit/terrain').text, 'Saltling' in gm.go(w + '/tables/ancestries').text, 'PACKTEMPLATE' in gm.go(w + '/templates/location').text, 'Salt</strong> Made for' in gm.go(w + '/settings').text]
+check('everything is added', ok and all(has(P1)) and gm.go(at).status == 404 and not any(has(P2)) and raw(gm, P1 + '/theme/picture/salt')[0] == 200)
+keys = re.findall(r'name="take\[\]" value="([^"]+)" checked', gm.go(P1 + '/packs').text)
+def made(b, where, keys, **kw):
+    b.go(where + '/packs'); r = b.o.open(BASE + where + '/packs', urllib.parse.urlencode({'_csrf': re.search(r'name="_csrf" value="(\w+)"', b.text)[1], 'name': 'Round', **kw, 'take[]': keys}, True).encode()); data = r.read(); return data if data[:2] == b'PK' else b''
+again = made(gm, P1, keys, about='x', author='Ben'); z = zipfile.ZipFile(io.BytesIO(again)); text = b'\n'.join(z.read(n) for n in z.namelist())
+check('a pack can be made of it, with nothing about people', len(keys) == 7 and z.testzip() is None and len(z.namelist()) == 9 and b'PACKSECRET' in text and b'Gunnar' not in text and b'Pack One' not in text)
+at = give(gm, P2, again); add_(gm, at); ok = 'Added 7' in gm.text and all(has(P2)); give(gm, P2, again); check('which gives the same in another world', ok and asked(gm) == {} and gm.text.count('Already here') == 7 and 'There is nothing to add' in gm.text)
+only = zipfile.ZipFile(io.BytesIO(made(gm, P1, ['tables/salt-rumours']))).namelist(); check('one can choose what to put in it', only == ['djevellama-pack.json', 'tables/salt-rumours.yaml'] and gm.post(P1 + '/packs', P1 + '/packs', name='x', **{'take[]': 'tables/../x'}).status == 422 and 'Choose at least one' in gm.text)
+other = {'djevellama-pack.json': about, 'fields/own-99999999.yaml': 'name: salt rules\ntypes:\n  opponent:\n    - {name: Seen, open: true, fields: [Brine, packsecret]}', 'tables/x.yaml': 'name: SALT RUMOURS\nentries: [RUMOURTWO]', 'tables/terrain.yaml': 'entries: [OTHERFLAT]',
+    'ancestries.yaml': 'ancestries:\n  - {name: Saltling, any: [Newname]}\n  - {name: Foamling, any: [Foamo]}', 'templates/Locations.md': 'OTHERTEMPLATE', 'themes/y.yaml': "name: salt\nlight: {page: '#ffeeee'}"}
+at = give(gm, P2, other); q = asked(gm); check('what differs is kept unless one says otherwise', gm.text.count('Differs from what is here') == 6 and all(x[2] == 'skip' for x in q.values()) and add_(gm, at).status == 422 and 'Nothing is chosen' in oops(gm) and all(has(P2)))
+check('a pack warns before players see hidden fields', 'Players will see these fields, which are hidden now: packsecret' in gm.go(at).text)
+old = gm.field('state'); gm.go(P2 + '/tables/edit/terrain'); gm.post(P2 + '/tables/edit/terrain', P2 + '/tables/edit/terrain', lines='MINEFLAT', entries='MINEFLAT', hash=gm.field('hash')); check('nothing is added if something changed meanwhile', 'MINEFLAT' in gm.go(P2 + '/tables/edit/terrain').text and add_(gm, at, state=old, _='replace').status == 422 and 'was changed after you opened' in oops(gm) and 'MINEFLAT' in gm.go(P2 + '/tables/edit/terrain').text)
+add_(gm, at, **{'_': 'copy', 'Changes to Walkable terrain': 'replace', 'Ancestries and their names': 'merge', 'Locations': 'skip'}); ok = 'Added 5 things' in gm.text
+f, t, a = gm.go(P2 + '/fields').text, gm.go(P2 + '/tables').text, gm.go(P2 + '/tables/ancestries').text
+check('things can be added beside what is there', ok and 'Salt Rules' in f and 'salt rules (2)' in f and 'Salt rumours' in t and 'SALT RUMOURS (2)' in t and 'Brino' in a and 'Foamling' in a and 'Newname' not in a and 'salt (2)' in gm.go(P2 + '/settings').text and 'OTHERFLAT' in gm.go(P2 + '/tables/edit/terrain').text and 'PACKTEMPLATE' in gm.go(P2 + '/templates/location').text)
+add_(gm, give(gm, P1, other), _='replace'); ok = 'Added 6' in gm.text; check('a template without tags starts a note with its own text only', re.search(r'<textarea[^>]*name="body"[^>]*>\s*OTHERTEMPLATE\s*</textarea>', gm.go(P1 + '/new?type=location').text)); check('or replace it', ok and 'OTHERTEMPLATE' in gm.go(P1 + '/templates/location').text and 'Brino' not in gm.go(P1 + '/tables/ancestries').text and 'RUMOURTWO' in gm.go(P1 + '/tables/edit/salt-rumours').text and 'Salt Rules' not in gm.go(P1 + '/fields').text and raw(gm, P1 + '/theme/picture/salt')[0] == 404)
+give(gm, P1, {'djevellama-pack.json': about, 'fields/dnd5e.yaml': 'types:\n  opponent:\n    - {name: All, open: true, fields: [Hit Points, New]}'})
+check('a change that shows hidden fields is never chosen in advance', 'which are hidden now: Hit Points.' in gm.text and [x[1:] for x in asked(gm).values()] == [(['skip', 'add'], 'skip')])
+bad = {'djevellama-pack.json': about, 'fields/own-11111111.yaml': '[', 'tables/a.yaml': 'name: "a{b}"\nentries: [x]', 'tables/b.yaml': 'name: B\nentries: []', 'tables/unknown.yaml': 'entries: [x]', 'tables/mix.yaml': 'entries: ["Solo = nonsense"]', 'ancestries.yaml': 'x', 'templates/Nothing.md': 'x', 'themes/a.yaml': 'name: A\npicture: ../../config.php', 'themes/b.yaml': 'name: B\npicture: b.png', 'themes/b.png': '<?php', 'tables/ok.yaml': 'name: Fine\nentries: [x]'}
+at = give(gm, P1, bad); n = gm.text.count('This cannot be added'); add_(gm, at); check('damaged things are left out', n == 9 and 'Added 1 thing ' in gm.text and 'Fine' in gm.go(P1 + '/tables').text)
+at = give(gm, P1, other); gm.post(at, at, action='cancel'); check('a pack can be cancelled', 'Nothing was added' in gm.text and gm.go(at).status == 404)
+at = give(gm, R, pack); ok = set(asked(gm)) == {'Salt Rules', 'Changes to D&D 5e', 'Locations'} and '4 things in the pack are' in gm.text; gm.post(at, at, action='cancel'); check('a rules library takes only fields and templates', ok)
+bring(gm, packed(pack)); check('the import page knows a pack', gm.status == 422 and 'This is a content pack' in gm.text)
+
 # To-do lists
 def todo(b, page='/'): m = re.search(r'<details class="todo.*?</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
 def do(b, where='', list='mine', **kw): b.go('/'); return b.post('/todo', None, _csrf=b.field('_csrf'), list=list, where=where, **kw)

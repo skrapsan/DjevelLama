@@ -56,6 +56,12 @@ final class TableStore
         if ($hash === '' || $error !== '') {
             return ['list' => Names::for($system), 'changed' => $hash !== '', 'hash' => $hash, 'error' => $error];
         }
+        return ['list' => self::readAncestries($data), 'changed' => true, 'hash' => $hash, 'error' => ''];
+    }
+
+    /** @return list<array> from a file that people may have written by hand */
+    private static function readAncestries(array $data): array
+    {
         $list = [];
         foreach (is_array($data['ancestries'] ?? null) ? $data['ancestries'] : [] as $a) {
             $name = is_array($a) && is_scalar($a['name'] ?? null) ? mb_substr(trim((string) $a['name']), 0, self::MAX_NAME) : '';
@@ -64,7 +70,39 @@ final class TableStore
                     + array_map(fn ($k) => self::texts($a[$k] ?? null), ['female' => 'female', 'male' => 'male', 'any' => 'any', 'family' => 'family']);
             }
         }
-        return ['list' => array_slice($list, 0, self::MAX_ANCESTRIES), 'changed' => true, 'hash' => $hash, 'error' => ''];
+        return array_slice($list, 0, self::MAX_ANCESTRIES);
+    }
+
+    /** A table from a content pack. @return array{name:string,entries:non-empty-list<string>} the name is empty for changes to a ready-made one */
+    public static function fromFile(string $id, string $raw): array
+    {
+        $data = self::yaml($raw);
+        $entries = self::lines(implode("\n", self::texts($data['entries'] ?? null)));
+        if (!isset($data['name'])) {
+            $entries = isset(Defaults::ALL[$id]) ? $entries : throw new NoteException('It changes a ready-made table that this version of DjevelLama does not have.');
+            if ($id === 'mix') {
+                array_walk($entries, fn ($l) => Mix::read(Roller::line($l)[0], 4));
+            }
+            return ['name' => '', 'entries' => $entries];
+        }
+        return ['name' => self::checkName([], is_scalar($data['name']) ? (string) $data['name'] : '', ''), 'entries' => $entries];
+    }
+
+    /** The ancestries from a content pack. @return non-empty-list<array> */
+    public static function ancestriesFromFile(string $raw): array
+    {
+        $list = array_filter(self::readAncestries(self::yaml($raw)), fn ($a) => $a['female'] || $a['male'] || $a['any'] || $a['family']);
+        return array_values(array_column($list, null, 'name')) ?: throw new NoteException('It has no ancestries with names.');
+    }
+
+    public static function yaml(string $raw): array
+    {
+        try {
+            $data = Yaml::parse($raw);
+        } catch (ParseException) {
+            $data = null;
+        }
+        return is_array($data) ? $data : throw new NoteException('Its file cannot be read.');
     }
 
     /** @return string the id of the new table */

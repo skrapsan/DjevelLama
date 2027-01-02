@@ -10,7 +10,6 @@ use DjevelLama\Notes\{ImageStore, NoteException, WorldFiles};
 /** Import of a file from ExportController: upload it, see what is in it, and then confirm. Until then nothing but the file is kept. */
 final class ImportController extends Controller
 {
-    private const KEEP = 86400;
 
     public function form(string $error = ''): void
     {
@@ -21,17 +20,9 @@ final class ImportController extends Controller
     public function upload(): void
     {
         $user = $this->app->auth->requireUser();
-        $this->tidy();
-        $file = $_FILES['file'] ?? null;
-        $error = is_array($file) && is_int($file['error']) ? $file['error'] : UPLOAD_ERR_INI_SIZE;
+        $this->tidyImports();
         try {
-            if ($error !== UPLOAD_ERR_OK) {
-                throw new NoteException(match ($error) {
-                    UPLOAD_ERR_NO_FILE => 'Choose a file first.',
-                    UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'The file is too large for this server. Export it again without pictures or earlier versions.',
-                    default => 'The file did not arrive in one piece. Try again.',
-                });
-            }
+            $file = self::sentFile('The file is too large for this server. Export it again without pictures or earlier versions.');
             $id = bin2hex(random_bytes(12));
             new SiteImport($this->app, $file['tmp_name'])->plan();
             WorldFiles::ensureDir(dirname($this->file($id, (int) $user['id'])));
@@ -105,16 +96,6 @@ final class ImportController extends Controller
     private function file(string $id, int $userId): string
     {
         return "{$this->app->dataDir}/imports/$userId-$id.zip";
-    }
-
-    /** Removes files that nobody came back for. */
-    private function tidy(): void
-    {
-        foreach (glob("{$this->app->dataDir}/imports/*.zip*") ?: [] as $file) {
-            if (filemtime($file) < time() - self::KEEP) {
-                @unlink($file);
-            }
-        }
     }
 
     /** @return list<array> the rules libraries here that the user may use in a campaign */

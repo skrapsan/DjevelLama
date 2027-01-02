@@ -37,7 +37,7 @@ final class SiteImport extends Controller
         $this->zip = new Unzip($file);
         $names = $this->zip->names();
         $index = array_find($names, fn ($n) => preg_match('#^([^/]+/)?djevellama\.json$#D', $n) === 1)
-            ?? throw new NoteException(array_any($names, fn ($n) => str_ends_with($n, '.md')) ? 'This looks like plain Markdown. Only files exported “for DjevelLama” can be imported.' : 'This file was not exported from DjevelLama.');
+            ?? throw new NoteException(in_array(\DjevelLama\ContentPack::ABOUT, $names, true) ? 'This is a content pack. Open the settings of the world it is for, and choose Content packs.' : (array_any($names, fn ($n) => str_ends_with($n, '.md')) ? 'This looks like plain Markdown. Only files exported “for DjevelLama” can be imported.' : 'This file was not exported from DjevelLama.'));
         $this->top = substr($index, 0, -strlen('djevellama.json'));
         $about = json_decode((string) $this->zip->read($index, 50 << 20), true);
         if (!is_array($about) || !is_int($about['format'] ?? null) || !is_array($about['world'] ?? null) || !in_array($about['kind'] ?? null, ['world', 'campaign', 'library'], true)) {

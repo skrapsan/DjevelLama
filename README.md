@@ -278,6 +278,14 @@ A theme belongs to the world, and all its campaigns can use it. It comes along i
 
 Administrators can install theme packages: ZIP files with CSS, fonts and pictures, which can change more than the editor can. Everyone on the site can then choose them. A package cannot run code or load anything from other sites. [Making a theme package](docs/THEMES.md) explains how, and the ready-made themes can be downloaded to begin from. If a theme makes a page impossible to use, add `?theme=none` to its address.
 
+## Content packs
+
+A content pack is one file with what you have made for a world: fields for a game system, random tables, ancestries, note templates and themes. Use it in your other worlds, or share it with others. Open **Content packs** from the settings of a campaign, a world or a rules library.
+
+- **Make a pack:** choose what to put in it. It has no notes and nothing about your players, but look through tables and templates for secrets first.
+- **Add from a pack:** first you see what is in it, and choose what to add. What you have made or changed yourself is kept, unless you choose to replace it or to add the new one beside it.
+- If a pack would show players a field that is hidden now, the page says which one, and leaves the change out unless you choose it.
+
 ## The public wiki
 
 Each world can have a wiki that anyone can read without logging in. It is off until the world's owner or an editor turns it on under **Editors and settings**. It is then linked from the login page, the front page and the world's campaigns, and listed at `/wiki` with all other public worlds. Search engines are asked to leave it out, but anyone with the address can open it.

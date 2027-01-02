@@ -335,6 +335,41 @@ final class Fields
         });
     }
 
+    /** A set from a content pack. @return array{name:string,types:array,totals:?list<string>} the name is empty for changes to a ready-made one */
+    public static function fromFile(string $raw): array
+    {
+        try {
+            $data = Yaml::parse($raw);
+        } catch (ParseException $e) {
+            throw new NoteException('Its file cannot be read.');
+        }
+        $out = ['name' => is_array($data) && is_scalar($data['name'] ?? null) ? mb_substr(trim(preg_replace('/[\s\x00-\x1f\x7f]+/u', ' ', (string) $data['name']) ?? ''), 0, self::MAX_NAME) : '', 'types' => [], 'totals' => null];
+        foreach (is_array($data) && is_array($data['types'] ?? null) ? $data['types'] : throw new NoteException('It has no “types”.') as $type => $groups) {
+            if (is_string($type) && Types::valid($type)) {
+                $out['types'][$type] = self::check(array_map(fn ($g) => ['fields' => implode("\n", $g['fields'])] + $g, self::read(is_array($groups) ? $groups : [])));
+            }
+        }
+        if (is_array($data['totals'] ?? null)) {
+            $out['totals'] = array_values(array_filter($data['totals'], 'is_string'));
+        }
+        return $out;
+    }
+
+    /** Adds a set or puts it in the place of one, as it is now. @param string $baseHash empty if there should be none */
+    public function put(array $c, string $id, array $set, string $baseHash): void
+    {
+        if (!isset(Systems::all()[$id])) {
+            $set = ['name' => $this->checkName($c, $set['name'], $id)] + $set;
+        }
+        $this->files->locked($c, function () use ($c, $id, $set, $baseHash): void {
+            unset($this->sets[$c['world_slug']]);
+            if (($this->sets($c)[$id]['hash'] ?? '') !== $baseHash) {
+                throw new NoteException('Someone else changed this set at the same time.');
+            }
+            $this->write($c, $id, array_diff_key($set, isset(Systems::all()[$id]) ? ['name' => 1] : []));
+        });
+    }
+
     private function write(array $c, string $id, array $set): void
     {
         WorldFiles::write($this->files->dir($c) . "/.fields/$id.yaml", Yaml::dump($set, 5, 2));

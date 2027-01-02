@@ -196,6 +196,28 @@ abstract class Controller
         header('Cache-Control: private, ' . ($forever ? 'max-age=31536000, immutable' : 'no-cache'));
     }
 
+    /** Files that wait in data/imports for an answer are kept for a day. */
+    protected function tidyImports(): void
+    {
+        foreach (glob("{$this->app->dataDir}/imports/*.zip*") ?: [] as $file) {
+            if (filemtime($file) < time() - 86400) {
+                @unlink($file);
+            }
+        }
+    }
+
+    /** @return array{tmp_name:string,name:string} the uploaded ZIP file */
+    protected static function sentFile(string $tooLarge): array
+    {
+        $file = $_FILES['file'] ?? null;
+        $error = is_array($file) && is_int($file['error']) ? $file['error'] : UPLOAD_ERR_INI_SIZE;
+        return $error === UPLOAD_ERR_OK ? $file : throw new NoteException(match ($error) {
+            UPLOAD_ERR_NO_FILE => 'Choose a file first.',
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => $tooLarge,
+            default => 'The file did not arrive in one piece. Try again.',
+        });
+    }
+
     /** @return array{string,string} an uploaded picture, without what a camera writes in it, and what kind it is */
     protected static function uploaded(mixed $upload, int $most): array
     {

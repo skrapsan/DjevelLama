@@ -70,6 +70,12 @@ Themes made on the site are `ThemeStore`'s files in `.themes`. Worlds and campai
 
 Theme packages are installed by `ThemePackages` in `data/themes/<id>`, and referred to as `pack:<id>`. `StyleSheet::read` goes through the CSS piece by piece, gives every file a new name made from its content, and refuses anything that could load from another place, or that it cannot read with certainty. If you let it accept more, add to the attacks in `tests/unit.php` first. The files are served to anyone at `/theme/<id>/…`, since the login page can have the theme, so nothing else from a package can be fetched. The page for packages never has a theme. Use `App::hasTheme` to check a theme id, never the lists directly.
 
+## Content packs
+
+`ContentPack` writes and reads a ZIP file with `djevellama-pack.json` (the version of the `format`, `name`, `about`, `author`) and `fields/<set>.yaml`, `tables/<table>.yaml`, `ancestries.yaml`, `templates/<Type folder>.md` and `themes/<theme>.yaml` with its picture. The files look like those in the world's own folders. A file of fields or a table without a `name` holds changes to the ready-made one with that id.
+
+`plan()` reads a pack that someone has uploaded, compares each thing with what the world has, and gives it a function that adds it through the same store as the forms, so the same rules count. Nothing is changed before `run()`. The form sends back `state`, a hash of what the page showed, so nothing is replaced that the person has not seen. Things are found again by name, and fields by the id of their set too. To add a kind of content, give it a line in `KINDS` and a method with the same name.
+
 ## The export file
 
 A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `djevellama.json` has the version of the `format`, the `kind` (`world`, `campaign` or `library`), the chosen `parts`, the `world`, its `campaigns` with their members, reveals, comments and current date, the `libraries`, and what is `public`. People are known by username, notes by the id in their file, and times are in UTC. A reveal `to` null is for the whole party.

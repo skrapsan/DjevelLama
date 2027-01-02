@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TableController, TalkController, TemplateController, ThemeController, ThemePackageController, TodoController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PackController, PictureController, ProviderController, SignUpController, TableController, TalkController, TemplateController, ThemeController, ThemePackageController, TodoController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 use DjevelLama\Tables\TableStore;
@@ -183,6 +183,11 @@ final class App
         ['POST', '/([cw]/[a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
         ['GET', '/(c/[a-z0-9-]+)/export/mine', ExportController::class, 'ownForm'],
         ['POST', '/(c/[a-z0-9-]+)/export/mine', ExportController::class, 'makeOwn'],
+        ['GET', '/([cw]/[a-z0-9-]+)/packs', PackController::class, 'index'],
+        ['POST', '/([cw]/[a-z0-9-]+)/packs', PackController::class, 'make'],
+        ['POST', '/([cw]/[a-z0-9-]+)/packs/upload', PackController::class, 'upload'],
+        ['GET', '/([cw]/[a-z0-9-]+)/packs/([a-f0-9]{24})', PackController::class, 'preview'],
+        ['POST', '/([cw]/[a-z0-9-]+)/packs/([a-f0-9]{24})', PackController::class, 'add'],
         ['GET', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'form'],
         ['POST', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'make'],
         ['POST', '/(c/[a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],

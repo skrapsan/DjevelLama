@@ -25,16 +25,8 @@ final class ThemePackageController extends Controller
     public function install(): void
     {
         $this->app->auth->requireAdmin();
-        $file = $_FILES['file'] ?? null;
-        $error = is_array($file) && is_int($file['error']) ? $file['error'] : UPLOAD_ERR_INI_SIZE;
         try {
-            if ($error !== UPLOAD_ERR_OK) {
-                throw new NoteException(match ($error) {
-                    UPLOAD_ERR_NO_FILE => 'Choose a file first.',
-                    UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'The file is too large for this server.',
-                    default => 'The file did not arrive in one piece. Try again.',
-                });
-            }
+            $file = self::sentFile('The file is too large for this server.');
             $id = $this->app->packages->install($file['tmp_name'], (string) $file['name'], App::post('replace') === '1');
         } catch (NoteException $e) {
             http_response_code(422);
