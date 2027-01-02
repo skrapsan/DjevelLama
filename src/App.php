@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TableController, TalkController, TemplateController, TodoController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TableController, TalkController, TemplateController, ThemeController, TodoController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 use DjevelLama\Tables\TableStore;
@@ -96,6 +96,9 @@ final class App
         ['GET', '/([cw]/[a-z0-9-]+)/tables/edit/([a-z0-9-]+)', TableController::class, 'form'],
         ['POST', '/([cw]/[a-z0-9-]+)/tables/edit/([a-z0-9-]+)', TableController::class, 'save'],
         ['GET', '/([cw]/[a-z0-9-]+)/tables/roll/([a-z0-9-]+)', TableController::class, 'roll'],
+        ['POST', '/([cw]/[a-z0-9-]+)/theme', ThemeController::class, 'place'],
+        ['POST', '/account/theme', ThemeController::class, 'own'],
+        ['POST', '/admin/theme', ThemeController::class, 'site'],
         ['POST', '/todo', TodoController::class, 'change'],
         ['GET', '/worlds/deleted', WorldController::class, 'deleted'],
         ['POST', '/worlds/deleted/(\d+)', WorldController::class, 'decideDeleted'],
@@ -405,6 +408,8 @@ final class App
     public function render(string $template, array $vars = [], string $layout = 'layout'): void
     {
         $vars += ['title' => 'DjevelLama', 'user' => isset($this->auth) ? $this->auth->user() : null, 'ctx' => null];
+        $site = isset($this->settings) ? $this->siteTheme() : Themes::PLAIN;
+        $vars += ['theme' => Themes::for($vars['ctx'], $vars['user'], $site)];
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         extract($vars);
@@ -412,6 +417,16 @@ final class App
         require $this->root . "/templates/$template.php";
         $content = ob_get_clean();
         require $this->root . "/templates/$layout.php";
+    }
+
+    /** What the administrators have chosen. An error page is shown with the plain look if even the database fails. */
+    public function siteTheme(): string
+    {
+        try {
+            return $this->settings->get('theme') ?: Themes::PLAIN;
+        } catch (\PDOException) {
+            return Themes::PLAIN;
+        }
     }
 
     /** A template on its own, without a page around it. */

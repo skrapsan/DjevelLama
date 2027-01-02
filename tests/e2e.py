@@ -1798,6 +1798,23 @@ reveal(en, '', '0'); check('players never see its opponents', 'Hold the Line' in
 gm.go(XW + '/tables/encounter'); ok = gm.status == 200 and not any(x in gm.text for x in ('Dragon Solo', 'Orc Plain')); gm.go(W + '/tables/npc'); check('a world has its own, and chooses among the campaigns one runs', ok and 'value="aesir-rising"' in gm.text and any('Alice' in (gm.go(W + '/tables/npc?with=aesir-rising'), inp(gm, 'relationship'))[1] for _ in range(40)) and not any('Alice' in npc(path=W + '/tables')['relationship'] for _ in range(15)))
 check('a library has none', gm.go(R + '/tables').status == 404 and 'Randomizer' not in gm.go(R).text)
 
+# Themes
+def look(b, p): m = re.search(r'assets/themes/([a-z-]+)\.css', b.go(p).text.split('</head>')[0]); return m[1] if m else ''
+def pick(b, where, id, page=None): return b.post(where + '/theme', page or where + '/settings', theme=id)
+check('the plain look is the default', look(gm, '/') == look(gm, C) == look(anon := Browser(), '/login') == '')
+pick(gm, XW5 := '/w/fifth-world', 'old-manuscript'); ok = look(gm, XW5) == look(gm, XC) == look(alice, XC) == 'old-manuscript'; check('a world has a theme, and its campaigns follow', ok and look(gm, XW) == look(gm, '/') == '')
+pick(gm, XC, 'starship'); check('a campaign can have its own', look(alice, XC) == 'starship' and look(gm, XW5) == 'old-manuscript' and 'checked' in gm.go(XC + '/settings').text.split('value="starship"')[1][:120])
+check('only the game master and the owner choose', try_post(alice, XC + '/theme', theme='') == 404 and try_post(alice, XW5 + '/theme', theme='') == 404 and try_post(bob, XC + '/theme', theme='') == 404 and try_post(gm, R + '/theme', theme='') == 404)
+check('only themes that exist', try_post(gm, XC + '/theme', theme='../evil') == 422 and look(gm, XC) == 'starship')
+t = bob.go(XW5).text; check('"Page not found" does not tell that there is one', bob.status == 404 and t == bob.go('/w/no-such-world').text and 'themes/' not in t)
+pick(alice, '/account', 'high-contrast', '/account'); ok = look(alice, XC) == look(alice, '/') == look(alice, C) == 'high-contrast'; check('people can keep to one of their own', ok and look(gm, XC) == 'starship')
+pick(alice, '/account', '', '/account'); check('and follow the others again', look(alice, XC) == 'starship' and look(alice, '/') == '')
+ok = try_post(alice, '/admin/theme', theme='starship') != 200; pick(gm, '/admin', 'old-school-blue', '/admin'); check('administrators choose for the site', ok and look(anon, '/login') == look(gm, '/') == look(gm, XW) == 'old-school-blue' and look(gm, XC) == 'starship')
+pick(gm, '/admin', 'djevellama', '/admin'); pick(gm, W, 'old-manuscript'); ok = look(anon, '/wiki/midgard') == 'old-manuscript'; check('the public wiki looks like its world', anon.status == 200 and ok)
+pick(gm, W, ''); check('until it follows the site', look(anon, '/wiki/midgard') == '')
+confirm(gm, bring(gm, packed(export(gm, XC))), 'Theme Copy', {}); check('themes are in an export', look(gm, (opened(gm) + ['/c/x'])[0]) == 'starship' and 'old-manuscript' == look(gm, '/w/theme-copy'))
+check('the style sheets are there', all(anon.go(f'/assets/themes/{t}.css').status == 200 for t in ('old-school-blue', 'old-manuscript', 'starship', 'high-contrast')))
+
 # To-do lists
 def todo(b, page='/'): m = re.search(r'<details class="todo.*?</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
 def do(b, where='', list='mine', **kw): b.go('/'); return b.post('/todo', None, _csrf=b.field('_csrf'), list=list, where=where, **kw)

@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages, the randomizer, export, import and backups of the whole site work. Plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: in development, but in use.** The wiki, themes, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages, the randomizer, export, import and backups of the whole site work. A theme editor and content packs are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -23,6 +23,7 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - Worlds can be written on their own, by their owner and the editors they add
 - Encounters with their opponents counted and added up, ready to print
 - An initiative tracker that players can follow on their own screens
+- Five themes, each light and dark, for the site, a world, a campaign or only for yourself
 - A randomizer that makes NPCs and encounters, with lists you can change and random tables of your own
 - Journals for players, who choose who can read each entry
 - Comments under notes, and a private conversation between each player and the game masters
@@ -254,6 +255,17 @@ Tick what is done. It stays at the bottom of the list until you choose **Remove 
 ## Pictures of campaigns and worlds
 
 A campaign's game master and a world's owner can add a logo or picture under **Members and settings** or **Editors and settings**. It is shown on the cards on the front page and above the sidebar. Members can see it. Others can see the picture of a world while its wiki is on, and of a campaign once it has something in that wiki.
+
+## Themes
+
+DjevelLama has five looks: its own, Old school blue, Old manuscript, Starship and High contrast. Each has a light and a dark version, and follows the setting of your device.
+
+- **The site:** an administrator chooses under **Administration**. This is also the look before someone logs in.
+- **A world:** the owner chooses under **Editors and settings**. Its public wiki and its campaigns follow.
+- **A campaign:** the game master chooses under **Members and settings**, if it should differ from its world.
+- **Only for you:** choose a theme under your account to see that one everywhere, whatever others have chosen.
+
+You see a theme as soon as you click it, and it is kept when you save.
 
 ## The public wiki
 

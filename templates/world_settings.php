@@ -34,6 +34,8 @@
   <button>Save settings</button>
 </form>
 <?php require __DIR__ . '/logo_form.php' ?>
+<?php if (!$ctx['is_library']) { [$action, $choice, $follow, $follows] = ["/{$ctx['path']}/theme", $ctx['theme'], 'Same as the site', $this->siteTheme()];
+$about = 'How the world, its public wiki, and the campaigns that follow it look.' . (\DjevelLama\Themes::valid($user['theme']) ? ' You see ' . \DjevelLama\Themes::ALL[$user['theme']][0] . ' yourself, which you have chosen under your account.' : ''); require __DIR__ . '/theme_form.php'; } ?>
 <?php endif ?>
 <?php require __DIR__ . '/files.php' ?>
 <?php if ($owner): ?><section class="danger"><h2>Delete this <?= $word ?></h2>
