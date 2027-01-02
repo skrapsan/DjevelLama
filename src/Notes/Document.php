@@ -19,6 +19,8 @@ final class Document
         if (!mb_check_encoding($raw, 'UTF-8')) {
             throw new NoteException('The file is not saved as UTF-8.');
         }
+        // Templates without tags and properties were once saved with this at the top.
+        $raw = preg_replace('/\A(?:---\n\{\}---\s+)+/', '', $raw);
         if (!preg_match('/\A---[ \t]*\R(.*?)(?:\R)?^---[ \t]*(?:\R|\z)(.*)\z/ms', $raw, $m)) {
             return new self([], $raw);
         }
@@ -38,7 +40,7 @@ final class Document
 
     public function toString(): string
     {
-        return "---\n" . Yaml::dump($this->meta, 3, 2) . "---\n\n" . rtrim($this->body) . "\n";
+        return "---\n" . ($this->meta === [] ? '' : Yaml::dump($this->meta, 3, 2)) . "---\n\n" . rtrim($this->body) . "\n";
     }
 
     /** @return list<string> */
