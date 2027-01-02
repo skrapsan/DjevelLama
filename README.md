@@ -2,7 +2,7 @@
 
 A campaign wiki for tabletop game masters, for any game system. Notes are Markdown files with `[[wiki links]]`, and you decide what each player gets to see. It runs on ordinary shared web hosting.
 
-**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments and messages work. Random tables, export and import, and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
+**Status: in development, but in use.** The wiki, accounts, roles, reveals, pictures, maps, calendars, events, sessions, the timeline, the visual editor, public wikis, fields for game systems, rules libraries, encounters, the initiative tracker, player journals, comments, messages, export, import and backups of the whole site work. Random tables and plugins and themes are still to come: see the [roadmap](docs/ROADMAP.md).
 
 ## What works today
 
@@ -28,8 +28,11 @@ A campaign wiki for tabletop game masters, for any game system. Notes are Markdo
 - A list of what is new to each person since last time
 - Rules libraries with spells, items and opponents that campaigns in any world can use
 - A public wiki for each world, if you turn it on, with only what you have revealed to everyone
+- Export of worlds, campaigns and libraries, as a file for DjevelLama or as plain Markdown, and import of the first kind
+- To-do lists beside every page: one of your own, and one that the game masters of a campaign share
+- Backups of the whole site, by hand or on a schedule, which can be restored in a new installation
 - Four roles per campaign: game master, co-game master, player and observer
-- A trash where deleted notes and pictures can be restored or removed for good
+- A trash where deleted notes and pictures can be restored or removed for good, and the same for whole worlds
 - "See the campaign as" any player, to check what they can read
 - Sign-up for people without an invite, if you open it, where an administrator approves each one
 - Login with Google and Discord, if you add their keys
@@ -186,7 +189,7 @@ A campaign has one fight at a time. It is kept in the database, not in your note
 
 ## Journals, comments and messages
 
-**Journal** in the sidebar is for everyone in the campaign. The writer chooses who can read each entry: only me, me and the game masters, or everyone in the campaign. DjevelLama never shows an entry for only the writer to anyone else, game masters and administrators included. Entries are Markdown files, though, so whoever runs the web server can open them there. Entries can link to notes, but not show pictures. A deleted entry is gone at once, since game masters can open the trash.
+**Journal** in the sidebar is for everyone in the campaign. The writer chooses who can read each entry: only me, me and the game masters, or everyone in the campaign. DjevelLama never shows an entry for only the writer to anyone else, game masters and administrators included. Entries are Markdown files, though, so whoever runs the web server can open them there, and a [backup](#backups) of the whole site holds them too. Entries can link to notes, but not show pictures. A deleted entry is gone at once, since game masters can open the trash.
 
 **Comments** are at the bottom of every note. Everyone in the campaign who can read the note can read and write them, also people it is revealed to later. So take care with comments on a hidden note: players see them all when you reveal it. Game masters can delete any comment. Comments belong to one campaign, and are never in the public wiki.
 
@@ -214,6 +217,17 @@ Open a world under **Your worlds** on the front page, or from its name above the
 
 The owner is whoever created the world. Under **Editors and settings**, the owner can rename it and add other users as editors. Editors can read and change all notes of the world, secrets included, but not notes that belong to a campaign they are not in.
 
+**To delete a world or a library,** the owner chooses **Delete** at the bottom of **Editors and settings**. The page shows what goes with it, such as campaigns that others run, and asks for the name. It then disappears for everyone at once. The owner can restore it from **Deleted worlds and libraries** on the front page for 30 days, or remove it for good before that. After 30 days it is removed with all its files. This happens when somebody opens the front page.
+
+## To-do lists
+
+**To do** at the right edge of every page opens beside the page, and stays open until you hide it. On small screens it is in the corner, and opens over the page.
+
+- **Only for you** is the same list everywhere on the site. Nobody else can see it there, but a backup of the whole site includes it.
+- In a campaign you run, the list above it is shared by its game masters and co-game masters. Players and observers never see it. It can be part of an export for DjevelLama.
+
+Tick what is done. It stays at the bottom of the list until you choose **Remove what is done**.
+
 ## Pictures of campaigns and worlds
 
 A campaign's game master and a world's owner can add a logo or picture under **Members and settings** or **Editors and settings**. It is shown on the cards on the front page and above the sidebar. Members can see it. Others can see the picture of a world while its wiki is on, and of a campaign once it has something in that wiki.
@@ -230,6 +244,45 @@ The wiki shows only what is revealed to **Everyone**, a choice of its own beside
 **Maps** show their open pins, except those that lead to a note that is not public. A hidden pin can be revealed to everyone like anything else. **Calendars** show public notes with a date once the calendar itself is public, and so does the **timeline**. A campaign's timeline has the world's public events and its own. The current date of a campaign is not shown.
 
 **Everyone** includes your players at once, also while the wiki is off. Before you turn it on, choose **See how it would look**. The wiki never shows usernames, members or when you played.
+
+## Export
+
+Choose **Export** in the settings of a campaign, a world or a rules library. Game masters and co-game masters can export their campaign, and a world's owner and editors the world. You choose the parts, and get a ZIP file with nothing in it that you cannot read on the site. A world comes with only the campaigns you run.
+
+- **For DjevelLama:** the files as they are, with reveals, journal entries and comments. Keep it as a copy, or import it here or on another site.
+- **Plain Markdown, everything:** for other programs, such as Obsidian. Hidden parts are in boxes that say so, and each note tells who can see it. Do not give this one to players.
+- **Plain Markdown, only what the whole party knows:** safe to give to players. For a world, the choice is instead what is revealed to everyone.
+
+Journal entries for "Only me", messages, a running fight and the trash are never in these files.
+
+**What is yours:** everyone in a campaign can choose **Export your own entries** under Journal, and get what they wrote as plain Markdown: journal entries, also those for "Only me", comments, and a player's messages with the game masters. Players and observers can add what they know: notes, sessions, pictures, comments, shared journal entries and what they can read in the rules libraries.
+
+## Import
+
+Choose **Import** on the front page, and a file exported for DjevelLama. You first see what is in it, and can cancel. It always becomes a new world or library that you own, and changes nothing that was there.
+
+- Write the username each person has on this site. They become members at once, and keep what was revealed to them, their comments and their journal entries. Anyone you leave empty is left out. You become the game master, and a former game master a co-game master.
+- A rules library can be imported too, or you can use one that is already on the site.
+- The public wiki of the new world is off.
+
+The largest file is set by `upload_max_filesize` and `post_max_size` in PHP. If yours is too large, export without pictures or earlier versions.
+
+## Backups
+
+Administrators find **Backups** at the top of **Administration**. One holds the whole site: worlds, campaigns, pictures, accounts and settings. **It also holds text that administrators cannot read on the site**, such as journal entries for "Only me", messages and private to-do lists, and the pages where people write those say so. Keep the files private. You need your password to download one.
+
+- **Schedule:** every day, week or month, and how many to keep. No cron job is needed. It is made right after somebody opens a page, and administrators see on the front page if it failed.
+- Backups are kept in `data/backups` on the same server. Download one now and then, so you have it if the server is lost.
+- Changes cannot be saved for the moment it takes to read the texts. Reading works all the time.
+
+**To restore one** in a new installation:
+
+1. Upload DjevelLama as for a new site, in the same version as the backup or a newer one, and create an empty database.
+2. Open the site and choose **Restore a backup** in the installer. Upload the file, or put it in `data/backups` with FTP first if it is too large.
+3. Write the username and password of an administrator in the backup. The password is the one from when the backup was made. An administrator who only logs in with Google or Discord cannot do this, so set a password on one account.
+4. If the address is new, check email and login with Google and Discord under **Administration**.
+
+**If the site itself is broken,** do the same in its own folder. First download the backup. Then move `data/worlds`, `data/pictures` and `config/config.php` to another place, without deleting them, and use an empty database or another table prefix. Do it in one go, since the installer is open to anyone until you are done.
 
 ## Hiding things
 

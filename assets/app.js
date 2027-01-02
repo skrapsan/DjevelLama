@@ -690,3 +690,49 @@ document.querySelectorAll('[data-live]').forEach(live => {
 document.querySelectorAll('time[datetime$=Z]').forEach(t => {
   t.textContent = new Date(t.dateTime).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 });
+
+// The to-do list beside the page. It changes on its own, so what is being written on the page stays.
+document.querySelectorAll('.todo').forEach(panel => {
+  const beside = matchMedia('(min-width: 75.01rem)');
+  if (!beside.matches) panel.open = false; // there it would cover the page
+  panel.classList.add('is-ready');
+  let open = panel.open;
+  const send = async data => {
+    data.set('panel', '1');
+    const r = await fetch(panel.querySelector('form').action, { method: 'POST', body: data });
+    if (!r.ok || r.redirected) throw new Error();
+    return r.text();
+  };
+  panel.addEventListener('toggle', () => {
+    if (panel.open === open) return;
+    open = panel.open;
+    if (!beside.matches) return;
+    const data = new FormData(panel.querySelector('form'));
+    data.set('open', open ? '1' : '0');
+    send(data).catch(() => {}); // only a preference
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && panel.contains(document.activeElement)) { panel.open = false; panel.querySelector('summary').focus(); }
+  });
+  let busy = false;
+  panel.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (busy) return;
+    busy = true;
+    const data = new FormData(e.target, e.submitter), list = data.get('list'), key = e.submitter?.name, item = e.submitter?.value;
+    const field = name => [...panel.querySelectorAll('form')].find(f => f.elements.list.value === name)?.elements.text;
+    try {
+      const answer = await send(data);
+      const kept = [...panel.querySelectorAll('form')].map(f => [f.elements.list.value, f.elements.text.value]);
+      panel.innerHTML = answer;
+      const failed = !panel.querySelector('.error').hidden;
+      kept.forEach(([name, text]) => { if ((name !== list || key || failed) && field(name)) field(name).value = text; });
+      (key && key !== 'clear' ? [...panel.querySelectorAll('.tick')].find(b => b.value === item) : field(list))?.focus();
+    } catch {
+      const error = panel.querySelector('.error');
+      error.textContent = 'That was not saved. Check your connection and that you are still logged in.';
+      error.hidden = false;
+    }
+    busy = false;
+  });
+});

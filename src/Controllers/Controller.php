@@ -21,8 +21,9 @@ abstract class Controller
      *
      * @param string $where 'c/' and the campaign's address name, or 'w/' and that of a world or a library. After a campaign's, '/rules/' and that of a
      *     library it uses gives the library as the campaign sees it, which nobody can change there.
+     * @param int|bool $as who a game master sees the campaign as: true for whom they have chosen, false for themselves, or the id of a player, 0 being the whole party
      */
-    protected function campaign(string $where): array
+    protected function campaign(string $where, int|bool $as = true): array
     {
         [$kind, $slug, , $library] = explode('/', $where) + [2 => '', 3 => ''];
         $where = "$kind/$slug";
@@ -31,7 +32,7 @@ abstract class Controller
         }
         $user = $this->app->auth->requireUser();
         $c = $this->app->db->one('SELECT c.*, w.slug AS world_slug, w.name AS world_name, w.wiki_on, m.role, (SELECT f.round FROM {fights} f WHERE f.campaign_id = c.id) AS fight_round FROM {campaigns} c
-            JOIN {worlds} w ON w.id = c.world_id JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? WHERE c.slug = ?', [$user['id'], $slug]);
+            JOIN {worlds} w ON w.id = c.world_id JOIN {members} m ON m.campaign_id = c.id AND m.user_id = ? WHERE c.slug = ? AND w.deleted_at IS NULL', [$user['id'], $slug]);
         if (!$c) {
             throw App::notFound();
         }
@@ -41,7 +42,7 @@ abstract class Controller
         $c['players'] = array_values(array_filter($c['members'], fn ($m) => $m['role'] === 'player'));
         $c['view_as'] = null;
         $c['viewer'] = Viewer::forRole($this->app->db, (int) $c['id'], $c['role'], (int) $user['id'], $this->app->fields->ruler($c));
-        $as = $c['is_gm'] ? ($_SESSION['view_as'][$c['id']] ?? null) : null;
+        $as = $c['is_gm'] && $as !== false ? ($as === true ? $_SESSION['view_as'][$c['id']] ?? null : $as) : null;
         if ($as !== null) {
             $names = [0 => 'the whole party'] + array_column($c['players'], 'username', 'id');
             if (isset($names[$as])) {
@@ -71,7 +72,7 @@ abstract class Controller
     {
         $out = [];
         foreach ($this->app->db->all('SELECT w.id, w.slug, w.name, w.picture, w.game_system, x.open_types, (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} e WHERE e.world_id = w.id AND e.user_id = ?)) AS edits
-            FROM {campaign_libraries} x JOIN {worlds} w ON w.id = x.library_id WHERE x.campaign_id = ? ORDER BY w.name, w.id', [$userId, $userId, $c['id']]) as $w) {
+            FROM {campaign_libraries} x JOIN {worlds} w ON w.id = x.library_id WHERE w.deleted_at IS NULL AND x.campaign_id = ? ORDER BY w.name, w.id', [$userId, $userId, $c['id']]) as $w) {
             $l = ['world_id' => $w['id'], 'world_slug' => $w['slug'], 'world_name' => $w['name'], 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'game_system' => $w['game_system'],
                 'path' => "{$c['path']}/rules/{$w['slug']}", 'is_library' => true, 'edits_library' => (bool) $w['edits'], 'open_types' => array_values(array_filter(explode(',', $w['open_types']), Types::valid(...))),
                 'can_edit' => false, 'edits_world' => false, 'wiki_on' => 0, 'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'members' => []]
@@ -90,7 +91,7 @@ abstract class Controller
     {
         $user = $this->app->auth->requireUser();
         $w = $this->app->db->one("SELECT w.id, w.name, w.picture, w.wiki_on, w.is_library, w.is_shared, w.game_system, IF(w.owner_id = ?, 'owner', 'editor') AS role FROM {worlds} w
-            WHERE w.slug = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))", [$user['id'], $slug, $user['id'], $user['id']]) ?? throw App::notFound();
+            WHERE w.slug = ? AND w.deleted_at IS NULL AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))", [$user['id'], $slug, $user['id'], $user['id']]) ?? throw App::notFound();
         return ['id' => 0, 'world_id' => $w['id'], 'slug' => '', 'path' => "w/$slug", 'name' => $w['name'], 'picture' => $w['picture'], 'summary' => '', 'world_slug' => $slug, 'world_name' => $w['name'], 'role' => $w['role'], 'wiki_on' => $w['wiki_on'], 'game_system' => $w['game_system'],
             'calendar_uid' => null, 'today_year' => null, 'today_month' => null, 'today_day' => null, 'is_world' => true, 'is_library' => (bool) $w['is_library'], 'is_shared' => (bool) $w['is_shared'], 'edits_world' => true, 'is_gm' => true, 'can_edit' => true, 'can_reveal' => !$w['is_library'], 'libraries' => [],
             'members' => [], 'players' => [], 'view_as' => null, 'viewer' => new Viewer($this->app->db, 0, true, 0)];
@@ -99,20 +100,20 @@ abstract class Controller
     /** Whether someone is the owner or an editor of a world. */
     protected function editsWorld(int $worldId, int $userId): bool
     {
-        return (bool) $this->app->db->value('SELECT 1 FROM {worlds} w WHERE w.id = ? AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))', [$worldId, $userId, $userId]);
+        return (bool) $this->app->db->value('SELECT 1 FROM {worlds} w WHERE w.id = ? AND w.deleted_at IS NULL AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?))', [$worldId, $userId, $userId]);
     }
 
     /** @return list<array> the worlds with a public wiki that is on, and how many notes it has */
     protected function wikis(): array
     {
         return $this->app->db->all("SELECT w.id, w.slug, w.name, w.picture, (SELECT COUNT(*) FROM {notes} n JOIN {public_reveals} p ON p.note_uid = n.uid AND p.campaign_id = COALESCE(n.campaign_id, 0) AND p.secret_key = ''
-            WHERE n.world_id = w.id) AS notes FROM {worlds} w WHERE w.wiki_on = 1 AND w.is_library = 0 ORDER BY w.name");
+            WHERE n.world_id = w.id) AS notes FROM {worlds} w WHERE w.wiki_on = 1 AND w.is_library = 0 AND w.deleted_at IS NULL ORDER BY w.name");
     }
 
     /** @return list<array> the campaigns of this world, or those that use this library, that the user is in, with their role */
     protected function campaignsIn(array $c): array
     {
-        return $this->app->db->all('SELECT c.id, c.name, c.slug, c.picture, c.summary, m.role FROM {campaigns} c JOIN {members} m ON m.campaign_id = c.id WHERE ' . ($c['is_library'] ? 'EXISTS (SELECT 1 FROM {campaign_libraries} x WHERE x.campaign_id = c.id AND x.library_id = ?)' : 'c.world_id = ?') . ' AND m.user_id = ? ORDER BY c.name', [$c['world_id'], $this->app->auth->user()['id']]);
+        return $this->app->db->all('SELECT c.id, c.name, c.slug, c.picture, c.summary, m.role FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id AND w.deleted_at IS NULL JOIN {members} m ON m.campaign_id = c.id WHERE ' . ($c['is_library'] ? 'EXISTS (SELECT 1 FROM {campaign_libraries} x WHERE x.campaign_id = c.id AND x.library_id = ?)' : 'c.world_id = ?') . ' AND m.user_id = ? ORDER BY c.name', [$c['world_id'], $this->app->auth->user()['id']]);
     }
 
     /** For everything that writes or shows unfiltered notes. */
@@ -137,7 +138,7 @@ abstract class Controller
 
     protected function invite(string $token): array
     {
-        return $this->app->db->one('SELECT i.*, c.name, c.slug FROM {invites} i JOIN {campaigns} c ON c.id = i.campaign_id WHERE i.token_hash = ? AND i.expires_at > UTC_TIMESTAMP()', [hash('sha256', $token)])
+        return $this->app->db->one('SELECT i.*, c.name, c.slug FROM {invites} i JOIN {campaigns} c ON c.id = i.campaign_id JOIN {worlds} w ON w.id = c.world_id AND w.deleted_at IS NULL WHERE i.token_hash = ? AND i.expires_at > UTC_TIMESTAMP()', [hash('sha256', $token)])
             ?? throw new HttpError(404, 'This invite link has expired or been withdrawn. Ask your game master for a new one.');
     }
 

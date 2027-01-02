@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama\Controllers;
 
-use DjevelLama\App;
+use DjevelLama\{App, WorldTrash};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\Systems;
 
@@ -81,6 +81,54 @@ final class WorldController extends Controller
         $this->app->db->run('UPDATE {worlds} SET name = ?, game_system = ? WHERE id = ?', [$name, $this->gameSystem($c), $c['world_id']]);
         App::flash('Settings saved.');
         throw new Redirect("/$slug/settings");
+    }
+
+    public function deleteForm(string $slug, string $error = ''): void
+    {
+        $c = $this->worldAsOwner($slug);
+        $db = $this->app->db;
+        $this->app->render('world_delete', ['title' => 'Delete', 'ctx' => $c, 'error' => $error, 'notes' => (int) $db->value('SELECT COUNT(*) FROM {notes} WHERE world_id = ?', [$c['world_id']]),
+            'pictures' => (int) $db->value('SELECT COUNT(*) FROM {images} WHERE world_id = ?', [$c['world_id']]),
+            'campaigns' => $db->all("SELECT c.name, (SELECT COUNT(*) FROM {members} m WHERE m.campaign_id = c.id) AS people,
+                (SELECT GROUP_CONCAT(u.username ORDER BY u.username SEPARATOR ', ') FROM {members} m JOIN {users} u ON u.id = m.user_id WHERE m.campaign_id = c.id AND m.role = 'gm') AS gms
+                FROM {campaigns} c WHERE " . ($c['is_library'] ? 'EXISTS (SELECT 1 FROM {campaign_libraries} x WHERE x.campaign_id = c.id AND x.library_id = ?)' : 'c.world_id = ?') . ' ORDER BY c.name', [$c['world_id']])]);
+    }
+
+    /** Hides a world or library from everyone. It is not gone until later. */
+    public function delete(string $slug): void
+    {
+        $c = $this->worldAsOwner($slug);
+        $plain = fn (string $s): string => mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $s)));
+        if ($plain(App::post('name')) !== $plain($c['name'])) {
+            http_response_code(422);
+            $this->deleteForm($slug, 'That is not the name. Nothing has been deleted.');
+            return;
+        }
+        $this->app->worldTrash->delete((int) $c['world_id']);
+        App::flash("{$c['name']} is deleted. You can restore it for " . WorldTrash::DAYS . ' days.');
+        throw new Redirect('/worlds/deleted');
+    }
+
+    public function deleted(): void
+    {
+        $u = $this->app->auth->requireUser();
+        $this->app->render('worlds_deleted', ['title' => 'Deleted worlds and libraries', 'worlds' => $this->app->worldTrash->of((int) $u['id'])]);
+    }
+
+    /** Restores one, or removes it for good. */
+    public function decideDeleted(string $id): void
+    {
+        $u = $this->app->auth->requireUser();
+        $w = array_find($this->app->worldTrash->of((int) $u['id']), fn ($w) => (int) $w['id'] === (int) $id) ?? throw App::notFound();
+        if (App::post('action') === 'remove') {
+            set_time_limit(0);
+            $this->app->worldTrash->remove($w);
+            App::flash("{$w['name']} is gone for good.");
+            throw new Redirect('/worlds/deleted');
+        }
+        $this->app->worldTrash->restore($w);
+        App::flash("{$w['name']} is back.");
+        throw new Redirect("/w/{$w['slug']}");
     }
 
     public function wiki(string $slug): void

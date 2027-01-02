@@ -119,7 +119,7 @@ final class WikiController extends Controller
     {
         [$slug, $campaign] = explode('/c/', $where) + [1 => ''];
         $db = $this->app->db;
-        $w = $db->one('SELECT id, slug, name, picture, wiki_on FROM {worlds} WHERE slug = ? AND is_library = 0', [$slug]) ?? throw App::notFound();
+        $w = $db->one('SELECT id, slug, name, picture, wiki_on FROM {worlds} WHERE slug = ? AND is_library = 0 AND deleted_at IS NULL', [$slug]) ?? throw App::notFound();
         // A section exists only once something in it is public.
         $sections = $db->all("SELECT c.id, c.slug, c.name, c.picture FROM {campaigns} c WHERE c.world_id = ? AND EXISTS (SELECT 1 FROM {notes} n
             JOIN {public_reveals} p ON p.note_uid = n.uid AND p.campaign_id = n.campaign_id AND p.secret_key = '' WHERE n.campaign_id = c.id) ORDER BY c.name", [$w['id']]);

@@ -12,16 +12,33 @@ final class Migrator
 
     public function migrateIfNeeded(): void
     {
-        $files = $this->files();
+        $files = self::files();
         $marker = $this->dataDir . '/.schema';
         if (is_file($marker) && trim((string) file_get_contents($marker)) === basename(end($files))) {
             return;
         }
+        $this->migrate();
+    }
+
+    /** @return list<string> */
+    public static function names(): array
+    {
+        return array_map(basename(...), self::files());
+    }
+
+    /** @param ?string $last the last one to apply, for a backup from an earlier version */
+    public function migrate(?string $last = null): void
+    {
+        $files = self::files();
+        $marker = $this->dataDir . '/.schema';
         $lock = fopen($this->dataDir . '/.migrate.lock', 'c');
         flock($lock, LOCK_EX);
         $this->db->exec('CREATE TABLE IF NOT EXISTS {migrations} (name VARCHAR(100) PRIMARY KEY, applied_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
         $done = array_column($this->db->all('SELECT name FROM {migrations}'), 'name');
         foreach ($files as $file) {
+            if ($last !== null && basename($file) > $last) {
+                break;
+            }
             if (in_array(basename($file), $done, true)) {
                 continue;
             }
@@ -32,11 +49,13 @@ final class Migrator
             }
             $this->db->run('INSERT INTO {migrations} VALUES (?, UTC_TIMESTAMP())', [basename($file)]);
         }
-        file_put_contents($marker, basename(end($files)));
+        if ($last === null) {
+            file_put_contents($marker, basename(end($files)));
+        }
         flock($lock, LOCK_UN);
     }
 
-    private function files(): array
+    private static function files(): array
     {
         $files = glob(dirname(__DIR__) . '/migrations/*.sql');
         sort($files);

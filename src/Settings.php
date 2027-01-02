@@ -18,6 +18,12 @@ final class Settings
         return $this->all[$name] ?? '';
     }
 
+    /** Looks everything up again the next time. */
+    public function forget(): void
+    {
+        $this->all = null;
+    }
+
     public function set(string $name, string $value): void
     {
         $this->db->run('REPLACE INTO {settings} (name, value) VALUES (?,?)', [$name, $value]);

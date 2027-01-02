@@ -16,10 +16,17 @@ final class CampaignController extends Controller
         }
         $u = $this->app->auth->requireUser();
         $campaigns = $this->app->db->all('SELECT c.*, w.name AS world_name, m.role FROM {campaigns} c JOIN {worlds} w ON w.id = c.world_id
-            JOIN {members} m ON m.campaign_id = c.id WHERE m.user_id = ? ORDER BY c.name', [$u['id']]);
+            JOIN {members} m ON m.campaign_id = c.id WHERE m.user_id = ? AND w.deleted_at IS NULL ORDER BY c.name', [$u['id']]);
         $worlds = $this->app->db->all('SELECT w.*, o.username AS owner, (SELECT COUNT(*) FROM {notes} n WHERE n.world_id = w.id AND n.campaign_id IS NULL) AS notes FROM {worlds} w JOIN {users} o ON o.id = w.owner_id
-            WHERE (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?)) ORDER BY w.name', [$u['id'], $u['id']]);
-        $this->app->render('dashboard', ['title' => 'Your campaigns', 'worlds' => array_filter($worlds, fn ($w) => !$w['is_library']), 'libraries' => array_filter($worlds, fn ($w) => $w['is_library']), 'wikis' => $this->wikis(), 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
+            WHERE w.deleted_at IS NULL AND (w.owner_id = ? OR EXISTS (SELECT 1 FROM {world_editors} x WHERE x.world_id = w.id AND x.user_id = ?)) ORDER BY w.name', [$u['id'], $u['id']]);
+        register_shutdown_function(function (): void {
+            try {
+                $this->app->worldTrash->empty();
+            } catch (\Throwable $e) {
+                error_log((string) $e);
+            }
+        });
+        $this->app->render('dashboard', ['deleted' => count($this->app->worldTrash->of((int) $u['id'])), 'title' => 'Your campaigns', 'worlds' => array_filter($worlds, fn ($w) => !$w['is_library']), 'libraries' => array_filter($worlds, fn ($w) => $w['is_library']), 'wikis' => $this->wikis(), 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
     }
 
     public function createForm(string $error = ''): void
@@ -27,7 +34,7 @@ final class CampaignController extends Controller
         $u = $this->app->auth->requireUser();
         $this->app->render('campaign_new', ['title' => 'New campaign', 'error' => $error,
             'worlds' => $this->app->db->all("SELECT w.id, w.name, GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR ', ') AS campaigns
-                FROM {worlds} w LEFT JOIN {campaigns} c ON c.world_id = w.id WHERE w.owner_id = ? AND w.is_library = 0 GROUP BY w.id, w.name ORDER BY w.name", [$u['id']])]);
+                FROM {worlds} w LEFT JOIN {campaigns} c ON c.world_id = w.id WHERE w.owner_id = ? AND w.is_library = 0 AND w.deleted_at IS NULL GROUP BY w.id, w.name ORDER BY w.name", [$u['id']])]);
     }
 
     public function create(): void
@@ -47,7 +54,7 @@ final class CampaignController extends Controller
             $this->createForm($error);
             return;
         }
-        if ($worldId !== 0 && !$db->value('SELECT 1 FROM {worlds} WHERE id = ? AND owner_id = ? AND is_library = 0', [$worldId, $u['id']])) {
+        if ($worldId !== 0 && !$db->value('SELECT 1 FROM {worlds} WHERE id = ? AND owner_id = ? AND is_library = 0 AND deleted_at IS NULL', [$worldId, $u['id']])) {
             throw App::notFound();
         }
         $system = App::post('system');

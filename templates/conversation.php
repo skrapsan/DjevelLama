@@ -5,5 +5,5 @@
 <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif ?>
 <form method="post" class="stack" action="<?= url("/{$ctx['path']}/messages" . ($with ? "/{$with['id']}" : '')) ?>"><?= csrf() ?>
   <label>Message <textarea name="body" rows="4" maxlength="5000" required><?= "\n" . e($text) ?></textarea></label>
-  <small>Read by <?= $with ? e($with['username']) : 'you' ?> and <?= e(implode(', ', array_column(array_filter($ctx['members'], fn ($m) => in_array($m['role'], ['gm', 'cogm'], true)), 'username'))) ?>. You can link with [[Note title]].</small>
+  <small>Read by <?= $with ? e($with['username']) : 'you' ?> and <?= e(implode(', ', array_column(array_filter($ctx['members'], fn ($m) => in_array($m['role'], ['gm', 'cogm'], true)), 'username'))) ?>. You can link with [[Note title]]. A backup of the whole site, which administrators can download, holds messages too.</small>
   <button>Send</button></form></section>

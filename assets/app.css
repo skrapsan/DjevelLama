@@ -691,7 +691,7 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
   :root { color-scheme: light; }
   body { background: #fff; font-size: 10.5pt; }
   body.has-rail { display: block; }
-  .skip, .top, .rail, .banner, .flash, .paper-bar, .map-tools, .foes > small, .note aside, .head .button, details.reveal form, details.danger { display: none !important; }
+  .skip, .top, .rail, .todo, .banner, .flash, .paper-bar, .map-tools, .foes > small, .note aside, .head .button, details.reveal form, details.danger { display: none !important; }
   .has-rail main, .paper main, main { max-width: none; padding: 0; }
   .note { display: block; }
   a { color: inherit; }
@@ -766,3 +766,56 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .readers { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: .4rem; justify-items: start; }
 .readers .check { font-weight: 400; }
 .by-writer { align-items: end; justify-content: flex-start; }
+
+/* Export */
+.export fieldset { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: .7rem; }
+.export .check { align-items: start; font-weight: 400; }
+.export .check > span { font-weight: 600; }
+.export:has([value=site]:checked) .for-markdown, .export:has([value=markdown]:checked) .for-site { display: none; }
+.matches { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: 1rem; }
+.matches p { margin: 0; }
+.install fieldset { border: 1px solid var(--line); padding: .6rem 1rem 1rem; display: grid; gap: .7rem; }
+.install .check { align-items: start; font-weight: 400; }
+.install .check > span { font-weight: 600; }
+.from-backup { display: grid; gap: 1rem; }
+.install:has([value=new]:checked) .from-backup, .install:has([value=backup]:checked) .from-new { display: none; }
+.backups { list-style: none; padding: 0; }
+.backups li { border-bottom: 1px solid var(--line); padding: .8rem 0; display: grid; gap: .3rem; }
+
+/* The to-do list: a tab at the right edge that unfolds beside the page, or over it on small screens */
+.todo { background: var(--raised); border: 1px solid var(--line); z-index: 6; }
+.todo > summary { cursor: pointer; list-style: none; font-weight: 700; white-space: nowrap; }
+.todo > summary::-webkit-details-marker { display: none; }
+.todo > summary > span { display: inline-block; min-width: 1.5em; padding: 0 .35em; border-radius: 1em; background: var(--marigold); color: #1d2338; text-align: center; font-size: .95rem; }
+.todo[open] > summary::after { content: "Hide"; float: right; font-weight: 400; text-decoration: underline; }
+.todo[open] > summary { padding: .7rem 1rem; border-bottom: 1px solid var(--line); }
+.todo-lists { padding: .2rem 1rem 1.2rem; }
+.todo form { margin: 1rem 0 1.8rem; }
+.todo h2 { font-size: 1.15rem; margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.todo small { display: block; margin-top: .5rem; color: var(--quiet); }
+.todo-add { display: flex; gap: .4rem; }
+.todo-add input { min-width: 0; }
+.todo ul { list-style: none; margin: .5rem 0; padding: 0; }
+.todo .tick { display: grid; grid-template-columns: 1.15rem minmax(0, 1fr); gap: .6rem; width: 100%; padding: .35rem 0; background: none; border: 0; color: inherit; font: inherit; line-height: 1.3; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.todo .tick::before { content: ""; width: 1.15rem; height: 1.15rem; border: 2px solid var(--quiet); border-radius: 3px; }
+.todo .tick:hover::before { border-color: var(--revealed); }
+.todo .tick[aria-pressed=true] { color: var(--quiet); }
+.todo .tick[aria-pressed=true] span { text-decoration: line-through; }
+.todo .tick[aria-pressed=true]::before { border-color: var(--revealed); background: var(--revealed); clip-path: polygon(8% 48%, 26% 32%, 42% 52%, 76% 10%, 96% 26%, 44% 88%); }
+.todo button.plain { color: var(--link); }
+@media (min-width: 75.01rem) {
+  body:has(> .todo) { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; }
+  body.has-rail:has(> .todo) { grid-template-columns: 18rem minmax(0, 1fr) auto; }
+  body:has(> .todo) > .top { grid-column: 1 / -1; }
+  body:not(.has-rail):has(> .todo) > main { width: 100%; }
+  .todo { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; border-width: 0 0 1px 1px; border-radius: 0 0 0 6px; }
+  .todo[open] { width: 19rem; }
+  .todo:not([open]) > summary { writing-mode: vertical-rl; padding: .9rem .5rem; }
+  .todo:not([open]) > summary > span { writing-mode: horizontal-tb; margin-top: .4rem; }
+}
+@media (max-width: 75rem) {
+  .todo { position: fixed; right: 0; bottom: 0; max-height: 80vh; overflow: auto; border-radius: 6px 0 0 0; box-shadow: 0 0 1rem #0005; }
+  .todo[open] { width: min(22rem, 100vw); }
+  .todo:not([open]) > summary { padding: .5rem .9rem; }
+}
+@media (max-width: 75rem) and (scripting: enabled) { .todo[open]:not(.is-ready) { visibility: hidden; } }

@@ -90,5 +90,8 @@ if ($ctx): $c = $home; $own = $c === $ctx; ?>
 <?php if ($flash): ?><p class="flash" role="status"><?= nl2br(e($flash)) ?></p><?php endif ?>
 <?= $content ?>
 </main>
+<?php if ($user && isset($this->todo)): ?>
+<details class="todo"<?= $user['todo_open'] ? ' open' : '' ?>><?php $this->todoPanel($ctx ? $home : null) ?></details>
+<?php endif ?>
 </body>
 </html>

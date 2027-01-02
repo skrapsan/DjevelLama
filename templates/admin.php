@@ -1,5 +1,5 @@
 <h1>Administration</h1>
-<p>Administrators manage accounts, and see the name, world and game master of every campaign. They do not get to read campaigns they are not part of, so an administrator can safely be a player.</p>
+<p>Administrators manage accounts, and see the name, world and game master of every campaign. They do not get to read campaigns they are not part of, so an administrator can safely be a player. <a href="<?= url('/admin/backups') ?>">Backups</a> of the whole site are the exception, since the files hold everything.</p>
 <?php if ($waiting): ?>
 <h2>Waiting for approval</h2>
 <ul class="waiting">

@@ -1451,6 +1451,160 @@ check('comments and journal entries are new to others', news(gm) == {'New Old': 
 gm.post(C + '/view-as', C, **{'as': '0'}); check('no news while looking as someone else', news(gm) == {}); gm.post(C + '/view-as', C, **{'as': ''})
 new = join('player', 'Nora'); check('someone new does not start with a long list', len(news(new)) <= 3)
 
+# Export
+import io, zipfile
+def export(b, page, kind='site', parts='world pictures sessions reveals journal comments history', see='all', **kw):
+    b.post(page + '/export', **{'kind': kind, 'see': see, 'parts[]': parts.split(), **{k + '[]': v for k, v in kw.items()}})
+    if b.headers['Content-Type'] != 'application/zip': return None
+    z = zipfile.ZipFile(io.BytesIO(b.raw)); assert z.testzip() is None and len(set(z.namelist())) == len(z.namelist())
+    return {n: z.read(n) for n in z.namelist()}
+def words(z): return '\n'.join([*z, *(v.decode() for n, v in z.items() if not n.endswith('.png'))])
+def info(z): return json.loads(z['djevellama.json'])
+def file(z, title): return next((v.decode() for n, v in z.items() if n.endswith(f'/{title}.md')), '')
+up = lambda name, where, c: re.search(r'!\[\[([^\]]+)\]\]', gm.upload(C + '/images', name, png(c), C + '/images', scope=where).text)
+up('Traitor Olga.png', 'world', (1, 2, 3)); up('Exp Campaign.png', 'campaign', (4, 5, 6)); up('Exp Spare.png', 'world', (7, 8, 9))
+expo = note('Exp Open', 'OPENWORDS [[SECRETALIAS2|the keeper]] [[Exp Hidden|a stranger]] [[Exp Hidden#Deep]] ![[Traitor Olga.png|left]]\n\n[//]: # (NOTETOSELF)\n\n{{HINTWORDS}}\n\n:::secret Exp Known {#eeee11}\nKNOWNWORDS\n\n:::secret Exp Deep {#eeee22}\nDEEPWORDS ![[Exp Spare.png]]\n:::\n:::\n\n:::secret Exp Alice {#eeee33}\nALICEWORDS\n:::', 'opponent', tags='exptag', aliases='EXPALIAS', properties='Lives: [[Exp Hidden|somewhere]]', **stat('dnd5e', Hit_Points='4747'))
+expk = note('Exp Keeper', 'x', aliases='SECRETALIAS2'); exph = note('Exp Hidden', 'HIDDENWORDS'); expc = note('Exp Own', 'CAMPWORDS ![[Exp Campaign.png]]', scope='campaign'); exps = note('Exp Session', 'SESSIONWORDS', 'session', 'campaign', played='2026-11-12')
+for p in (expo, expk, expc, exps): reveal(p, '', '0')
+reveal(expo, 'eeee11', '0'); reveal(expo, 'eeee33', ids['Alice']); reveal(exph, '', ids['Alice'])
+say(alice, expo, 'EXPCOMMENT [[Exp Hidden|whisper]] ![[Exp Spare.png]]'); say(gm, exph, 'HUSHCOMMENT')
+entry(alice, 'Exp Mine', 'EXPMINE', 'me'); entry(alice, 'Exp Plan', 'EXPPLAN', 'gm'); entry(alice, 'Exp All', 'EXPALL [[Exp Hidden|shade]]', 'party'); entry(gm, 'Exp Gm Mine', 'EXPGMMINE', 'me')
+check('only those who can edit may export', all(b.go(C + '/export').status == 404 and try_post(b, C + '/export', kind='site') == 404 for b in (alice, olav)) and all(b.go(W + '/export').status == 404 for b in (alice, olav)) and Browser().go(C + '/export').path == '/login' and cora.go(C + '/export').status == 200 and '/export"' in gm.go(C + '/settings').text and '/export"' in gm.go(W + '/settings').text)
+gm.post(C + '/view-as', C, **{'as': '0'}); check('not while looking as a player', gm.go(C + '/export').status == 403 and try_post(gm, C + '/export', kind='site') == 403); gm.post(C + '/view-as', C, **{'as': ''})
+check('a kind has to be chosen', try_post(gm, C + '/export') == 422 and try_post(gm, C + '/export', kind='markdown', see='public') == 422)
+z = export(gm, C); t = words(z); d = info(z); me = d['campaigns'][0]
+check('the file holds the campaign and its world', all(x in t for x in ('OPENWORDS', 'DEEPWORDS', 'HIDDENWORDS', 'CAMPWORDS', 'SESSIONWORDS')) and z['world/Opponents/Exp Open.md'].decode().startswith('---\nid: ') and 'world/campaigns/aesir-rising/images/Exp Campaign.png' in z and z['world/images/Exp Spare.png'][:4] == b'\x89PNG' and d['kind'] == 'campaign' and d['world']['name'] == 'Midgård' and me['name'] == 'Æsir Rising')
+check('with who sees what', {'name': 'Alice', 'role': 'player'} in me['members'] and {(r['part'], r['to']) for r in me['reveals'] if r['note'] == expo[-12:]} == {('', None), ('eeee11', None), ('eeee33', 'Alice')} and any(x['text'].startswith('EXPCOMMENT') and x['by'] == 'Alice' for x in me['comments']) and any(p['note'] == knows1[-12:] for p in d['public']))
+check('entries for one person alone are never exported', all(x in t for x in ('EXPPLAN', 'EXPALL')) and all(x not in t for x in ('EXPMINE', 'Exp Mine', 'EXPGMMINE')))
+check('nor messages, the trash, other campaigns, addresses and passwords', all(x not in t for x in ('MSGONE', 'MSGTWO', '.trash', '@example', '$2y$', 'password_hash')) and all(n.split('/')[2] == 'aesir-rising' for n in z if n.startswith('world/campaigns/')) and not [n for n in z if '.lock' in n or 'data' in n.split('/')])
+check('earlier versions are in it', any(n.startswith(f'world/.history/{old[-12:]}/') for n in z))
+z = export(gm, C, parts='world'); d = info(z); t = words(z)
+check('parts can be left out', not [n for n in z if n.endswith('.png') or '.history' in n or '.journals' in n or 'Sessions/' in n] and 'SESSIONWORDS' not in t and 'reveals' not in d['campaigns'][0] and 'comments' not in d['campaigns'][0] and 'members' not in d['campaigns'][0] and 'public' not in d and 'EXPCOMMENT' not in t and 'Alice' not in json.dumps(d))
+z = export(gm, C, parts='pictures reveals comments'); t = words(z); d = info(z)
+check('also the notes of the world', 'CAMPWORDS' in t and 'OPENWORDS' not in t and 'HUSHCOMMENT' not in t and not [n for n in z if n.startswith('world/Opp')] and expo[-12:] not in json.dumps(d) and 'world/images/Exp Spare.png' not in z)
+z = export(gm, C, libraries=['core-rules']); t = words(z); own = [n for n in z if n.startswith('libraries/')]
+check('a library is in it for those who edit it', any('Ini Sprite' in n for n in own) and info(z)['libraries'][0]['folder'] == 'core-rules')
+z = export(cora, C, libraries=['core-rules']); check('and only for them', z and not [n for n in z if n.startswith('libraries/')] and info(z)['campaigns'][0]['libraries'][0]['name'] == 'Core Rules' and 'EXPPLAN' in words(z) and 'EXPMINE' not in words(z))
+
+z = export(gm, C, 'markdown'); t = words(z); o = file(z, 'Exp Open')
+check('plain Markdown has everything, marked', '> [!secret] Exp Known (revealed to the whole party)' in o and '> > [!secret] Exp Deep (hidden)' in o and 'Exp Alice (revealed to Alice)' in o and '4747' in o and "visible_to: 'the whole party'" in o and 'visible_to: Alice' in file(z, 'Exp Hidden') and 'EXPPLAN' in t and 'EXPMINE' not in t and 'EXPGMMINE' not in t and 'Pictures/Traitor Olga.png' in z and 'djevellama.json' not in z)
+z = export(gm, C, 'markdown', see='party', libraries=['core-rules']); t = words(z); o = file(z, 'Exp Open')
+check('the party gets what it knows', all(x in o for x in ('OPENWORDS [[Exp Keeper|the keeper]] a stranger Exp Hidden ![[Picture ', 'KNOWNWORDS', 'exptag', 'Lives: somewhere', 'EXPCOMMENT whisper')) and 'EXPALL shade' in t and '2026-11-12' in file(z, 'Exp Session') and 'CAMPWORDS' in t)
+check('and nothing else', all(x not in t for x in ('ALICEWORDS', 'Exp Alice', 'DEEPWORDS', 'Exp Deep', 'HIDDENWORDS', 'HUSHCOMMENT', 'EXPALIAS', 'SECRETALIAS', 'NOTETOSELF', 'HINTWORDS', '4747', 'Traitor', 'Exp Spare', 'EXPPLAN', 'EXPMINE', 'hidden', 'visible_to', 'eeee', exph[-12:], 'CULTTEXT meets' if olav.go(cult).status == 404 else 'nothingatall')))
+titles = {n.split('/')[-1][:-3] for n in z if n.endswith('.md')}
+def listed(b): return set(html.unescape(x).strip() for k in ('location', 'opponent', 'map', 'faction', 'item', 'session', 'event', 'calendar', 'encounter', 'knowledge', 'ability') for x in re.findall(r'</svg> ([^<]+)</a>', main(b, C + '/type/' + k)))
+seen = listed(olav); mine = {n.split('/')[-1][:-3] for n in z if n.endswith('.md') and 'Journal/' not in n and not n.startswith('Rules/')}
+check('the same notes as an observer sees', len(mine) > 10 and mine == seen)
+pics = [v for n, v in z.items() if n.startswith('Pictures/')]
+everything = export(gm, C, 'markdown')
+check('only pictures they can see, under new names', everything['Pictures/Traitor Olga.png'] in pics and everything['Pictures/Exp Campaign.png'] in pics and everything['Pictures/Exp Spare.png'] not in pics and {n[9:] for n in z if n.startswith('Pictures/')} == set(re.findall(r'!\[\[(Picture \d+\.\w+)', t)))
+
+public(expo)
+z = export(gm, W, 'markdown', see='public', campaigns=['aesir-rising']); t = words(z)
+check('what is for everyone names nobody', 'OPENWORDS a stranger' not in t and 'OPENWORDS' in t and all(x not in t for x in ('KNOWNWORDS', 'EXPCOMMENT', 'EXPALL', 'CAMPWORDS', 'Alice', 'Gunnar', 'Exp Keeper', 'SESSIONWORDS', 'HIDDENWORDS', '4747')))
+z = export(gm, W, campaigns=['aesir-rising', H[3:] if H.startswith('/c/') else H]); d = info(z)
+check('a world is exported with campaigns they run', [x['folder'] for x in d['campaigns']] == ['aesir-rising'] and 'CAMPWORDS' in words(z) and 'OPENWORDS' in words(z))
+z = export(gm, W); check('or without any', info(z)['campaigns'] == [] and 'CAMPWORDS' not in words(z) and 'OPENWORDS' in words(z) and 'EXPCOMMENT' not in words(z) and 'Alice' not in json.dumps(info(z)))
+z = export(gm, R); check('a library can be exported', info(z)['kind'] == 'library' and any('Ini Sprite' in n for n in z) and export(gm, R, 'markdown') and 'name="see" value="p' not in gm.go(R + '/export').text)
+
+# Export for a player
+O = C + '/export/mine'
+def take(b, parts, **kw):
+    b.post(O, O, **{'parts[]': parts.split(), **{k + '[]': v for k, v in kw.items()}})
+    if b.headers['Content-Type'] != 'application/zip': return {}
+    z = zipfile.ZipFile(io.BytesIO(b.raw)); assert z.testzip() is None
+    return {n: z.read(n) for n in z.namelist()}
+ALLOWN = 'mine said messages notes sessions pictures comments journal'
+say(alice, exph, 'ALICEHUSH about [[Exp Keeper]]'); say(alice, expk, 'LOSTCOMMENT'); gm.post(expk + '/reveal', expk, secret='')
+aid2 = M + '/' + ids['Alice']; gm.post(aid2, aid2, body='GMANSWER [[Exp Deep Thing|a hint]] ![[Exp Spare.png]]')
+p = alice.go(O).text; on = set(re.findall(r'name="parts\[\]" value="(\w+)" checked', p)); every = set(re.findall(r'name="parts\[\]" value="(\w+)"', p))
+check('a player can export, with their own words chosen', on == {'mine', 'said', 'messages'} and every == set(ALLOWN.split()) and '/export/mine"' in alice.go(C + '/journal').text and 'value="core-rules"' in p)
+check('only members can', Browser().go(O).path == '/login' and alice.go('/c/second/export/mine').status == 404 and alice.go(C + '/export').status == 404)
+z = take(alice, 'mine said messages'); t = words(z)
+check('what they wrote is in it', all(x in t for x in ('EXPMINE', 'EXPPLAN', 'EXPALL [[Exp Hidden|shade]]', 'EXPCOMMENT', 'ALICEHUSH', 'MSGONE', 'GMANSWER a hint')) and 'visible_to: \'only me\'' in t and set(n.split('/')[0] for n in z) == {'My journal', 'My comments.md', 'My messages.md'})
+check('and nothing of others', all(x not in t for x in ('EXPGMMINE', 'OLAVSAYS', 'GMSAYS', 'HUSHCOMMENT', 'OPENWORDS', 'Exp Deep Thing', 'LOSTCOMMENT')))
+z = take(alice, ALLOWN, libraries=['core-rules']); t = words(z); o = file(z, 'Exp Open'); rest = '\n'.join(v.decode() for n, v in z.items() if not n.startswith(('My ', 'Pictures/')))
+check('what is revealed to them can be added', all(x in o for x in ('OPENWORDS', 'KNOWNWORDS', 'ALICEWORDS', 'EXPCOMMENT')) and 'HIDDENWORDS' in t and 'HUSHCOMMENT' in t and 'SESSIONWORDS' in t and any(n.startswith('Rules/Core Rules/') for n in z) and any(n.startswith('Pictures/Picture ') for n in z))
+check('without what is hidden from them', all(x not in t for x in ('DEEPWORDS', 'Exp Deep', 'SECRETALIAS', 'EXPALIAS', 'NOTETOSELF', 'HINTWORDS', '4747', 'Traitor', 'EXPGMMINE', 'visible_to: everyone')) and 'eeee' not in rest and 'Exp Keeper' not in rest.replace('ALICEHUSH about Exp Keeper', ''))
+mine = {n.split('/')[-1][:-3] for n in z if n.endswith('.md') and 'ournal/' not in n and not n.startswith(('Rules/', 'My '))}
+check('exactly the notes they see on the site', len(mine) > 10 and mine == listed(alice))
+z = take(alice, 'sessions'); check('sessions alone', 'SESSIONWORDS' in words(z) and {n.split('/')[0] for n in z} == {'Sessions'} and 'EXPCOMMENT' not in words(z))
+say(olav, expo, 'OLAVHERE'); z = take(olav, ALLOWN); t = words(z)
+check('an observer gets less', z and all(x not in t for x in ('ALICEWORDS', 'HIDDENWORDS', 'MSGONE', 'EXPMINE', 'EXPPLAN')) and 'EXPALL shade' in t and 'OLAVHERE' in z['My comments.md'].decode() and 'EXPCOMMENT' not in z['My comments.md'].decode() and 'value="messages"' not in olav.go(O).text)
+z = take(gm, ALLOWN, libraries=['core-rules']); t = words(z)
+check('a game master gets their own entries only', 'EXPGMMINE' in t and 'GMSAYS' in t and all(x not in t for x in ('EXPMINE', 'EXPPLAN', 'MSGONE', 'OPENWORDS')) and 'value="notes"' not in gm.go(O).text)
+gm.post(C + '/view-as', C, **{'as': ids['Alice']}); check('never those of a player they look as', gm.go(O).status == 403 and try_post(gm, O, **{'parts[]': 'mine'}) == 403 and '/export/mine"' not in gm.go(C + '/journal').text); gm.post(C + '/view-as', C, **{'as': ''})
+check('an empty export says so', take(bea, '') == {} and bea.status == 422 and 'nothing to export' in bea.text)
+reveal(expk, '', '0')
+
+# Import
+def packed(files):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
+        for n, v in files.items(): z.writestr(n, v)
+    return b.getvalue()
+def bring(b, data, name='x.zip'):
+    b.go('/import'); token = b.field('_csrf')
+    body = f'--XX\r\nContent-Disposition: form-data; name="_csrf"\r\n\r\n{token}\r\n--XX\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: application/zip\r\n\r\n'.encode() + data + b'\r\n--XX--\r\n'
+    try: r = b.o.open(urllib.request.Request(BASE + '/import', body, {'Content-Type': 'multipart/form-data; boundary=XX', 'Origin': re.match(r'https?://[^/]+', BASE)[0]}))
+    except urllib.error.HTTPError as e: r = e
+    b.status, b.text, b.path = r.status, r.read().decode(), r.url[len(BASE):]
+    return b.path
+def whos(b): return {html.unescape(n).strip(): i for n, i in re.findall(r'<label>([^<]+) <input name="people\[(\d+)\]"', b.text)}
+def confirm(b, at, name, people={}, libs={}):
+    w = whos(b.go(at))
+    return b.post(at, at, name=name, **{f'people[{w[k]}]': v for k, v in people.items()}, **{f'libraries[{k}]': v for k, v in libs.items()})
+def opened(b): return re.findall(r'href="[^"]*?(/[cw]/[a-z0-9-]+)">Open the', b.text)
+full = export(gm, C, libraries=['core-rules']); before = words(full); f0 = info(full)
+check('import asks for a login', Browser().go('/import').path == '/login' and '/import"' in gm.go('/').text)
+bad = {'not a zip': b'hello', 'cut short': packed(full)[:-4000], 'plain Markdown': packed(export(gm, C, 'markdown')), 'another zip': packed({'a.txt': 'x'}), 'newer': packed({'djevellama.json': json.dumps({**f0, 'format': 99})}), 'damaged list': packed({'djevellama.json': '{"format":1'})}
+why = {k: (bring(gm, v), gm.status, re.search(r'role="alert">([^<]+)', gm.text)) for k, v in bad.items()}
+check('other files are refused, and say why', all(v[1] == 422 and v[2] for v in why.values()) and 'plain Markdown' in why['plain Markdown'][2][1] and 'newer' in why['newer'][2][1])
+at = bring(gm, packed(full)); page = main(gm, at)
+check('first it shows what is in the file', re.fullmatch(r'/import/[a-f0-9]{24}', at) and 'Import Midgård' in page and 'Æsir Rising' in page and set(whos(gm)) >= {'Alice', 'Gunnar'} and 'Core Rules' in page and re.search(r'value="Gunnar"><small>', page) and 'value="Alice"><small>' not in page)
+check('and only to the one who uploaded it', alice.go(at).status == 404 and try_post(alice, at, name='X') == 404 and Browser().go(at).path == '/login')
+check('an unknown name stops it', confirm(gm, at, 'Copy', {'Alice': 'Nobodyhere'}).status == 422 and 'Nobodyhere' in gm.text and confirm(gm, at, 'Copy', {'Alice': 'Beate', 'Gunnar': 'Beate'}).status == 422 and 'two people' in gm.text and confirm(gm, at, '').status == 422 and 'Copy' not in main(gm, '/'))
+confirm(gm, at, 'Midgård Copy', {'Alice': 'Alice', 'Gunnar': 'Gunnar'}, {'core-rules': 'new'})
+links = opened(gm); C2, W2, R2 = links if len(links) == 3 else ('/c/x', '/w/x', '/w/x')
+check('it becomes a new world', gm.status == 200 and len(links) == 3 and C2 != C and W2 != W and R2 != R and 'Left out' in gm.text)
+check('once', gm.go(at).status == 404 and try_post(gm, at, name='X') == 404)
+again = export(gm, C2, libraries=[R2[3:]]); d2 = info(again); x, y = f0['campaigns'][0], d2['campaigns'][0]
+short = lambda n: re.sub(r'^(world/\.\w+|world/campaigns|libraries)/[^/]+', r'\1', n)
+content = lambda z: sorted((short(n), re.sub(r"'?\b[a-z0-9]{12}\b'?", 'ID', v.decode())) for n, v in z.items() if n.endswith('.md') and '.journals' not in n and '.history' not in n)
+pix = lambda z: sorted((short(n), v) for n, v in z.items() if n.startswith(('world/', 'libraries/')) and not n.endswith(('.md', '.yaml')))
+check('every note is the same, apart from its id', content(full) == content(again))
+check('and every picture', pix(full) == pix(again) and len(pix(full)) > 5)
+check('and earlier versions', len([n for n in full if '/.history/' in n]) == len([n for n in again if '/.history/' in n]) > 0)
+idof = lambda z: {short(n): re.search(r'^id: [\'"]?(\w{12})', v.decode(), re.M)[1] for n, v in z.items() if n.endswith('.md') and '/.' not in n}
+i1, i2 = idof(full), idof(again); back = {v: k for k, v in i2.items()}; fwd = {v: k for k, v in i1.items()}
+check('no id is used twice', not set(i1.values()) & set(i2.values()) and i1.keys() == i2.keys())
+kept = lambda c, names: sorted((names[r['note']], r['part'], r['to'] or '', r['at']) for r in c['reveals'] if r['to'] in (None, 'Alice') and r['note'] in names)
+check('reveals are kept for those who are matched', kept(x, fwd) == kept(y, back) and len(kept(x, fwd)) > 10 and {r['to'] for r in y['reveals']} == {None, 'Alice'})
+check('and comments', [c['text'] for c in x['comments'] if c['by'] in ('Alice', 'Gunnar')] == [c['text'] for c in y['comments']] and len(y['comments']) > 1)
+check('and links between notes', all(re.search(r'^parent: [\'"]?(\w{12})', v.decode(), re.M)[1] in back for n, v in again.items() if n.endswith('.md') and '/.' not in n and re.search(r'^parent: ', v.decode(), re.M)))
+check('and the current date', (x['today'] is None) == (y['today'] is None) and (x['today'] is None or x['today']['date'] == y['today']['date'] and fwd[x['today']['calendar']] == back[y['today']['calendar']]))
+check('only those who are matched are members', {(m['name'], m['role']) for m in y['members']} == {('Alice', 'player'), ('Gunnar', 'gm')} and olav.go(C2).status == 404 and alice.go(C2).status == 200)
+E2 = C2 + '/note/' + i2['world/Opponents/Exp Open.md']; H2 = C2 + '/note/' + i2['world/Locations/Exp Hidden.md']
+p = re.sub(r'<[^>]+>', '', main(alice, E2)) # a token in a form can hold any four digits
+check('a player reads the same there', all(t in p for t in ('OPENWORDS', 'KNOWNWORDS', 'ALICEWORDS', 'EXPCOMMENT')) and all(t not in p for t in ('DEEPWORDS', '4747', 'eeee')) and 'HIDDENWORDS' in main(alice, H2))
+check('journal entries keep their readers', 'Exp Plan' in main(alice, C2 + '/journal') and 'Exp All' in main(gm, C2 + '/journal') and 'Exp Mine' not in gm.text and 'EXPMINE' not in words(again))
+check('the wiki is off, and nothing else is changed', Browser().go('/wiki/' + W2[3:]).status == 404 and content(export(gm, C, libraries=['core-rules'])) == content(full) and olav.go(E2).status == 404)
+
+evil = {**full, 'world/../../../evil.md': 'EVIL', 'world/Locations/shell.php': '<?php echo 1;', 'world/images/a.php.png': png((1, 1, 1)), 'world/images/fake.png': b'<?php echo 1;', 'world/.htaccess': 'x', 'world/campaigns/second/Locations/Evil.md': 'EVIL', 'world/Locations/.hid.md': 'EVIL', '/etc/evil.md': 'EVIL', 'world/Locations/Zipped.md': '---\ntitle: Zipped\nx: &a [1]\n' + ''.join(f'y{i}: [*a, *a, *a]\n' for i in range(20)) + '---\nBOMBWORDS', 'world/Locations/Own Id.md': f'---\nid: {expo[-12:]}\ntitle: Own Id\n---\nTWICEWORDS'}
+j = json.loads(json.dumps(f0)); j['campaigns'][0]['reveals'] += [{'note': exph[-12:], 'part': '', 'at': 'x'}, {'note': exph[-12:], 'part': '', 'to': 7, 'at': 'x'}, {'note': exph[-12:], 'part': '', 'to': ['a'], 'at': 'x'}, 5]; j['campaigns'][0]['members'] += [{'name': 'Alice', 'role': 'gm'}, {'name': 'Olav', 'role': 'admin'}, 'x']; j['campaigns'][0]['name'] = '<script>alert(1)</script>'; j['campaigns'][0]['libraries'] = [{'folder': '../x'}, {'folder': 'core-rules', 'name': 'Core Rules', 'open_types': ['ability', 'nope', 4]}]; j['campaigns'] += ['x', {'folder': '../../x', 'name': 'Y'}]; j['world']['picture'] = '../../config/config.php'
+evil['djevellama.json'] = json.dumps(j)
+at = bring(gm, packed({'folder/' + n: v for n, v in evil.items()})); page = gm.text
+check('names in the file are only text', '<script>alert' not in page and '&lt;script&gt;' in page)
+confirm(gm, at, 'Evil Copy', {'Alice': 'Alice'}, {'core-rules': ''}); told = gm.text; C3, W3 = opened(gm) if len(opened(gm)) == 2 else ('/c/x', '/w/x')
+z = export(gm, W3, campaigns=[C3[3:]]); t = words(z)
+check('files that do not belong are left out', gm.status == 200 and 'EVIL' not in t and 'BOMBWORDS' not in t and not [n for n in z if n.endswith(('.php', '.php.png', 'fake.png', '.htaccess'))] and told.count('was left out') == 8 and 'TWICEWORDS' in t)
+d = info(z)['campaigns'][0]; i3 = idof(z)
+check('damaged reveals give nobody anything', not [r for r in d['reveals'] if r['to'] is None and r['note'] == i3['world/Locations/Exp Hidden.md']] and {(m['name'], m['role']) for m in d['members']} == {('Alice', 'player'), ('Gunnar', 'gm')} and d['libraries'] == [])
+at = bring(gm, packed(full)); gm.post(at, at, action='cancel', name=''); check('it can be cancelled', 'Nothing was imported' in gm.text and gm.go(at).status == 404)
+bring(alice, packed(full)); at = alice.path; confirm(alice, at, 'Alice Copy'); A4 = opened(alice); check('a player can import a file, and is the game master of the copy', len(A4) >= 2 and alice.go(A4[0] + '/settings').status == 200 and gm.go(A4[0]).status == 404)
+z = export(gm, R); at = bring(gm, packed(z)); confirm(gm, at, 'Rules Copy'); L = opened(gm); check('a library becomes a new library', len(L) == 1 and info(export(gm, L[0]))['kind'] == 'library' and content(export(gm, L[0])) == content(z))
+z = export(gm, W, parts='world'); at = bring(gm, packed(z)); confirm(gm, at, 'Bare Copy'); check('a world without campaigns can be imported', len(opened(gm)) == 1 and 'OPENWORDS' in words(export(gm, opened(gm)[0])))
+
 # Login with Google and Discord, played by this
 codes = {}
 class Provider(http.server.BaseHTTPRequestHandler):
@@ -1577,6 +1731,114 @@ gm.post('/admin/login/google', '/admin', client_id='the-client', client_secret='
 check('the secret is kept when left empty', through(Browser(), G).path == '/?login=done')
 gm.post('/admin/login/google', '/admin', action='off')
 check('turned off again', Browser().go('/login/google').status == 404 and 'Continue with Google' not in Browser().go('/login').text and 'turned off on this site' in gm.go('/account').text)
+
+# To-do lists
+def todo(b, page='/'): m = re.search(r'<details class="todo.*?</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
+def do(b, where='', list='mine', **kw): b.go('/'); return b.post('/todo', None, _csrf=b.field('_csrf'), list=list, where=where, **kw)
+def items(t, done='done'): return dict(reversed(x) for x in re.findall(rf'name="{done}" value="(\d+)"[^>]*><span>(.*?)</span>', t))
+CP = C[1:]; do(gm, text='TODOMINE  <b>'); do(gm, CP, 'shared', text='TODOSHARED')
+check('a private list follows its owner everywhere', all('TODOMINE <b>' in items(todo(gm, p)) for p in ('/', '/account', C, W, R)) and '<b>' not in gm.text.split('class="todo')[1])
+check('a shared one is in its campaign only', 'TODOSHARED' in items(todo(gm, C)) and not any('TODOSHARED' in todo(gm, p) for p in ('/', W, R)))
+check('players see neither', all('TODO' not in alice.go(p).text for p in ('/', C)) and 'list" value="mine' in alice.text and 'value="shared"' not in alice.text)
+its = items(todo(gm, C)); do(alice, text='ALICETODO')
+check('nobody reads the list of someone else', all('ALICETODO' not in gm.go(p).text for p in ('/', C, '/admin')))
+check('nor changes one', [do(alice, CP, 'shared', **k).status for k in (dict(text='x'), dict(done=its['TODOSHARED']), dict(clear='1'))] == [404] * 3 and do(alice, done=its['TODOMINE <b>']) is not None and do(alice, done=its['TODOSHARED']) is not None and items(todo(gm, C)) == its)
+check('a list needs a login, and a campaign that is there', 'class="todo"' not in Browser().go('/login').text and do(gm, 'c/nothing', 'shared', text='x').status == 404 and do(gm, W[1:], 'shared', text='x').status == 404)
+gm.post(C + '/view-as', C, **{'as': '0'}); seen = todo(gm, C); tried = do(gm, CP, 'shared', text='x').status; gm.post(C + '/view-as', C, **{'as': ''})
+check('it is away while looking as a player', 'TODOSHARED' not in seen and tried == 404)
+do(gm, CP, 'shared', done=its['TODOSHARED']); t = todo(gm, C); ok = 'TODOSHARED' in items(t, 'undone') and 'TODOSHARED' not in items(t)
+do(gm, CP, 'shared', undone=its['TODOSHARED']); check('things are ticked and unticked', ok and 'TODOSHARED' in items(todo(gm, C)))
+do(gm, done=its['TODOMINE <b>']); do(gm, clear='1'); check('what is done can be removed', 'TODOMINE' not in todo(gm) and 'TODOSHARED' in todo(gm, C))
+do(gm, text=' '); empty = 'Write what to do' in gm.text; do(gm, text='x' * 301); check('empty and far too long ones are refused', empty and 'Write what to do' in gm.text and 'xxx' not in todo(gm))
+do(gm, CP, 'shared', text='PANELONLY', panel='1'); check('scripts get the list alone', '<html' not in gm.text and 'PANELONLY' in gm.text and 'TODOSHARED' in gm.text)
+do(gm, open='1'); ok = 'class="todo" open' in gm.go('/').text; do(gm, open='0'); check('whether it is open is remembered', ok and 'class="todo" open' not in gm.go('/').text)
+def after(b, referer): b.go('/'); return b.go('/todo', {'_csrf': b.field('_csrf'), 'list': 'mine', 'open': '0'}, {'Referer': referer}).path
+host = re.match(r'https?://[^/]+', BASE)[0]; check('one comes back to the same page, never to another site', after(gm, f'{BASE}{C}/type/item?sort=name') == C + '/type/item?sort=name' and after(gm, host + '//evil.example/') == '/' and after(gm, 'https://evil.example/c/x//y') in ('/', '/c/x//y'))
+e = info(export(gm, C, parts='todo')); check('the shared list can be exported, never a private one', [x['text'] for x in e['campaigns'][0]['todo']] == ['TODOSHARED', 'PANELONLY'] and 'todo' not in info(export(gm, C, parts='comments'))['campaigns'][0])
+
+# Deleting a world
+gm.post('/worlds/new', name='Doomed World'); DW = gm.path; dnote = (gm.post(DW + '/new', DW + '/new?type=location', title='Doomed Note', type='location', body='DOOMEDWORDS', scope='world'), gm.path)[1]
+wid = re.search(r'name="world_id" value="(\d+)"> Doomed World', gm.go('/campaigns/new').text)[1]
+gm.post('/campaigns/new', world_id=wid, name='Doomed Campaign', world_name=''); DC = gm.path; cnote = (gm.post(DC + '/new', DC + '/new?type=location', title='Campaign Note', type='location', body='ALSODOOMED', scope='campaign'), gm.path)[1]
+gm.post(DC + '/invites', DC + '/settings', role='player'); inv = re.search(r'value="http[^"]+?(/invite/\w+)"', gm.text)[1]; alice.go(inv); alice.post(inv, inv)
+gm.post(DC + '/invites', DC + '/settings', role='player'); inv = re.search(r'value="http[^"]+?(/invite/\w+)"', gm.text)[1]
+do(gm, DC[1:], 'shared', text='DOOMEDTODO'); gm.upload(DW + '/picture', 'l.png', png((7, 7, 7)), DW + '/settings'); dl = logo(gm, '/') and re.findall(r'/logo/\w{24}', gm.go(DW).text)[0]
+gm.post(DW + '/wiki', DW + '/settings', on='1'); DP = '/wiki' + DW[2:]
+pages = [DW, DC, dnote, cnote, DP, DW + '/settings', DW + '/delete', DC + '/messages', DC + '/export', dl]
+check('the world to delete is there', all(gm.go(p).status == 200 for p in pages) and alice.go(DC).status == 200 and Browser().go(DP).status == 200)
+check('only the owner can delete a world', alice.go(DW + '/delete').status == 404 and try_post(alice, DW + '/delete', name='Doomed World') == 404 and gm.go(DW).status == 200)
+t = gm.go(DW + '/delete').text; check('the owner sees what goes with it', all(x in t for x in ('2 notes', 'Doomed Campaign', '2 people', 'public wiki', DW + '/export')))
+check('its name has to be written', gm.post(DW + '/delete', DW + '/delete', name='Doomed').status == 422 and gm.go(DW).status == 200)
+gm.post(DW + '/delete', DW + '/delete', name=' doomed  WORLD ')
+check('then it waits among the deleted', gm.path == '/worlds/deleted' and 'Doomed World' in gm.text and 'one campaign' in gm.text and 'Deleted worlds' in gm.go('/').text)
+check('nobody can open any of it', [p for p in pages for b in (gm, alice, Browser()) if b.go(p).status != 404 and b.path != '/login'] == [] and Browser().go(inv).status == 404)
+lists = ('/', '/campaigns/new', '/admin', '/wiki', '/libraries/new', '/import'); check('nor see that it was there', not [p for p in lists for b in (gm, alice) if 'Doomed' in b.go(p).text] and 'Deleted worlds' not in alice.go('/').text)
+did = re.search(r'/worlds/deleted/\d+', gm.go('/worlds/deleted').text)[0]
+check('nobody else can restore or remove it', 'Doomed' not in alice.go('/worlds/deleted').text and [try_post(alice, did, action=a) for a in ('restore', 'remove')] == [404] * 2)
+gm.post(did, '/worlds/deleted', action='restore'); check('restored, all is as before', gm.path == DW and all(gm.go(p).status == 200 for p in pages) and alice.go(DC).status == 200 and 'DOOMEDTODO' in todo(gm, DC) and try_post(gm, did, action='remove') == 404)
+gm.post('/libraries/new', name='Doomed Rules'); DL = gm.path; gm.post(DL + '/new', DL + '/new?type=knowledge', title='Doomed Rule', type='knowledge', body='RULEWORDS', scope='world')
+gm.post(DC + '/rules', action='add', library=re.findall(r'name="library" value="(\d+)"', gm.go(DC + '/rules').text.split('<strong>Doomed Rules')[1])[0]); DR = f'{DC}/rules/{DL[3:]}'; ok = gm.go(DR).status == 200
+gm.post(DL + '/delete', DL + '/delete', name='Doomed Rules'); check('a library can be deleted too, also where it is used', ok and [gm.go(p).status for p in (DL, DR, DC)] == [404, 404, 200] and 'Doomed Rules' not in gm.text + gm.go(DC + '/rules').text + gm.go(DC + '/search?q=RULEWORDS').text and 'Doomed Rules' in gm.go('/worlds/deleted').text)
+ld = re.search(r'/worlds/deleted/\d+', gm.text)[0]; gm.post(ld, '/worlds/deleted', action='restore'); check('and comes back there', gm.go(DR).status == 200)
+gm.post(DL + '/delete', DL + '/delete', name='Doomed Rules'); gm.post(ld, '/worlds/deleted', action='remove'); copy = packed(export(gm, DC, parts='world todo'))
+gm.post(DW + '/delete', DW + '/delete', name='Doomed World'); wdir = next(d for d in (MAIL + '/..', MAIL + '/../../rpg/data') if os.path.isdir(d + '/worlds')); had = os.path.isdir(f'{wdir}/worlds{DW[2:]}')
+gm.post(did, '/worlds/deleted', action='remove'); check('removed for good, its files are gone', had and not os.path.exists(f'{wdir}/worlds{DW[2:]}') and not os.path.exists(f'{wdir}/pictures/{dl[6:]}') and not glob.glob(wdir + '/worlds/doomed*') and 'There are none' in gm.go('/worlds/deleted').text)
+confirm(gm, bring(gm, copy), 'Doomed Copy', {'Alice': ''} if 'Alice' in gm.text else {}); DC2, DW2 = (opened(gm) + ['/c/x', '/w/x'])[:2]; check('an imported campaign keeps its shared list', 'DOOMEDTODO' in todo(gm, DC2) and 'DOOMEDTODO' not in todo(gm))
+gm.post(DW2 + '/delete', DW2 + '/delete', name='Doomed Copy'); gm.post(re.search(r'/worlds/deleted/\d+', gm.text)[0], '/worlds/deleted', action='remove')
+check('and the other worlds are untouched', gm.go(C).status == 200 and alice.go(C).status == 200 and 'TODOSHARED' in todo(gm, C))
+
+# Backup of the whole site, and restoring it in an empty installation
+import shutil
+K = '/admin/backups'
+def listed_backups(): return re.findall(r'/admin/backups/(\d{8}-\d{6}-[a-f0-9]{8}(?:-auto)?)"', gm.go(K).text)[::2]
+check('backups are for administrators', alice.go(K).status == 404 and try_post(alice, K, action='make') == 404 and Browser().go(K).path == '/login' and '/admin/backups"' in gm.go('/admin').text)
+check('people are told that a backup holds private text', 'backup of the whole site' in alice.go(C + '/journal/new').text and 'backup of the whole site' in alice.go(C + '/messages').text)
+gm.upload(C + '/picture', 'logo.png', png((9, 9, 9)), C + '/settings'); gm.post(K, K, action='make'); made = listed_backups()
+check('one can be made', gm.status == 200 and len(made) == 1 and 'made by hand' in gm.text)
+check('and downloaded by administrators with their password', try_post(alice, f'{K}/{made[0]}', action='download', password='x') == 404 and gm.post(f'{K}/{made[0]}', K, action='download', password='wrong').status == 422 and 'PK' not in gm.text[:2])
+gm.post(f'{K}/{made[0]}', K, action='download', password=PW); whole = gm.raw
+bz = zipfile.ZipFile(io.BytesIO(whole)); names = bz.namelist(); about = json.loads(bz.read('djevellama-backup.json')); alltext = b'\n'.join(bz.read(n) for n in names if not n.endswith('.png')).decode(errors='replace')
+check('it holds everything', bz.testzip() is None and all(x in alltext for x in ('EXPMINE', 'ALICETODO', 'TODOSHARED', 'EXPGMMINE', 'MSGONE', 'DEEPWORDS', 'EXPCOMMENT')) and any('/.history/' in n for n in names) and any(n.startswith('pictures/') for n in names) and not [n for n in names if 'session' in n.lower().split('/')[0] or n.startswith(('config', 'logs', 'mail', 'imports', 'backups'))])
+site = next(d for d in (MAIL + '/../..', MAIL + '/../../rpg') if os.path.exists(d + '/config/config.php')); dd = site + '/data'
+gm.post(K, K, action='schedule', every='1', keep='2')
+for _ in range(20):
+    time.sleep(.5)
+    if any(x.endswith('-auto') for x in listed_backups()): break
+autos = [x for x in listed_backups() if x.endswith('-auto')]
+check('the schedule makes one by itself, once', len(autos) == 1 and 'scheduled</small>' in gm.text and [gm.go('/') for _ in range(3)] and len([x for x in listed_backups() if x.endswith('-auto')]) == 1)
+a = zipfile.ZipFile(f'{dd}/backups/{autos[0]}.zip'); check('which is whole too', a.testzip() is None and json.loads(a.read('djevellama-backup.json'))['schema'] == about['schema'])
+gm.post(f'{K}/{autos[0]}', K, action='delete'); check('one can be deleted', listed_backups() == made)
+before = {k: export(b, p, parts='world pictures sessions reveals journal comments history') for k, b, p in (('c', gm, C), ('w', gm, W), ('r', gm, R))}; hers = take(alice, ALLOWN); shown = Browser().go('/wiki/midgard').text; her = main(alice, expo)
+
+dbuser = dict(db_host=DB, db_name='djevellama', db_user='djevellama', db_password='djevellama')
+os.rename(site + '/config/config.php', site + '/config/old.php'); os.rename(dd + '/worlds', dd + '/worlds.old'); os.rename(dd + '/pictures', dd + '/pictures.old'); time.sleep(3)
+def put(b, prefix='re_', user='Gunnar', pw=PW, backup='', data=None):
+    b.go('/install'); f = {'_csrf': b.field('_csrf'), 'start': 'backup', 'db_prefix': prefix, 'username': user, 'password': pw, 'backup': backup, **dbuser}
+    body = b''.join(f'--XX\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in f.items())
+    if data is not None: body += b'--XX\r\nContent-Disposition: form-data; name="file"; filename="b.zip"\r\n\r\n' + data + b'\r\n'
+    try: r = b.o.open(urllib.request.Request(BASE + '/install', body + b'--XX--\r\n', {'Content-Type': 'multipart/form-data; boundary=XX', 'Origin': re.match(r'https?://[^/]+', BASE)[0]}))
+    except urllib.error.HTTPError as e: r = e
+    b.status, b.text, b.path = r.status, r.read().decode(), r.url[len(BASE):]
+    return html.unescape((re.findall(r'role="alert">([^<]+)', b.text) or [''])[0])
+n = Browser(); n.go('/'); check('without its settings the site asks to be installed', n.path == '/install' and made[0] in n.text)
+inside = {x: bz.read(x) for x in names}
+check('only an administrator in the backup can restore it', all('no administrator' in put(n, user=u, pw=p, backup=made[0] + '.zip') for u, p in (('Gunnar', 'wrong password'), ('Nobody', PW), ('Beate', PW))))
+check('other files are refused', 'not a backup' in put(n, data=packed(full)) and 'newer' in put(n, data=packed({**inside, 'djevellama-backup.json': json.dumps({**about, 'schema': '999_x.sql'})})) and 'Choose' in put(n) and 'Choose' in put(n, backup='../../config/old.php'))
+check('a damaged one leaves nothing behind', 'damaged' in put(n, data=packed({k: v for k, v in inside.items() if k != 'database/comments.1.jsonl'})) and not glob.glob(dd + '/worlds/*') and not os.path.exists(site + '/config/config.php'))
+check('a site that is there is never overwritten', 'already a DjevelLama' in put(n, prefix='dl_', backup=made[0] + '.zip'))
+os.makedirs(dd + '/worlds/mine', exist_ok=True); check('nor its files', 'already worlds' in put(n, backup=made[0] + '.zip')); shutil.rmtree(dd + '/worlds')
+bad = put(n, data=packed({**inside, 'worlds/../../evil.txt': 'x', 'worlds/midgard/a.php': 'x', 'evil.txt': 'x', 'config/x.php': 'x'})); time.sleep(3)
+check('the backup is restored', bad == '' and n.path == '/' and 'The backup is restored' in n.text and 'Midgård Copy' in n.text)
+for b in (gm, alice): b.post('/login', username='Gunnar' if b is gm else 'Alice', password=PW) if b.go('/').path == '/login' else None
+after = {k: export(b, p, parts='world pictures sessions reveals journal comments history') for k, b, p in (('c', gm, C), ('w', gm, W), ('r', gm, R))}
+same = lambda a, b: {k: v for k, v in a.items() if k != 'djevellama.json'} == {k: v for k, v in b.items() if k != 'djevellama.json'} and {**info(a), 'made': 0} == {**info(b), 'made': 0}
+check('files that do not belong are left out', not [f for f in ('evil.txt', 'data/evil.txt', 'data/worlds/midgard/a.php', 'config/x.php') if os.path.exists(f'{site}/{f}')])
+check('with every note, picture, reveal and comment', all(same({re.sub('^covers/.*', 'c', k): v for k, v in before[k2].items()}, {re.sub('^covers/.*', 'c', k): v for k, v in after[k2].items()}) for k2 in before))
+check('private text, and what each person sees', hers == take(alice, ALLOWN) and len(hers) > 20 and Browser().go('/wiki/midgard').text == shown and re.sub(r'value="\w{48}"', '', her) == re.sub(r'value="\w{48}"', '', main(alice, expo)))
+check('and it works as before', note('After Restore', 'AFTERWORDS').startswith(C + '/note/') and 'AFTERWORDS' in gm.text and gm.go(K).status == 200)
+os.remove(site + '/config/config.php'); shutil.rmtree(dd + '/worlds', True); shutil.rmtree(dd + '/pictures', True)
+os.rename(site + '/config/old.php', site + '/config/config.php'); os.rename(dd + '/worlds.old', dd + '/worlds'); os.rename(dd + '/pictures.old', dd + '/pictures'); time.sleep(3)
+check('the old site is untouched', same(before['c'], export(gm, C)) and 'AFTERWORDS' not in words(export(gm, C)))
 
 x = Browser()
 for _ in range(11):

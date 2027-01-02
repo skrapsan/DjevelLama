@@ -59,6 +59,36 @@ final class Db
         return (int) $this->pdo->lastInsertId();
     }
 
+    /** Rows one at a time, for tables that may not fit in memory. Finish before asking for anything else. */
+    public function each(string $sql): \Generator
+    {
+        $this->pdo->setAttribute(\Pdo\Mysql::ATTR_USE_BUFFERED_QUERY, false);
+        try {
+            $st = $this->pdo->query($this->sql($sql));
+            while ($row = $st->fetch()) {
+                yield $row;
+            }
+            $st->closeCursor();
+        } finally {
+            unset($st);
+            $this->pdo->setAttribute(\Pdo\Mysql::ATTR_USE_BUFFERED_QUERY, true);
+        }
+    }
+
+    public function hasTable(string $name): bool
+    {
+        return $this->value('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', [$this->prefix . $name]) !== null;
+    }
+
+    /** Adds many rows at once, which is much faster than one at a time. @param list<list> $rows */
+    public function insertAll(string $into, array $rows): void
+    {
+        foreach (array_chunk($rows, 200) as $some) {
+            $row = '(' . implode(',', array_fill(0, count($some[0]), '?')) . ')';
+            $this->run("INSERT INTO $into VALUES " . implode(',', array_fill(0, count($some), $row)), array_merge(...$some));
+        }
+    }
+
     public function transaction(callable $fn): mixed
     {
         if ($this->pdo->inTransaction()) {

@@ -44,12 +44,30 @@ The early specification ZIP in this repository describes XML as the source of tr
 - `Journal::readable()` decides who reads a journal entry. Every page that shows entries gets them from there. Entries for the writer alone are left out for game masters, also when they see the campaign as that player. A rebuilt index makes an entry private when its file does not say clearly who can read it.
 - Comments follow their note: ask `Viewer` about the note first. Links in comments, messages and entries are resolved for the reader, not the writer, and pictures are not shown, since the writer may not be allowed to see them.
 - `NewsController` compares what the reader can see now in the note as it is and as it was. If it cannot be sure, it says nothing. Never let it hint at a change or a reveal that the reader cannot find in the note.
+- `Todo` has a list for each person (`user_id`) or for the game masters of a campaign (`campaign_id`). `TodoController::shares()` tells who sees the shared one. `templates/todo.php` is on every page, so it must never say anything about the page's address: a hidden page and a missing one are the same.
+- A world with `deleted_at` does not exist for anyone. `Controller::campaign()` takes care of that for its pages. A query that lists worlds, campaigns or libraries across the site must leave them out itself. `WorldTrash` restores them, or removes them after 30 days.
 - `/print` shows a note through the viewer, like the note's own page, but with no forms.
 
 - What everyone may see is in `public_reveals`. A row counts only while the note still belongs to the campaign, or the world, that made it public, so a note that changes hands is never public by accident. `Reveals::mayPublish()` tells who may decide.
 - `WikiController` shows the public wiki (`/wiki/<world>`, and `/c/<campaign>` after it for a section) with its own templates, always through `Viewer::forPublic()`, also for people who are logged in. A wiki that is off gives the same page as one that does not exist. The map, calendar and timeline templates are shared with the app. Never show usernames, members, campaign summaries, real dates or a campaign's current date there. Build links to notes with `note_path()`, since world notes are always in the main part.
+- `PlainExport::own()` is what one person wrote and can see. It is the only export with "Only me" entries and messages, so it asks for the signed-in user's own, and refuses while a game master looks as somebody else.
+- `ExportController` writes only what the person can open on the site. `PlainExport` with less than everything must match the pages for those readers: it uses the same `Viewer` and the methods of `ShowsNotes`, and `PlainText::clean()` takes out what Markdown keeps in the source but does not show, such as where a link leads, file names of pictures and unused definitions. If a page starts to hide something in the source of a note, hide it there too.
 
 Any new feature that shows note content must filter through `Viewer` and get a leak test in `tests/e2e.py`.
+
+## The export file
+
+A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `djevellama.json` has the version of the `format`, the `kind` (`world`, `campaign` or `library`), the chosen `parts`, the `world`, its `campaigns` with their members, reveals, comments and current date, the `libraries`, and what is `public`. People are known by username, notes by the id in their file, and times are in UTC. A reveal `to` null is for the whole party.
+
+`world/` has the same folders as `data/worlds/<world>`, including `.fields`, `.templates`, `.history` and `.journals`, and `libraries/<library>/` the same for each library. `covers/` has the pictures of the world, campaigns and libraries. Raise `ExportController::FORMAT` when an older site could no longer read the file correctly.
+
+`SiteImport` reads it. An uploaded file waits in `data/imports` for at most a day, under the id of the user, until they confirm. Treat all of it as written by a stranger: `place()` decides which paths may exist, notes are parsed again, pictures are recognised by content and cleaned, and a reveal without a clear receiver is dropped. All notes get new ids, in `parent`, `game_date` and `same_day` too. If you add another place where a file refers to an id, map it in `content()`. Everything happens in one database transaction, and the new folders are removed if it fails.
+
+## Backups of the whole site
+
+`Backup` writes `data/backups/<time>-<random>.zip`, with `-auto` for scheduled ones: `worlds/` and `pictures/` as they are in `data`, one JSON object per row in `database/<table>.<n>.jsonl`, and `djevellama-backup.json` with the last migration and the number of rows. All worlds are locked while texts and the database are read, so they agree. A new table must be added to `Backup::TABLES`, or to `LEFT_OUT`, and a unit test checks it. `App::backUpLater()` makes the scheduled one after the page is sent.
+
+`Restore` runs in the installer only, and refuses if there are worlds or tables already. It asks for an administrator in the backup, since the installer is open to everyone. Migrations run up to the one in the backup, then the rows are added, and then the newer migrations run. A migration must therefore also work on tables with rows, which it has to anyway. If anything fails, all it made is removed.
 
 ## Accounts and email
 

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, CalendarController, CampaignController, EmailController, FieldController, FightController, ImageController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TodoController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 
@@ -28,8 +28,12 @@ final class App
     public ImageStore $images;
     public Templates $templates;
     public Fields $fields;
+    public WorldFiles $worldFiles;
     public Journal $journal;
     public Talk $talk;
+    public Backup $backup;
+    public Todo $todo;
+    public WorldTrash $worldTrash;
     public CampaignDate $date;
     public Markdown $markdown;
     public string $dataDir;
@@ -72,8 +76,16 @@ final class App
         ['GET', '/invite/([a-f0-9]{48})', AccountController::class, 'inviteForm'],
         ['POST', '/invite/([a-f0-9]{48})', AccountController::class, 'acceptInvite'],
         ['GET', '/admin', AdminController::class, 'index'],
+        ['GET', '/admin/backups', BackupController::class, 'index'],
+        ['POST', '/admin/backups', BackupController::class, 'change'],
+        ['POST', '/admin/backups/(' . Backup::ID . ')', BackupController::class, 'one'],
         ['POST', '/admin/users', AdminController::class, 'createUser'],
         ['POST', '/admin/users/(\d+)', AdminController::class, 'updateUser'],
+        ['POST', '/todo', TodoController::class, 'change'],
+        ['GET', '/worlds/deleted', WorldController::class, 'deleted'],
+        ['POST', '/worlds/deleted/(\d+)', WorldController::class, 'decideDeleted'],
+        ['GET', '/(w/[a-z0-9-]+)/delete', WorldController::class, 'deleteForm'],
+        ['POST', '/(w/[a-z0-9-]+)/delete', WorldController::class, 'delete'],
         ['GET', '/worlds/new', WorldController::class, 'createForm'],
         ['POST', '/worlds/new', WorldController::class, 'create'],
         ['GET', '/libraries/new', WorldController::class, 'libraryForm'],
@@ -131,7 +143,15 @@ final class App
         ['GET', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})', TrashController::class, 'picture'],
         ['POST', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})/restore', TrashController::class, 'restore'],
         ['POST', '/([cw]/[a-z0-9-]+)/trash/([\da-f-]{24})/remove', TrashController::class, 'remove'],
+        ['GET', '/import', ImportController::class, 'form'],
+        ['POST', '/import', ImportController::class, 'upload'],
+        ['GET', '/import/([a-f0-9]{24})', ImportController::class, 'preview'],
+        ['POST', '/import/([a-f0-9]{24})', ImportController::class, 'import'],
         ['POST', '/([cw]/[a-z0-9-]+)/reindex', CampaignController::class, 'reindex'],
+        ['GET', '/(c/[a-z0-9-]+)/export/mine', ExportController::class, 'ownForm'],
+        ['POST', '/(c/[a-z0-9-]+)/export/mine', ExportController::class, 'makeOwn'],
+        ['GET', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/export', ExportController::class, 'make'],
         ['POST', '/(c/[a-z0-9-]+)/view-as', CampaignController::class, 'viewAs'],
         ['GET', '/([cw]/[a-z0-9-]+)/templates', TemplateController::class, 'index'],
         ['GET', '/([cw]/[a-z0-9-]+)/templates/([a-z]+)', TemplateController::class, 'form'],
@@ -229,7 +249,7 @@ final class App
             $this->identities = new Identities($this->db, $this->links);
             $this->signUps = new SignUps($this->db, $this->settings, $this->mail, $this->auth, $this->identities);
             $this->markdown = new Markdown();
-            $files = new WorldFiles($this->dataDir);
+            $files = $this->worldFiles = new WorldFiles($this->dataDir);
             $this->fields = new Fields($this->db, $files);
             $this->images = new ImageStore($this->db, $files);
             $this->templates = new Templates($files, $this->fields);
@@ -239,7 +259,13 @@ final class App
             $this->journal = new Journal($this->db, $files);
             $this->talk = new Talk($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
+            $this->todo = new Todo($this->db);
+            $this->worldTrash = new WorldTrash($this->db, $files, $this->dataDir);
             $this->date = new CampaignDate($this->db, $this->notes);
+            $this->backup = new Backup($this->db, $this->settings, $files, $this->dataDir);
+            if ($method === 'GET' && $this->backup->isDue()) {
+                $this->backUpLater();
+            }
             $this->dispatch($method, $path);
         } catch (Redirect $r) {
             header('Location: ' . ($r->external ? '' : self::$base) . $r->path, true, 303);
@@ -262,6 +288,39 @@ final class App
             }
         }
         throw self::notFound();
+    }
+
+    /** Makes the scheduled backup once the visitor has their page. */
+    private function backUpLater(): void
+    {
+        ob_start();
+        register_shutdown_function(function (): void {
+            session_write_close();
+            ignore_user_abort(true);
+            set_time_limit(0);
+            if (!headers_sent() && ob_get_level() === 1) {
+                // Tells the browser that the page is complete, where the server cannot do it itself.
+                header('Content-Length: ' . ob_get_length());
+                if (function_exists('apache_setenv')) {
+                    apache_setenv('no-gzip', '1');
+                }
+                header('Connection: close');
+            }
+            while (ob_get_level() > 0) {
+                ob_end_flush();
+            }
+            flush();
+            foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $finish) {
+                if (function_exists($finish)) {
+                    $finish();
+                }
+            }
+            try {
+                $this->backup->runSchedule();
+            } catch (\Throwable $e) {
+                error_log('The scheduled backup failed. ' . $e);
+            }
+        });
     }
 
     private function requestPath(): string
@@ -359,6 +418,13 @@ final class App
     }
 
     /** Sends the user back to the campaign page they came from. */
+    /** What is inside the to-do panel, for a page about this campaign or world, or about none. */
+    public function todoPanel(?array $home, string $problem = ''): void
+    {
+        $user = $this->auth->user();
+        require $this->root . '/templates/todo.php';
+    }
+
     public static function back(): Redirect
     {
         $back = self::post('back');

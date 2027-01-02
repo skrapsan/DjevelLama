@@ -2,6 +2,7 @@
 <?php if ($user['is_admin'] && ($waiting = $this->signUps->waiting())): ?>
 <p class="flash"><?= count($waiting) === 1 ? '<strong>' . e($waiting[0]['username']) . '</strong> asks' : count($waiting) . ' people ask' ?> for an account. <a href="<?= url('/admin') ?>">Approve or decline</a></p>
 <?php endif ?>
+<?php if ($user['is_admin'] && $this->settings->get('backup_error') !== ''): ?><p class="flash">The last scheduled backup failed. <a href="<?= url('/admin/backups') ?>">See what to do</a></p><?php endif ?>
 <?php if ($askForEmail): ?><p class="quiet"><a href="<?= url('/account') ?>#email">Add your email address</a>, so you can choose a new password yourself if you forget yours.</p><?php endif ?>
 <div class="columns">
 <section>
@@ -29,4 +30,6 @@
 <ul class="cards"><?php foreach ($libraries as $w): ?><?= card($w, "/w/{$w['slug']}", ((int) $w['owner_id'] === (int) $user['id'] ? 'Owner' : 'Editor, owned by ' . $w['owner']) . ', ' . ($w['notes'] == 1 ? 'one entry' : (int) $w['notes'] . ' entries')) ?><?php endforeach ?></ul>
 <?php endif ?>
 </section>
+<p class="quiet"><a href="<?= url('/import') ?>">Import a world, campaign or library</a> from a file that DjevelLama exported.</p>
+<?php if ($deleted): ?><p class="quiet"><a href="<?= url('/worlds/deleted') ?>">Deleted worlds and libraries</a> can be restored for a while. You have <?= $deleted === 1 ? 'one' : $deleted ?>.</p><?php endif ?>
 <?php require __DIR__ . '/wikis.php' ?>

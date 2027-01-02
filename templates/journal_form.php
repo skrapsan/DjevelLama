@@ -12,7 +12,7 @@
     <small>Markdown. Link to a note you know with [[Note title]].</small>
   </div>
   <fieldset class="readers"><legend>Who can read it</legend><?php foreach (Journal::READERS as $k => $label): ?><label class="check"><input type="radio" name="readers" value="<?= $k ?>" required<?= $k === $in['readers'] ? ' checked' : '' ?>> <?= e($label) ?></label><?php endforeach ?>
-  <small>DjevelLama never shows an entry for only you to game masters or administrators. Someone who runs the web server could still open the file it is stored in.</small></fieldset>
+  <small>DjevelLama never shows an entry for only you to game masters or administrators. Still, someone who runs the web server could open the file it is stored in, and a backup of the whole site, which administrators can download, holds it too.</small></fieldset>
   <div class="row"><button>Save entry</button> <a href="<?= url($entry ? "$at/{$entry['uid']}" : $at) ?>">Cancel</a></div>
 </form>
 <?php if ($entry): ?><details class="danger"><summary>Delete this entry</summary><form method="post" action="<?= url("$at/{$entry['uid']}/delete") ?>"><?= csrf() ?>
