@@ -26,7 +26,7 @@ final class CampaignController extends Controller
                 error_log((string) $e);
             }
         });
-        $this->app->render('dashboard', ['deleted' => count($this->app->worldTrash->of((int) $u['id'])), 'title' => 'Your campaigns', 'worlds' => array_filter($worlds, fn ($w) => !$w['is_library']), 'libraries' => array_filter($worlds, fn ($w) => $w['is_library']), 'wikis' => $this->wikis(), 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
+        $this->app->render('dashboard', ['deleted' => count($this->app->worldTrash->of((int) $u['id'])), 'title' => 'Your campaigns', 'offers' => $this->app->offers->to((int) $u['id']), 'worlds' => array_filter($worlds, fn ($w) => !$w['is_library']), 'libraries' => array_filter($worlds, fn ($w) => $w['is_library']), 'wikis' => $this->wikis(), 'campaigns' => $campaigns, 'askForEmail' => $u['email'] === null && $this->app->mail->isOn()]);
     }
 
     public function createForm(string $error = ''): void
@@ -96,7 +96,7 @@ final class CampaignController extends Controller
         $c = $this->campaignAsGm($slug);
         $invite = $_SESSION['new_invite'] ?? null;
         unset($_SESSION['new_invite']);
-        $this->app->render('settings', ['systems' => $this->app->fields->sets($c), 'title' => 'Members and settings', 'ctx' => $c, 'invite' => $invite,
+        $this->app->render('settings', ['systems' => $this->app->fields->sets($c), 'title' => 'Members and settings', 'ctx' => $c, 'invite' => $invite, 'waiting' => $this->app->offers->of((int) $c['id']),
             'openInvites' => (int) $this->app->db->value('SELECT COUNT(*) FROM {invites} WHERE campaign_id = ? AND expires_at > UTC_TIMESTAMP()', [$c['id']])]);
     }
 
@@ -149,6 +149,27 @@ final class CampaignController extends Controller
         $token = bin2hex(random_bytes(24));
         $this->app->db->run('INSERT INTO {invites} VALUES (?,?,?, UTC_TIMESTAMP() + INTERVAL 7 DAY)', [hash('sha256', $token), $c['id'], $role]);
         $_SESSION['new_invite'] = ['role' => $role, 'url' => (App::isHttps() ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . App::$base . "/invite/$token"];
+        throw new Redirect("/$slug/settings");
+    }
+
+    /** Someone an import wants to add answers for themselves. */
+    public function answerOffer(string $slug): void
+    {
+        $u = $this->app->auth->requireUser();
+        $offer = array_find($this->app->offers->to((int) $u['id']), fn ($o) => $o['slug'] === $slug) ?? throw App::notFound();
+        if (App::post('answer') === 'join') {
+            $this->app->offers->accept($offer);
+            throw new Redirect("/c/$slug");
+        }
+        $this->app->offers->remove($offer, (int) $u['id']);
+        App::flash("You said no to {$offer['name']}.");
+        throw new Redirect('/');
+    }
+
+    public function withdrawOffer(string $slug, string $userId): void
+    {
+        $c = $this->campaignAsOwner($slug);
+        App::flash($this->app->offers->remove($c, (int) $userId) ? 'They are no longer asked to join.' : 'They have answered already.');
         throw new Redirect("/$slug/settings");
     }
 

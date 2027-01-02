@@ -154,6 +154,7 @@ button.plain { background: none; border: 0; padding: 0; font-weight: 400; text-d
 .error, .flash, .banner { padding: .7rem 1rem; border-radius: 4px; margin: 0 0 1.5rem; }
 .error { background: var(--hidden-ground); color: var(--hidden); font-weight: 700; }
 .flash { background: var(--revealed-ground); }
+.offer > p { margin: 0 0 .8rem; }
 .banner { background: var(--mark); color: var(--on-mark); display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; font-weight: 700; }
 .checks { list-style: none; padding: 0; }
 .checks .ok strong { color: var(--revealed); }
@@ -826,6 +827,17 @@ details.stats { font-family: var(--sans); margin-top: 1.4rem; }
 .todo .tick[aria-pressed=true] span { text-decoration: line-through; }
 .todo .tick[aria-pressed=true]::before { border-color: var(--revealed); background: var(--revealed); clip-path: polygon(8% 48%, 26% 32%, 42% 52%, 76% 10%, 96% 26%, 44% 88%); }
 .todo button.plain { color: var(--link); }
+.todo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: .3rem; }
+.todo-edit { display: contents; }
+.todo-edit::details-content { grid-column: 1 / -1; grid-row: 2; }
+.todo-edit > summary { grid-column: 2; grid-row: 1; padding: .35rem 1.4rem .35rem .2rem; color: var(--link); text-decoration: underline; font-size: .9rem; cursor: pointer; list-style: none; }
+.todo-edit > summary::-webkit-details-marker { display: none; }
+.todo-edit .row { gap: .4rem .6rem; margin: .5rem 0 .9rem; }
+.todo-edit .row button { padding: .25rem .55rem; }
+.todo-edit .row .plain { padding: .25rem 0; }
+.todo-grip { display: none; }
+@media (scripting: enabled) { .todo-grip { display: block; grid-column: 2; grid-row: 1; justify-self: end; width: 1.2rem; height: 2rem; cursor: grab; touch-action: none; background: radial-gradient(circle, var(--quiet) 1.2px, transparent 1.6px) .35rem .45rem / .27rem .3rem; clip-path: inset(.5rem .2rem .5rem .35rem); } }
+.todo .is-moving { background: var(--hover); cursor: grabbing; }
 @media (min-width: 75.01rem) {
   body:has(> .todo) { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; }
   body.has-rail:has(> .todo) { grid-template-columns: 18rem minmax(0, 1fr) auto; }

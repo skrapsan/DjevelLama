@@ -10,7 +10,7 @@ the test plays the part of Google and Discord.
 
 Uses only the Python standard library. Most checks try to make hidden text leak.
 """
-import base64, email, glob, hashlib, html, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
+import subprocess, base64, email, glob, hashlib, html, http.cookiejar, http.server, json, os, re, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 
 BASE = sys.argv[1].rstrip('/')
 DB = sys.argv[2] if len(sys.argv) > 2 else 'db'
@@ -1568,6 +1568,12 @@ confirm(gm, at, 'Midgård Copy', {'Alice': 'Alice', 'Gunnar': 'Gunnar'}, {'core-
 links = opened(gm); C2, W2, R2 = links if len(links) == 3 else ('/c/x', '/w/x', '/w/x')
 check('it becomes a new world', gm.status == 200 and len(links) == 3 and C2 != C and W2 != W and R2 != R and 'Left out' in gm.text)
 check('once', gm.go(at).status == 404 and try_post(gm, at, name='X') == 404)
+def asked_to(b, c): return f'/offers/{c[3:]}"' in b.go('/').text
+def reply(b, c, yes=True): b.go('/'); return b.post('/offers/' + c[3:], None, _csrf=b.field('_csrf'), answer='join' if yes else 'no')
+early = json.dumps(info(export(gm, C2))['campaigns'][0]['members'])
+check('nobody is a member before they say yes', asked_to(alice, C2) and all(alice.go(p).status == 404 for p in (C2, C2 + '/journal', C2 + '/search?q=a')) and C2 + '"' not in alice.go('/').text and 'Waiting for an answer' in gm.go(C2 + '/settings').text and 'Alice' not in early)
+check('and only they can answer', not asked_to(bob, C2) and not asked_to(gm, C2) and reply(bob, C2).status == 404 and bob.go(C2).status == 404)
+check('saying yes lets them in', reply(alice, C2).status == 200 and alice.go(C2).status == 200 and not asked_to(alice, C2) and reply(alice, C2).status == 404 and 'Waiting for an answer' not in gm.go(C2 + '/settings').text)
 again = export(gm, C2, libraries=[R2[3:]]); d2 = info(again); x, y = f0['campaigns'][0], d2['campaigns'][0]
 short = lambda n: re.sub(r'^(world/\.\w+|world/campaigns|libraries)/[^/]+', r'\1', n)
 content = lambda z: sorted((short(n), re.sub(r"'?\b[a-z0-9]{12}\b'?", 'ID', v.decode())) for n, v in z.items() if n.endswith('.md') and '.journals' not in n and '.history' not in n)
@@ -1595,15 +1601,42 @@ j = json.loads(json.dumps(f0)); j['campaigns'][0]['reveals'] += [{'note': exph[-
 evil['djevellama.json'] = json.dumps(j)
 at = bring(gm, packed({'folder/' + n: v for n, v in evil.items()})); page = gm.text
 check('names in the file are only text', '<script>alert' not in page and '&lt;script&gt;' in page)
-confirm(gm, at, 'Evil Copy', {'Alice': 'Alice'}, {'core-rules': ''}); told = gm.text; C3, W3 = opened(gm) if len(opened(gm)) == 2 else ('/c/x', '/w/x')
+confirm(gm, at, 'Evil Copy', {'Alice': 'Alice'}, {'core-rules': ''}); told = gm.text; C3, W3 = opened(gm) if len(opened(gm)) == 2 else ('/c/x', '/w/x'); reply(alice, C3)
 z = export(gm, W3, campaigns=[C3[3:]]); t = words(z)
 check('files that do not belong are left out', gm.status == 200 and 'EVIL' not in t and 'BOMBWORDS' not in t and not [n for n in z if n.endswith(('.php', '.php.png', 'fake.png', '.htaccess'))] and told.count('was left out') == 8 and 'TWICEWORDS' in t)
 d = info(z)['campaigns'][0]; i3 = idof(z)
 check('damaged reveals give nobody anything', not [r for r in d['reveals'] if r['to'] is None and r['note'] == i3['world/Locations/Exp Hidden.md']] and {(m['name'], m['role']) for m in d['members']} == {('Alice', 'player'), ('Gunnar', 'gm')} and d['libraries'] == [])
+confirm(gm, bring(gm, packed(full)), 'No Copy', {'Alice': 'Alice', 'Olav': 'Olav'}); C5 = opened(gm)[0]; here = lambda: info(export(gm, C5))['campaigns'][0]; was = here()
+by = lambda d, n: [x for x in d['comments'] if x['by'] == n] + [x for x in d['reveals'] if x['to'] == n]
+text = reply(alice, C5, False).text; now = here()
+check('saying no takes away what came in their name', 'You said no' in text and alice.go(C5).status == 404 and not asked_to(alice, C5) and by(was, 'Alice') and not by(now, 'Alice') and len(now['reveals']) > 5 and 'Exp Plan' not in main(gm, C5 + '/journal') and 'Exp Plan' in main(alice, C2 + '/journal') and asked_to(olav, C5))
+w = re.findall(re.escape(C5) + r'/offers/(\d+)"', gm.go(C5 + '/settings').text); no = try_post(olav, f'{C5}/offers/{w[0]}'); gm.post(f'{C5}/offers/{w[0]}', C5 + '/settings'); check('a game master can stop asking', len(w) == 1 and no == 404 and not asked_to(olav, C5) and reply(olav, C5).status == 404)
 at = bring(gm, packed(full)); gm.post(at, at, action='cancel', name=''); check('it can be cancelled', 'Nothing was imported' in gm.text and gm.go(at).status == 404)
 bring(alice, packed(full)); at = alice.path; confirm(alice, at, 'Alice Copy'); A4 = opened(alice); check('a player can import a file, and is the game master of the copy', len(A4) >= 2 and alice.go(A4[0] + '/settings').status == 200 and gm.go(A4[0]).status == 404)
 z = export(gm, R); at = bring(gm, packed(z)); confirm(gm, at, 'Rules Copy'); L = opened(gm); check('a library becomes a new library', len(L) == 1 and info(export(gm, L[0]))['kind'] == 'library' and content(export(gm, L[0])) == content(z))
 z = export(gm, W, parts='world'); at = bring(gm, packed(z)); confirm(gm, at, 'Bare Copy'); check('a world without campaigns can be imported', len(opened(gm)) == 1 and 'OPENWORDS' in words(export(gm, opened(gm)[0])))
+
+# Files that cannot be read or written
+data_ = next(d for d in (os.path.join(os.path.dirname(MAIL), 'worlds'), os.path.join(os.path.dirname(os.path.dirname(MAIL)), 'rpg/data/worlds')) if os.path.isdir(d)); home = os.path.join(data_, W2[3:])
+def put(path, text, mode=0o644):
+    p = os.path.join(home.encode(), path if isinstance(path, bytes) else path.encode()); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(text if isinstance(text, bytes) else text.encode()); os.chmod(p, mode); return p
+def rebuild(): gm.post(W2 + '/reindex', W2 + '/settings'); return gm.status == 200 and 'notes from disk' in gm.text
+count = lambda: int(re.search(r'Read (\d+) notes', gm.text)[1])
+ok = rebuild(); n0 = count(); shut_ = put('Locations/Shut File.md', '---\nid: aaaaaaaaaaa1\ntitle: Shut File\n---\n\nSHUTWORDS', 0)
+put(b'Locations/B\xe6d.md', 'BADNAME'); put(b'images/B\xe6d.png', png((1, 2, 3))); put('/'.join(['d' * 200] * 3) + '/Deep.md', 'DEEPNAME'); put('Shut/In.md', 'x'); put('Locations/Fine File.md', 'FINEWORDS')
+put('Fixed/No Id.md', 'NOIDWORDS'); put('Fixed/With Id.md', '---\nid: aaaaaaaaaaa2\n---\n\nFIXEDWORDS\n\n:::secret Lost\nFIXEDSECRET\n:::')
+for d, m in (('Shut', 0), ('Fixed', 0o555)): os.chmod(os.path.join(home, d), m)
+ok = ok and rebuild(); told = gm.text
+check('a damaged or locked file does not stop the rebuilding', ok and count() == n0 + 2 and 'FINEWORDS' in gm.go(W2 + '/search?q=FINEWORDS').text and all(x in told for x in ('Shut File.md was skipped', 'Shut/ was skipped', 'No Id.md was skipped', 'With Id.md is used as it is', 'Deep.md was skipped')) and told.count('written in UTF-8') == 3)
+check('and is left as it was', open(shut_).read().endswith('SHUTWORDS') and open(os.path.join(home, 'Fixed/No Id.md')).read() == 'NOIDWORDS')
+gm.post(f'{C2}/note/aaaaaaaaaaa2/reveal', f'{C2}/note/aaaaaaaaaaa2', **{'to[]': ['0']}); t = alice.go(f'{C2}/note/aaaaaaaaaaa2').text
+check('what is hidden in it stays hidden', 'FIXEDSECRET' not in t and 'FIXEDSECRET' not in alice.go(C2 + '/search?q=FIXEDSECRET').text.split('<main')[1].replace('FIXEDSECRET”', '') and 'FIXEDSECRET' in gm.go(f'{C2}/note/aaaaaaaaaaa2').text)
+os.chmod(shut_, 0o644); rebuild(); os.chmod(shut_, 0); t = gm.go(f'{W2}/note/aaaaaaaaaaa1'); check('a note whose file is locked later is not shown as empty', gm.status in (200, 422, 500) and 'may not read the file' in gm.text and 'SHUTWORDS' in open(shut_).read())
+for d in ('Shut', 'Fixed'): os.chmod(os.path.join(home, d), 0o755)
+import shutil
+for d in ('Shut', 'Fixed', 'd' * 200): shutil.rmtree(os.path.join(home, d))
+for f in (b'Locations/Shut File.md', b'Locations/Fine File.md', b'Locations/B\xe6d.md', b'images/B\xe6d.png'): os.remove(os.path.join(home.encode(), f))
+check('and all is well again without them', rebuild() and count() == n0 and 'was skipped' not in gm.text)
 
 # Login with Google and Discord, played by this
 codes = {}
@@ -1921,8 +1954,22 @@ at = give(gm, P1, other); gm.post(at, at, action='cancel'); check('a pack can be
 at = give(gm, R, pack); ok = set(asked(gm)) == {'Salt Rules', 'Changes to D&D 5e', 'Locations'} and '4 things in the pack are' in gm.text; gm.post(at, at, action='cancel'); check('a rules library takes only fields and templates', ok)
 bring(gm, packed(pack)); check('the import page knows a pack', gm.status == 422 and 'This is a content pack' in gm.text)
 
+# HTTPS
+def sql(q): return subprocess.run(['docker', 'exec', sys.argv[2], 'mariadb', '-N', '-udjevellama', '-pdjevellama', 'djevellama', '-e', q], capture_output=True, text=True).stdout.strip()
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+def leads(path, data=None, host=None):
+    try: return urllib.request.build_opener(urllib.request.ProxyHandler({}), Stay).open(urllib.request.Request(BASE + path, data, {'Host': host} if host else {})).headers.get('Location')
+    except urllib.error.HTTPError as e: return e.headers.get('Location')
+base = urllib.parse.urlparse(BASE).path; before_ = sql("SELECT value FROM dl_settings WHERE name='https_hosts'")
+ok = not (leads('/wiki?a=1', host='game.example') or '').startswith('https'); sql("REPLACE INTO dl_settings (name, value) VALUES ('https_hosts', 'game.example')")
+check('people are sent on to the secure address, if it is known to work', ok and leads('/wiki?a=1', host='game.example') == f'https://game.example{base}/wiki?a=1' and leads('/login', host='www.Game.example') == f'https://game.example{base}/login')
+check('but not to any other, nor when a form is sent', not (leads('/wiki', host='other.example') or '').startswith('https') and not (leads('/login', b'username=x&password=y', 'game.example') or '').startswith('https') and gm.go('/').status == 200)
+sql("REPLACE INTO dl_settings (name, value) VALUES ('https_hosts', 'www.game.example game.example')"); check('with and without www lead to the same address', leads('/login', host='game.example') == leads('/login', host='www.game.example') == f'https://www.game.example{base}/login')
+sql("DELETE FROM dl_settings WHERE name='https_hosts'")
+
 # To-do lists
-def todo(b, page='/'): m = re.search(r'<details class="todo.*?</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
+def todo(b, page='/'): m = re.search(r'<details class="todo".*?</div>\n</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
 def do(b, where='', list='mine', **kw): b.go('/'); return b.post('/todo', None, _csrf=b.field('_csrf'), list=list, where=where, **kw)
 def items(t, done='done'): return dict(reversed(x) for x in re.findall(rf'name="{done}" value="(\d+)"[^>]*><span>(.*?)</span>', t))
 CP = C[1:]; do(gm, text='TODOMINE  <b>'); do(gm, CP, 'shared', text='TODOSHARED')
@@ -1939,6 +1986,15 @@ do(gm, CP, 'shared', done=its['TODOSHARED']); t = todo(gm, C); ok = 'TODOSHARED'
 do(gm, CP, 'shared', undone=its['TODOSHARED']); check('things are ticked and unticked', ok and 'TODOSHARED' in items(todo(gm, C)))
 do(gm, done=its['TODOMINE <b>']); do(gm, clear='1'); check('what is done can be removed', 'TODOMINE' not in todo(gm) and 'TODOSHARED' in todo(gm, C))
 do(gm, text=' '); empty = 'Write what to do' in gm.text; do(gm, text='x' * 301); check('empty and far too long ones are refused', empty and 'Write what to do' in gm.text and 'xxx' not in todo(gm))
+for t in ('ORDERA', 'ORDERB', 'ORDERC'): do(gm, text=t)
+its = items(todo(gm)); order = lambda: [k for k in items(todo(gm)) if 'ORDER' in k or k == 'NEWTEXT']
+do(gm, up=its['ORDERC']); a = order(); do(gm, down=its['ORDERA']); b = order(); do(gm, move=its['ORDERB'], before=its['ORDERC']); c_ = order(); do(gm, move=its['ORDERB'], before='last'); check('things can be moved', (a, b, c_, order()) == (['ORDERA', 'ORDERC', 'ORDERB'], ['ORDERC', 'ORDERA', 'ORDERB'], ['ORDERB', 'ORDERC', 'ORDERA'], ['ORDERC', 'ORDERA', 'ORDERB']))
+do(gm, up=its['ORDERC']); do(gm, down=its['ORDERB']); do(gm, move=its['ORDERA'], before='x'); check('not past the ends, or to a place that is not there', order() == ['ORDERC', 'ORDERA', 'ORDERB'])
+i = its['ORDERA']; do(gm, save=i, **{f'body[{i}]': ' NEWTEXT '}); ok = order() == ['ORDERC', 'NEWTEXT', 'ORDERB']; do(gm, save=i, **{f'body[{i}]': ' '}); check('the text can be changed, but not emptied', ok and 'Write what to do' in gm.text and order() == ['ORDERC', 'NEWTEXT', 'ORDERB'])
+for k in ('save', 'up', 'move', 'remove'): do(alice, **{k: i, f'body[{i}]': 'STOLEN', 'before': 'last'})
+check('nobody changes the list of someone else', order() == ['ORDERC', 'NEWTEXT', 'ORDERB'] and do(alice, CP, 'shared', save=i, **{f'body[{i}]': 'x'}).status == 404)
+for k in its: do(gm, remove=its[k]) if 'ORDER' in k else None
+check('one thing can be removed', order() == [])
 do(gm, CP, 'shared', text='PANELONLY', panel='1'); check('scripts get the list alone', '<html' not in gm.text and 'PANELONLY' in gm.text and 'TODOSHARED' in gm.text)
 do(gm, open='1'); ok = 'class="todo" open' in gm.go('/').text; do(gm, open='0'); check('whether it is open is remembered', ok and 'class="todo" open' not in gm.go('/').text)
 def after(b, referer): b.go('/'); return b.go('/todo', {'_csrf': b.field('_csrf'), 'list': 'mine', 'open': '0'}, {'Referer': referer}).path

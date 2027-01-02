@@ -50,7 +50,10 @@ final class NoteStore
         if (!is_file($file)) {
             throw new NoteException("The file for “{$note['title']}” is missing. A game master can rebuild the index from the campaign settings.");
         }
-        $raw = (string) file_get_contents($file);
+        $raw = @file_get_contents($file);
+        if ($raw === false) {
+            throw new NoteException("The server may not read the file for “{$note['title']}”. Check the permissions in data/.");
+        }
         return [Document::parse($raw), sha1($raw)];
     }
 
@@ -604,12 +607,16 @@ final class NoteStore
             $known = array_column($this->db->all('SELECT uid, path FROM {notes} WHERE world_id = ?', [$worldId]), 'path', 'uid');
             $docs = [];
             $warnings = [];
-            foreach ($this->files->find($dir, '/\.md$/') as $path) {
+            $closed = [];
+            foreach ($this->files->find($dir, '/\.md$/', closed: $closed) as $path) {
                 try {
-                    $docs[$path] = Document::parse((string) file_get_contents("$dir/$path"));
+                    $docs[$path] = WorldFiles::isIndexable($path) ? Document::load("$dir/$path") : throw new NoteException('Give the file or its folder a shorter name, written in UTF-8.');
                 } catch (NoteException $e) {
-                    $warnings[] = "$path was skipped. " . $e->getMessage();
+                    $warnings[] = mb_scrub($path) . ' was skipped. ' . $e->getMessage();
                 }
+            }
+            foreach ($closed as $path) {
+                $warnings[] = mb_scrub($path) . ' was skipped. The server may not open the folder. Check its permissions.';
             }
             // When a file was copied, the one already known keeps the id.
             uksort($docs, fn ($a, $b) => in_array($b, $known, true) <=> in_array($a, $known, true) ?: strcmp($a, $b));
@@ -627,7 +634,7 @@ final class NoteStore
                     $parts = array_slice($parts, 2);
                 }
                 $before = [$doc->meta, $doc->body];
-                $uid = $doc->meta['id'] ?? '';
+                $uid = $own = $doc->meta['id'] ?? '';
                 if (!is_string($uid) || !preg_match('/^[a-z0-9]{12}$/', $uid) || isset($seen[$uid])
                     || (!isset($known[$uid]) && $this->db->value('SELECT 1 FROM {notes} WHERE uid = ?', [$uid]))) {
                     $uid = $this->newUid();
@@ -642,8 +649,27 @@ final class NoteStore
                 $type = $doc->meta['type'] ?? '';
                 $doc->meta['type'] = is_string($type) && Types::valid($type) ? $type : Types::fromFolder($parts[0] ?? '');
                 $doc->body = Secrets::ensureKeys($doc->body);
-                if ($before !== [$doc->meta, $doc->body]) {
-                    WorldFiles::write("$dir/$path", $doc->toString());
+                try {
+                    if ($before !== [$doc->meta, $doc->body]) {
+                        WorldFiles::write("$dir/$path", $doc->toString());
+                    }
+                } catch (NoteException $e) {
+                    if ($own !== $uid) {
+                        $warnings[] = "$path was skipped, since it could not be given an id. " . $e->getMessage();
+                        continue;
+                    }
+                    $warnings[] = "$path is used as it is. " . $e->getMessage();
+                    $doc->body = $before[1]; // a key that is not in the file must not be in the index
+                }
+                try {
+                    $this->index($worldId, $campaignId === null ? null : (int) $campaignId, $path, $doc);
+                } catch (\Throwable $e) {
+                    if ($e instanceof \PDOException && in_array($e->errorInfo[1] ?? 0, [1205, 1213, 2006, 2013], true)) {
+                        throw $e; // the database itself has a problem
+                    }
+                    error_log("$path: $e");
+                    $warnings[] = "$path was skipped. Something in it cannot be understood. The details are in data/logs/error.log.";
+                    continue;
                 }
                 $titleKey = $campaignId . '|' . WikiLinks::key($title);
                 if (isset($titles[$titleKey])) {
@@ -651,12 +677,11 @@ final class NoteStore
                 }
                 $titles[$titleKey] = $path;
                 $seen[$uid] = true;
-                $this->index($worldId, $campaignId === null ? null : (int) $campaignId, $path, $doc);
             }
             foreach (array_diff_key($known, $seen) as $uid => $_) {
                 $this->db->run('DELETE FROM {notes} WHERE uid = ? AND world_id = ?', [$uid, $worldId]);
             }
-            $this->images->scan($c, $campaigns);
+            array_push($warnings, ...$this->images->scan($c, $campaigns));
             return ['count' => count($seen), 'warnings' => $warnings];
         });
     }

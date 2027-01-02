@@ -15,7 +15,7 @@ data/worlds/<world>/.history/<note id>/…                the 50 latest earlier 
 data/worlds/<world>/.trash/<time>-<random>/…            a deleted note or picture, and info.json with its old path
 ```
 
-Each note is Markdown with YAML properties at the top. File names match titles, so a world folder also opens as an Obsidian vault. After changing files outside DjevelLama, use **Rebuild index**.
+Each note is Markdown with YAML properties at the top. File names match titles, so a world folder also opens as an Obsidian vault. After changing files outside DjevelLama, use **Rebuild index**. It skips files it cannot use and tells which, and never takes a file it may not read for an empty one.
 
 The tables `notes`, `note_names`, `note_links`, `note_images`, `note_chunks`, `note_dates`, `note_stats`, `images` and `journal` can be rebuilt from the files. Accounts, memberships, invites, reveals, comments, messages and each campaign's current date exist only in the database.
 
@@ -101,6 +101,14 @@ A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `dj
 - Someone who only uses Google or Discord has an empty `password_hash`. `Auth::mustConfirm()` then asks for a fresh login instead of the password. Use it before every change to an account.
 - Pictures of users are in `data/pictures`, named by a random id that is new for every picture. Only people in a campaign together, and administrators, can open them. Those of campaigns and worlds are kept the same way, and `PictureController::logo` decides who can open them.
 - `Auth::allows()` limits how often something can be done in 15 minutes. `Captcha` guards forms that people can send without logging in. Each solution counts once, and only for the visitor who got the challenge.
+
+## People in an import
+
+Those the importer matches with accounts get a row in `offers`, not in `members`, and answer on the front page. Every check of access uses `members`, so they see nothing before that. `Offers::remove()` takes away all that came in their name.
+
+## HTTPS
+
+A page opened over HTTP is sent on to HTTPS, but only to an address that an administrator has used over HTTPS while logged in (`https_hosts` in the settings), or the one in emails. Otherwise a site without HTTPS would become unreachable. With and without `www.` lead to the one that is known, also over HTTPS, since a login on one does not count on the other. A host name instead of `false` chooses which. Forms are never sent on, since what was written would be lost. `'https' => false` in `config/config.php` turns it off, and a restored backup forgets the addresses.
 
 ## Code
 

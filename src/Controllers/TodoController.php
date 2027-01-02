@@ -29,6 +29,11 @@ final class TodoController extends Controller
                 isset($_POST['open']) => $this->app->db->run('UPDATE {users} SET todo_open = ? WHERE id = ?', [(int) (App::post('open') === '1'), $me['id']]),
                 isset($_POST['done']) => $this->app->todo->mark($list, App::post('done'), true),
                 isset($_POST['undone']) => $this->app->todo->mark($list, App::post('undone'), false),
+                isset($_POST['save']) => $this->app->todo->write($list, App::post('save'), is_array($_POST['body'] ?? null) && is_string($_POST['body'][App::post('save')] ?? null) ? $_POST['body'][App::post('save')] : ''),
+                isset($_POST['up']) => $this->app->todo->move($list, App::post('up'), 'up'),
+                isset($_POST['down']) => $this->app->todo->move($list, App::post('down'), 'down'),
+                isset($_POST['move']) => $this->app->todo->move($list, App::post('move'), App::post('before')),
+                isset($_POST['remove']) => $this->app->todo->remove($list, App::post('remove')),
                 isset($_POST['clear']) => $this->app->todo->clear($list),
                 default => $this->app->todo->add($list, App::post('text')),
             };

@@ -727,13 +727,60 @@ document.querySelectorAll('.todo').forEach(panel => {
       panel.innerHTML = answer;
       const failed = !panel.querySelector('.error').hidden;
       kept.forEach(([name, text]) => { if ((name !== list || key || failed) && field(name)) field(name).value = text; });
-      (key && key !== 'clear' ? [...panel.querySelectorAll('.tick')].find(b => b.value === item) : field(list))?.focus();
+      const again = name => [...panel.querySelectorAll(`button[name="${name}"]`)].find(b => b.value === item);
+      const fold = ['up', 'down'].includes(key) || (key === 'save' && failed) ? again(key)?.closest('details') : null;
+      if (fold) fold.open = true;
+      if (key === 'save' && failed) fold.querySelector('input').value = data.get(`body[${item}]`);
+      (fold ? again(key) : key === 'save' ? again('save')?.closest('details').querySelector('summary') : ['done', 'undone'].includes(key) ? [...panel.querySelectorAll('.tick')].find(b => b.value === item) : field(list))?.focus();
     } catch {
       const error = panel.querySelector('.error');
       error.textContent = 'That was not saved. Check your connection and that you are still logged in.';
       error.hidden = false;
     }
     busy = false;
+  });
+  panel.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches('.todo-edit input')) return;
+    e.preventDefault(); // otherwise it would press the first button of the form
+    e.target.form.requestSubmit(e.target.closest('details').querySelector('[name=save]'));
+  });
+  // Dragging with a mouse or a finger. “Move up” and “Move down” do the same with a keyboard.
+  panel.addEventListener('pointerdown', e => {
+    const item = e.target.closest('.todo-grip')?.closest('li');
+    if (!item || busy || e.button) return;
+    e.preventDefault();
+    const all = [...item.parentElement.children].filter(li => li.querySelector('.todo-grip')), others = all.filter(li => li !== item), from = all.indexOf(item);
+    let at = from;
+    // The others move around it, since the browser lets go of an element that is moved in the page.
+    const put = n => { at = n; item.before(...others.slice(0, n)); item.after(...others.slice(n)); };
+    e.target.setPointerCapture(e.pointerId);
+    item.classList.add('is-moving');
+    const move = m => {
+      const before = others.findIndex(li => { const r = li.getBoundingClientRect(); return m.clientY < r.top + r.height / 2; }), n = before < 0 ? others.length : before;
+      if (n !== at) put(n);
+    };
+    const stop = async u => {
+      e.target.removeEventListener('pointermove', move);
+      e.target.removeEventListener('pointerup', stop);
+      e.target.removeEventListener('pointercancel', stop);
+      item.classList.remove('is-moving');
+      if (u.type !== 'pointerup') put(from);
+      if (at === from) return;
+      const data = new FormData(item.closest('form'));
+      data.set('move', item.querySelector('[name=save]').value);
+      data.set('before', others[at]?.querySelector('[name=save]').value ?? 'last');
+      busy = true;
+      try { await send(data); } catch {
+        put(from);
+        const error = panel.querySelector('.error');
+        error.textContent = 'That was not saved. Check your connection and that you are still logged in.';
+        error.hidden = false;
+      }
+      busy = false;
+    };
+    e.target.addEventListener('pointermove', move);
+    e.target.addEventListener('pointerup', stop);
+    e.target.addEventListener('pointercancel', stop);
   });
 });
 

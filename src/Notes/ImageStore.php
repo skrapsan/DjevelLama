@@ -155,13 +155,22 @@ final class ImageStore
      *
      * @param array<string,int> $campaigns ids by slug
      */
-    public function scan(array $c, array $campaigns): void
+    public function scan(array $c, array $campaigns): array
     {
+        $warnings = [];
         $dir = $this->files->dir($c);
         $worldId = (int) $c['world_id'];
         $known = array_column($this->db->all('SELECT uid, path FROM {images} WHERE world_id = ?', [$worldId]), 'uid', 'path');
         $this->db->run('DELETE FROM {images} WHERE world_id = ?', [$worldId]);
         foreach ($this->files->find($dir, self::FILES) as $path) {
+            if (!WorldFiles::isIndexable($path)) {
+                $warnings[] = mb_scrub($path) . ' was skipped. Give the file or its folder a shorter name, written in UTF-8.';
+                continue;
+            }
+            if (!is_readable("$dir/$path")) {
+                $warnings[] = "$path was skipped. The server may not read the file. Check its permissions.";
+                continue;
+            }
             $info = @getimagesize("$dir/$path");
             $parts = explode('/', $path);
             $campaignId = $parts[0] === 'campaigns' ? ($campaigns[$parts[1]] ?? false) : null;
@@ -169,6 +178,7 @@ final class ImageStore
                 $this->index($worldId, $campaignId, $path, $info, $known[$path] ?? null);
             }
         }
+        return $warnings;
     }
 
     private function index(int $worldId, ?int $campaignId, string $path, array $info, ?string $uid = null): void

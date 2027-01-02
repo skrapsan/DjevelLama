@@ -13,6 +13,13 @@ final class Document
     {
     }
 
+    /** Never takes a file that cannot be read for an empty one. */
+    public static function load(string $file): self
+    {
+        $raw = @file_get_contents($file);
+        return self::parse($raw === false ? throw new NoteException('The server may not read the file. Check its permissions.') : $raw);
+    }
+
     public static function parse(string $raw): self
     {
         $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw);
