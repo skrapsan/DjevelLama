@@ -288,7 +288,7 @@ final class SiteImport extends Controller
 
     private function theme(array $w, mixed $id): ?string
     {
-        return Themes::valid($id) || (($own = Themes::own($id)) !== null && $this->app->themes->get($w, $own) !== null) ? $id : null;
+        return $this->app->hasTheme($w, $id) ? $id : null;
     }
 
     /** Where a file goes in the world's folder, or null for one that has no place there. */

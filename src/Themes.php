@@ -26,13 +26,13 @@ final class Themes
 
     /**
      * @param ?array $ctx the campaign or world of the page; without one, such as on "Page not found", nothing tells that it exists
-     * @param ?callable $own whether a theme made for the world, given by its id, can be used
+     * @param ?callable $can whether a theme that is not ready-made exists and can be used here
      */
-    public static function for(?array $ctx, ?array $user, string $site, ?callable $own = null): string
+    public static function for(?array $ctx, ?array $user, string $site, ?callable $can = null): string
     {
         $c = $ctx['campaign'] ?? $ctx;
         foreach ([$user['theme'] ?? null, $c['theme'] ?? null, $c['world_theme'] ?? null, $site] as $id) {
-            if (self::valid($id) || ($own !== null && ($made = self::own($id)) !== null && $own($made))) {
+            if (self::valid($id) || (is_string($id) && $can !== null && $can($id))) {
                 return $id;
             }
         }
@@ -43,6 +43,12 @@ final class Themes
     public static function own(mixed $id): ?string
     {
         return is_string($id) && str_starts_with($id, 'own:') ? substr($id, 4) : null;
+    }
+
+    /** The id of a theme installed on the site from a package, or null if it is another kind. */
+    public static function pack(mixed $id): ?string
+    {
+        return is_string($id) && str_starts_with($id, 'pack:') ? substr($id, 5) : null;
     }
 
     /** The address of the style sheet, or an empty string for the plain look. */

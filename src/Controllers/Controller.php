@@ -187,6 +187,15 @@ abstract class Controller
         return $this->app->db->insert('INSERT INTO {worlds} (slug, name, owner_id, game_system, is_library, created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $name), $name, $ownerId, $system, (int) $library]);
     }
 
+    /** The address changes with the content, so a browser can keep it. */
+    protected function keep(bool $forever): void
+    {
+        session_write_close();
+        header_remove('Pragma');
+        header_remove('Expires');
+        header('Cache-Control: private, ' . ($forever ? 'max-age=31536000, immutable' : 'no-cache'));
+    }
+
     /** @return array{string,string} an uploaded picture, without what a camera writes in it, and what kind it is */
     protected static function uploaded(mixed $upload, int $most): array
     {

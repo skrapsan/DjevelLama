@@ -64,7 +64,7 @@ final class Restore
                 }
                 $data = $this->zip->read($name, 1 << 30) ?? throw new NoteException("The backup is damaged: $name cannot be read.");
                 $file = "{$this->dataDir}/$name";
-                if (str_starts_with($name, 'pictures/')) {
+                if (!str_starts_with($name, 'worlds/')) {
                     $pictures[] = $file;
                 }
                 WorldFiles::write($file, $data);
@@ -135,6 +135,6 @@ final class Restore
     /** Only files below the two folders, and nothing a web server could run. */
     private static function isSafe(string $name): bool
     {
-        return preg_match('#^(worlds/[^/]+|pictures)/#', $name) && !preg_match('#(^|/)\.{1,2}(/|$)|[\x00-\x1f\\\\]|//#', $name) && !preg_match('/\.(ph\w*|cgi|pl|py|s?html?|asp\w*|jsp|htaccess|ini)(\.|$)/i', basename($name));
+        return preg_match('#^(worlds/[^/]+|pictures|themes/[a-z0-9-]+)/#', $name) && !preg_match('#(^|/)\.{1,2}(/|$)|[\x00-\x1f\\\\]|//#', $name) && !preg_match('/\.(ph\w*|cgi|pl|py|s?html?|asp\w*|jsp|htaccess|ini)(\.|$)/i', basename($name));
     }
 }

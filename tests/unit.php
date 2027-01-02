@@ -386,5 +386,38 @@ $check('also where a picture makes it so', ThemeMaker::warnings(['picture' => 'x
 $faces = fn (string $f): array => preg_match_all('/^@font-face.*$/m', file_get_contents($f), $m) ? $m[0] : [];
 $check('the editor has all fonts of the themes', array_diff(array_merge(...array_map($faces, glob(__DIR__ . '/../assets/themes/*[!s].css'))), $faces(__DIR__ . '/../assets/themes/fonts.css')) === []);
 
+// Style sheets in theme packages
+use DjevelLama\{StyleSheet, ThemePackages};
+$sheet = function (string $css): ?string {
+    try {
+        return StyleSheet::read($css, fn ($p) => $p === 'a b.png' || $p === 'f.woff2' ? 'X' : throw new DjevelLama\Notes\NoteException('missing'));
+    } catch (DjevelLama\Notes\NoteException) {
+        return null;
+    }
+};
+$good = ['a{color:red}' => 'a{color:red}', "a{background:URL( './a%20b.png' )}" => 'a{background:url("X")}', '@font-face{src:url(f.woff2?#iefix) format("woff2")}' => '@font-face{src:url("X") format("woff2")}', 'a{fill:url(#x)}' => 'a{fill:url("#x")}',
+    'a::after{content:"\\2605 } ( https://x"}' => 'a::after{content:"\\2605 } ( https://x"}', "/* url(https://x) { */\na/**/{}" => "/**/\na/**/{}", '@media (width>9px){a>b{top:calc(1px + (2px))}}' => '@media (width>9px){a>b{top:calc(1px + (2px))}}',
+    "a{b:url('data:image/svg+xml,<svg xmlns=\"x\"/>')}" => 'a{b:url("data:image/svg+xml,<svg xmlns=%22x%22/>")}', '@charset "UTF-8";a{}' => 'a{}'];
+$wrong = array_filter($good, fn ($to, $css) => $sheet($css) !== $to, ARRAY_FILTER_USE_BOTH);
+$check('ordinary style sheets can be used ' . json_encode($wrong), $wrong === []);
+$evil = ['a{b:url(https://x/)}', 'a{b:url("//x/y.png")}', 'a{b:url(/logout)}', 'a{b:url(\\68ttps://x)}', 'a{b:u\\72l(https://x)}', 'a{b:url("https:\\2f/x")}', '@import "https://x";', '@IMPORT url(f.woff2);', '@\\69mport "x";', 'a{b:image-set("https://x" 1x)}',
+    'a{b:-WEBKIT-image-set("https://x" 1x)}', 'a{b:src("https://x")}', 'a{b:image("https://x")}', '<!--url(https://x)-->', 'a{}-->', 'a{b:url(missing.png)}', 'a{b:url(../../config/config.php)}', 'a{b:url(data:text/css,x)}', 'a{b:url(javascript:x)}', 'a{b:url(f.woff2}',
+    'a{b:"x' . "\n" . 'url(https://x)"}', 'a{', 'a}', 'a{(})', '/* x', "a\x00{}", "a{b:'\xff'}", '@namespace url(https://x);', 'a{b:url(/**/https://x)}', "a{b:url(\u{a0}https://x)}", 'a{b:url()}', "a{b:url(ht\ntps://x)}", '@document url(f.woff2){}'];
+$check('nothing in them can reach another place ' . json_encode($through = array_filter($evil, fn ($css) => $sheet($css) !== null)), $through === []);
+$check('a quote cannot end an address early', $sheet("a{b:url('data:image/png,x\") ; } @import \"https://x\"; (')}") === 'a{b:url("data:image/png,x%22) ; } @import %22https://x%22; (")}');
+$check('every ready-made theme can be made a package again', array_all(array_keys(Themes::ALL), function ($id) {
+    $tmp = sys_get_temp_dir() . '/dl-pack-' . bin2hex(random_bytes(4));
+    mkdir($tmp);
+    $zip = new ReflectionProperty(DjevelLama\Zip::class, 'out');
+    $z = ThemePackages::example($id);
+    $z->finish();
+    rewind($f = $zip->getValue($z));
+    file_put_contents("$tmp/x.zip", stream_get_contents($f));
+    $p = new ThemePackages($tmp);
+    $t = $p->get($p->install("$tmp/x.zip", 'x.zip', false));
+    DjevelLama\Notes\WorldFiles::removeTree($tmp);
+    return $t['name'] === 'My ' . Themes::ALL[$id][0] && $t['warnings'] === [] && $t['light'] === ThemeMaker::from($id)['light'] && $t['dark'] === ThemeMaker::from($id)['dark'];
+}));
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);

@@ -138,15 +138,6 @@ final class ThemeController extends Controller
         return substr(pathinfo($name, PATHINFO_FILENAME), -12);
     }
 
-    /** The address changes with the content, so a browser can keep it. */
-    private function keep(bool $forever): void
-    {
-        session_write_close();
-        header_remove('Pragma');
-        header_remove('Expires');
-        header('Cache-Control: private, ' . ($forever ? 'max-age=31536000, immutable' : 'no-cache'));
-    }
-
     /** A campaign, world or public wiki whose theme someone may fetch. Only those who make themes can fetch one that is not in use there. */
     private function reader(string $where, string $id): array
     {
@@ -187,8 +178,7 @@ final class ThemeController extends Controller
     private function chosen(?array $c = null): ?string
     {
         $id = App::post('theme');
-        $own = $c === null ? null : Themes::own($id);
-        return $id === '' ? null : (Themes::valid($id) || ($own !== null && $this->app->themes->get($c, $own) !== null) ? $id : throw new HttpError(422, 'Choose one of the themes.'));
+        return $id === '' ? null : ($this->app->hasTheme($c, $id) ? $id : throw new HttpError(422, 'Choose one of the themes.'));
     }
 
     private function done(string $to): never

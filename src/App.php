@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TableController, TalkController, TemplateController, ThemeController, TodoController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TableController, TalkController, TemplateController, ThemeController, ThemePackageController, TodoController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
 use DjevelLama\Tables\TableStore;
@@ -36,6 +36,7 @@ final class App
     public Todo $todo;
     public TableStore $tables;
     public ThemeStore $themes;
+    public ThemePackages $packages;
     public WorldTrash $worldTrash;
     public CampaignDate $date;
     public Markdown $markdown;
@@ -106,6 +107,11 @@ final class App
         ['POST', '/([cw]/[a-z0-9-]+)/theme/preview', ThemeController::class, 'preview'],
         ['GET', '/([cw]/[a-z0-9-]+)/theme/edit/([a-z0-9-]+)', ThemeController::class, 'form'],
         ['POST', '/([cw]/[a-z0-9-]+)/theme/edit/([a-z0-9-]+)', ThemeController::class, 'save'],
+        ['GET', '/theme/([a-z0-9-]+)/(css|[0-9a-f]{16})', ThemePackageController::class, 'file'],
+        ['GET', '/admin/themes', ThemePackageController::class, 'index'],
+        ['POST', '/admin/themes', ThemePackageController::class, 'install'],
+        ['GET', '/admin/themes/example/([a-z-]+)', ThemePackageController::class, 'example'],
+        ['POST', '/admin/themes/([a-z0-9-]+)/remove', ThemePackageController::class, 'remove'],
         ['POST', '/account/theme', ThemeController::class, 'own'],
         ['POST', '/admin/theme', ThemeController::class, 'site'],
         ['POST', '/todo', TodoController::class, 'change'],
@@ -289,6 +295,7 @@ final class App
             $this->todo = new Todo($this->db);
             $this->tables = new TableStore($files);
             $this->themes = new ThemeStore($files);
+            $this->packages = new ThemePackages($this->dataDir);
             $this->worldTrash = new WorldTrash($this->db, $files, $this->dataDir);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->backup = new Backup($this->db, $this->settings, $files, $this->dataDir);
@@ -418,7 +425,7 @@ final class App
     public function render(string $template, array $vars = [], string $layout = 'layout'): void
     {
         $vars += ['title' => 'DjevelLama', 'user' => isset($this->auth) ? $this->auth->user() : null, 'ctx' => null];
-        $vars += ['theme' => isset($this->settings) ? $this->theme($vars['ctx'], $this->themeOf($vars['ctx'], $vars['user']))['css'] : ''];
+        $vars += ['theme' => isset($this->settings) && self::query('theme') !== 'none' ? $this->theme($vars['ctx'], $this->themeOf($vars['ctx'], $vars['user']))['css'] : ''];
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         extract($vars);
@@ -442,13 +449,23 @@ final class App
     public function themeOf(?array $ctx, ?array $user): string
     {
         $c = $ctx['campaign'] ?? $ctx;
-        return Themes::for($c, $user, $this->siteTheme(), fn ($id) => isset($c['world_id']) && $this->themes->get($c, $id) !== null);
+        return Themes::for($c, $user, $this->siteTheme(), fn ($id) => $this->hasTheme($c, $id));
+    }
+
+    /** Whether a theme exists and can be chosen for a campaign or world, or without one for the site and for oneself. */
+    public function hasTheme(?array $c, mixed $id): bool
+    {
+        return Themes::valid($id) || (($pack = Themes::pack($id)) !== null && $this->packages->get($pack) !== null)
+            || (isset($c['world_id']) && ($own = Themes::own($id)) !== null && $this->themes->get($c, $own) !== null);
     }
 
     /** What to call a theme, its style sheet, and the colours of one that was made here. @return array{name:string,like:string,css:string,colours:?array} */
     public function theme(?array $ctx, string $id): array
     {
         $c = $ctx['campaign'] ?? $ctx;
+        if (($pack = Themes::pack($id)) !== null && ($t = $this->packages->get($pack)) !== null) {
+            return ['name' => $t['name'], 'like' => $t['about'], 'css' => url("/theme/$pack/css") . '?v=' . $t['version'], 'colours' => $t['light']];
+        }
         $own = Themes::own($id);
         $t = $own === null || !isset($c['world_id']) ? null : $this->themes->get($c, $own);
         if ($t === null) {

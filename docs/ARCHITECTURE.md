@@ -8,6 +8,7 @@ data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaig
 data/worlds/<world>/images/…                             pictures; campaigns have their own images folder too
 data/worlds/<world>/.journals/<campaign>/<id>.md         journal entries, with their writer and readers at the top
 data/worlds/<world>/.fields/<set>.yaml                   its own sets of fields, and changes to the ready-made ones
+data/themes/<theme>/                                  installed theme packages
 data/worlds/<world>/.themes/<theme>.yaml                themes made for the world, with their pictures
 data/worlds/<world>/.tables/<table>.yaml                its own random tables, changes to the ready-made ones, and ancestries.yaml
 data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
@@ -67,6 +68,8 @@ A theme is `assets/themes/<id>.css`, read after `app.css`. It gives other values
 
 Themes made on the site are `ThemeStore`'s files in `.themes`. Worlds and campaigns refer to them as `own:<id>`, and `App::theme` falls back to a ready-made one when the file is gone. `ThemeMaker` turns the chosen colours into a value for every name in `app.css`, so a new name there needs one in `ThemeMaker::colours` too; a unit test checks it, and that what is worked out can be read whatever was chosen. Nothing that someone typed is written into a style sheet: only what `ThemeMaker::clean` recognises. `/c/<campaign>/theme/css/<id>` and `/picture/<id>`, and the same for worlds and the wiki, answer only those who may see that place, and players only for a theme in use there. All fonts are in `assets/themes/fonts.css`; a font in a new ready-made theme goes there and in `ThemeMaker::FONTS`.
 
+Theme packages are installed by `ThemePackages` in `data/themes/<id>`, and referred to as `pack:<id>`. `StyleSheet::read` goes through the CSS piece by piece, gives every file a new name made from its content, and refuses anything that could load from another place, or that it cannot read with certainty. If you let it accept more, add to the attacks in `tests/unit.php` first. The files are served to anyone at `/theme/<id>/…`, since the login page can have the theme, so nothing else from a package can be fetched. The page for packages never has a theme. Use `App::hasTheme` to check a theme id, never the lists directly.
+
 ## The export file
 
 A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `djevellama.json` has the version of the `format`, the `kind` (`world`, `campaign` or `library`), the chosen `parts`, the `world`, its `campaigns` with their members, reveals, comments and current date, the `libraries`, and what is `public`. People are known by username, notes by the id in their file, and times are in UTC. A reveal `to` null is for the whole party.
@@ -77,7 +80,7 @@ A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `dj
 
 ## Backups of the whole site
 
-`Backup` writes `data/backups/<time>-<random>.zip`, with `-auto` for scheduled ones: `worlds/` and `pictures/` as they are in `data`, one JSON object per row in `database/<table>.<n>.jsonl`, and `djevellama-backup.json` with the last migration and the number of rows. All worlds are locked while texts and the database are read, so they agree. A new table must be added to `Backup::TABLES`, or to `LEFT_OUT`, and a unit test checks it. `App::backUpLater()` makes the scheduled one after the page is sent.
+`Backup` writes `data/backups/<time>-<random>.zip`, with `-auto` for scheduled ones: `worlds/`, `pictures/` and `themes/` as they are in `data`, one JSON object per row in `database/<table>.<n>.jsonl`, and `djevellama-backup.json` with the last migration and the number of rows. All worlds are locked while texts and the database are read, so they agree. A new table must be added to `Backup::TABLES`, or to `LEFT_OUT`, and a unit test checks it. `App::backUpLater()` makes the scheduled one after the page is sent.
 
 `Restore` runs in the installer only, and refuses if there are worlds or tables already. It asks for an administrator in the backup, since the installer is open to everyone. Migrations run up to the one in the backup, then the rows are added, and then the newer migrations run. A migration must therefore also work on tables with rows, which it has to anyway. If anything fails, all it made is removed.
 

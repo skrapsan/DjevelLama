@@ -954,3 +954,8 @@ svg.sample { display: block; width: 100%; }
 .look-page small { display: inline; color: var(--quiet); font-family: var(--sans); }
 @media (max-width: 75rem) { .theme-editor { grid-template-columns: minmax(0, 34rem); } .theme-preview { position: static; order: -1; } }
 @media (max-width: 30rem) { .look { grid-template-columns: 6.5rem minmax(0, 1fr); } }
+
+/* Installed theme packages */
+.theme-packages { max-width: 34rem; }
+.package { border-top: 1px solid var(--line); padding: 1rem 0; }
+.package :is(h3, p) { margin: 0 0 .5rem; }

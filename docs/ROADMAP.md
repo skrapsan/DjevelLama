@@ -31,7 +31,7 @@ Each milestone ends with something you can use at the table.
 10. **Themes and content packs.** No plugins with PHP code: a pack or a theme never runs code on the site.
    1. Done: themes: today's look and four more, each light and dark: old school blue (`#18769D`), old manuscript, starship and high contrast. An administrator chooses for the site, and a world or a campaign can have its own, also in its public wiki. Everyone can turn off the themes of others in their account.
    2. Done: a theme editor for game masters: colours, fonts from a list and a background picture, with a preview and a warning when text gets hard to read.
-   3. Theme packages (ZIP) with CSS, fonts and pictures, installed only by administrators, since CSS can be used to spy on what people see.
+   3. Done: theme packages (ZIP) with CSS, fonts and pictures, installed only by administrators. A package cannot load anything from other sites, since CSS can be used to spy on what people see.
    4. Content packs: fields for a game system, random tables, ancestries, note templates and a theme in one file, to share between worlds and sites. Importing shows what is in it first, and never overwrites anything without asking.
 
 Done since: deleting a whole world or library, with 30 days to restore it, and to-do lists beside every page.

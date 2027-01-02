@@ -217,6 +217,27 @@ final class ThemeMaker
         return array_map(hexdec(...), str_split(substr($hex, 1, 6), 2));
     }
 
+    /** The seven colours of another style sheet, as far as it gives them as plain colours. @return array{light:array,dark:array} */
+    public static function seven(string $css): array
+    {
+        $plain = self::from(Themes::PLAIN);
+        $names = preg_match('/:root\s*\{([^{}]*)\}/', $css, $m) && preg_match_all('/--([a-z-]+)\s*:\s*([^;]+)/', $m[1], $v) ? array_combine($v[1], array_map(trim(...), $v[2])) : [];
+        $hex = '(#(?:[0-9a-f]{3}){1,2})';
+        $long = fn (string $c) => strtolower(strlen($c) === 4 ? "#$c[1]$c[1]$c[2]$c[2]$c[3]$c[3]" : $c);
+        foreach (array_keys(self::COLOURS) as $k) {
+            $v = $names[$k] ?? '';
+            for ($i = 0; $i < 9 && preg_match('/^var\(\s*--([a-z-]+)\s*\)$/', $v, $m); $i++) {
+                $v = $names[$m[1]] ?? '';
+            }
+            if (preg_match("/^(?:light-dark\(\s*$hex\s*,\s*$hex\s*\)|$hex)$/Di", $v, $m)) {
+                [$plain['light'][$k], $plain['dark'][$k]] = [$long($m[1] ?: $m[3]), $long($m[2] ?: $m[3])];
+            } elseif ($k === 'heading') { // follows the text in app.css
+                [$plain['light'][$k], $plain['dark'][$k]] = [$plain['light']['ink'], $plain['dark']['ink']];
+            }
+        }
+        return ['light' => $plain['light'], 'dark' => $plain['dark']];
+    }
+
     /** @return array<string,string> the names at the top of a style sheet */
     private static function names(string $file): array
     {

@@ -2,6 +2,7 @@
 // $action, $choice (an id, or null to follow others), $follow (what following is called, or null if that is not a choice), $follows (the theme one gets then), $about, $place (the campaign or world, or null)
 $options = $follow === null ? [] : [['', $follow, 'Now ' . $this->theme($place, $follows)['name'], $follows]];
 foreach (Themes::ALL as $id => [$name, $like]) { $options[] = [$id, $name, $like, $id]; }
+foreach ($this->packages->all() as $id => $made) { $options[] = ["pack:$id", $made['name'], $made['about'], "pack:$id"]; }
 foreach ($place === null ? [] : $this->themes->all($place) as $id => $made) { $options[] = ["own:$id", $made['name'], "Made for {$place['world_name']}", "own:$id"]; }
 ?>
 <form method="post" class="stack" id="theme" action="<?= url($action) ?>" data-themes><?= csrf() ?>
@@ -14,4 +15,5 @@ foreach ($place === null ? [] : $this->themes->all($place) as $id => $made) { $o
     <span><strong><?= e($name) ?></strong> <?= e($like) ?></span></label>
   <?php endforeach ?></div>
   <button>Save theme</button>
+  <?php if ($action === '/admin/theme'): ?><p><a href="<?= url('/admin/themes') ?>">Install or remove theme packages</a></p><?php endif ?>
 </form>
