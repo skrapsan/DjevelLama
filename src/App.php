@@ -3,9 +3,10 @@ declare(strict_types=1);
 
 namespace DjevelLama;
 
-use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TalkController, TemplateController, TodoController, TrashController, WikiController, WorldController};
+use DjevelLama\Controllers\{AccountController, AdminController, BackupController, CalendarController, CampaignController, EmailController, ExportController, FieldController, FightController, ImageController, ImportController, InstallController, JournalController, LibraryController, MapController, MentionController, NewsController, NoteController, PictureController, ProviderController, SignUpController, TableController, TalkController, TemplateController, TodoController, TrashController, WikiController, WorldController};
 use DjevelLama\Http\{HttpError, Redirect};
 use DjevelLama\Notes\{CampaignDate, Fields, ImageStore, Journal, Markdown, Mentions, NoteStore, Reveals, Templates, Trash, WorldFiles};
+use DjevelLama\Tables\TableStore;
 
 final class App
 {
@@ -33,6 +34,7 @@ final class App
     public Talk $talk;
     public Backup $backup;
     public Todo $todo;
+    public TableStore $tables;
     public WorldTrash $worldTrash;
     public CampaignDate $date;
     public Markdown $markdown;
@@ -81,6 +83,19 @@ final class App
         ['POST', '/admin/backups/(' . Backup::ID . ')', BackupController::class, 'one'],
         ['POST', '/admin/users', AdminController::class, 'createUser'],
         ['POST', '/admin/users/(\d+)', AdminController::class, 'updateUser'],
+        ['GET', '/([cw]/[a-z0-9-]+)/tables', TableController::class, 'index'],
+        ['POST', '/([cw]/[a-z0-9-]+)/tables', TableController::class, 'answer'],
+        ['GET', '/([cw]/[a-z0-9-]+)/tables/npc', TableController::class, 'npc'],
+        ['POST', '/([cw]/[a-z0-9-]+)/tables/npc', TableController::class, 'changeNpc'],
+        ['GET', '/([cw]/[a-z0-9-]+)/tables/encounter', TableController::class, 'encounter'],
+        ['POST', '/([cw]/[a-z0-9-]+)/tables/encounter', TableController::class, 'changeEncounter'],
+        ['GET', '/([cw]/[a-z0-9-]+)/tables/ancestries', TableController::class, 'ancestries'],
+        ['POST', '/([cw]/[a-z0-9-]+)/tables/ancestries', TableController::class, 'saveAncestries'],
+        ['GET', '/([cw]/[a-z0-9-]+)/tables/new', TableController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/tables/new', TableController::class, 'save'],
+        ['GET', '/([cw]/[a-z0-9-]+)/tables/edit/([a-z0-9-]+)', TableController::class, 'form'],
+        ['POST', '/([cw]/[a-z0-9-]+)/tables/edit/([a-z0-9-]+)', TableController::class, 'save'],
+        ['GET', '/([cw]/[a-z0-9-]+)/tables/roll/([a-z0-9-]+)', TableController::class, 'roll'],
         ['POST', '/todo', TodoController::class, 'change'],
         ['GET', '/worlds/deleted', WorldController::class, 'deleted'],
         ['POST', '/worlds/deleted/(\d+)', WorldController::class, 'decideDeleted'],
@@ -260,6 +275,7 @@ final class App
             $this->talk = new Talk($this->db);
             $this->trash = new Trash($this->db, $files, $this->notes);
             $this->todo = new Todo($this->db);
+            $this->tables = new TableStore($files);
             $this->worldTrash = new WorldTrash($this->db, $files, $this->dataDir);
             $this->date = new CampaignDate($this->db, $this->notes);
             $this->backup = new Backup($this->db, $this->settings, $files, $this->dataDir);

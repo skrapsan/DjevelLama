@@ -5,6 +5,7 @@ namespace DjevelLama\Controllers;
 
 use DjevelLama\{App, Todo, Unzip};
 use DjevelLama\Notes\{Document, Fields, ImageCleaner, ImageStore, Journal, NoteException, Types, WorldFiles};
+use DjevelLama\Tables\TableStore;
 
 /**
  * Makes a new world, or a new library, from a file that ExportController::site() wrote. Everything in it gets new ids, so it never
@@ -292,6 +293,9 @@ final class SiteImport extends Controller
             return null;
         }
         if (preg_match('#^\.fields/' . Fields::ID . '\.yaml$#D', $path)) {
+            return $path;
+        }
+        if (preg_match('#^\.tables/' . TableStore::ID . '\.yaml$#D', $path)) {
             return $path;
         }
         if (preg_match('#^\.templates/(\w+)\.md$#D', $path, $m)) {

@@ -62,6 +62,7 @@ if ($ctx): $c = $home; $own = $c === $ctx; ?>
   <?php if (!$c['is_world'] && ($c['is_gm'] || $c['fight_round'])): ?><a href="<?= url("/{$c['path']}/fight") ?>"<?= isset($onFight) ? ' aria-current="page"' : '' ?>>Initiative<?= $c['fight_round'] && $c['viewer']->seesAll ? ", round {$c['fight_round']}" : '' ?></a><?php endif ?>
   <?php foreach ($c['libraries'] as $l): if ($l['viewer']->seesAny()): ?><a href="<?= url("/{$l['path']}") ?>"<?= $l['path'] === $ctx['path'] ? ' aria-current="true"' : '' ?>><?= icon('knowledge') ?> <?= e($l['name']) ?></a><?php endif; endforeach ?>
   <?php if ($c['is_gm']): ?>
+  <?php if (!$c['is_library'] && $c['can_edit']): ?><a href="<?= url("/{$c['path']}/tables") ?>"<?= isset($onTables) ? ' aria-current="page"' : '' ?>>Randomizer</a><?php endif ?>
   <a href="<?= url("/{$c['path']}/images") ?>">Images</a>
   <a href="<?= url("/{$c['path']}/trash") ?>"<?= $title === 'Trash' && isset($items) ? ' aria-current="page"' : '' ?>>Trash</a>
   <a href="<?= url("/{$c['path']}/settings") ?>"><?= $c['is_world'] ? 'Editors and settings' : 'Members and settings' ?></a>

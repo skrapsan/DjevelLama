@@ -62,6 +62,7 @@ final class CampaignController extends Controller
             $ready = isset(Systems::all()[$system]) ? $system : null;
             if ($worldId === 0) {
                 $worldId = $this->addWorld($worldName, (int) $u['id'], $ready);
+                $this->askAboutTables($worldId);
             }
             $system = $system === 'none' ? null : $ready ?? $db->value('SELECT game_system FROM {worlds} WHERE id = ?', [$worldId]);
             $slug = $this->slug('campaigns', $name);
@@ -86,7 +87,8 @@ final class CampaignController extends Controller
             $today = $now['calendar']->number($now['date']);
             $events = CampaignDate::between($this->app->date->dated($c, $c['viewer'], $now['note']['uid']), $today, $today);
         }
-        $this->app->render('campaign', ['news' => $c['is_world'] ? null : (new NewsController($this->app))->news($c), 'campaigns' => $c['is_world'] ? $this->campaignsIn($c) : [], 'title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
+        $askTables = $c['can_edit'] && !$c['is_library'] && $this->app->db->value('SELECT ask_tables FROM {worlds} WHERE id = ?', [$c['world_id']]);
+        $this->app->render('campaign', ['askTables' => $askTables, 'news' => $c['is_world'] ? null : (new NewsController($this->app))->news($c), 'campaigns' => $c['is_world'] ? $this->campaignsIn($c) : [], 'title' => $c['name'], 'ctx' => $c, 'now' => $now, 'events' => $events, 'counts' => $counts, 'recent' => array_slice($recent, 0, 12)]);
     }
 
     public function settings(string $slug): void

@@ -287,5 +287,31 @@ preg_match_all('/CREATE TABLE (?:IF NOT EXISTS )?\{(\w+)\}/', implode("\n", arra
 $backed = [...DjevelLama\Backup::TABLES, ...DjevelLama\Backup::LEFT_OUT];
 $check('a backup has every table, or leaves it out on purpose', array_diff($made[1], $backed) === [] && array_values(array_diff($backed, $made[1])) === ['migrations']);
 
+// The randomizer
+use DjevelLama\Tables\{Defaults, Mix, Names, Roller};
+$lists = ['low' => ['name' => 'Low', 'entries' => ['High', 'Medium *3', 'Low *6']], 'loop' => ['name' => 'Loop', 'entries' => ['{Loop}{Loop}{loop}']], 'mixed' => ['name' => 'Mixed', 'entries' => ['{2d6+3}|{d4}|{3-12}|{player}|{Low}|{unknown}|{{hint}}|{Name: elf}']], 'none' => ['name' => 'None', 'entries' => []]];
+$roller = fn (array $players = ['Ada'], ?string $system = null): Roller => new Roller($lists, Names::for($system), $players, new Random\Randomizer(new Random\Engine\Mt19937(7)));
+$r = $roller();
+$got = array_count_values(array_map(fn () => $r->on('low'), range(1, 5000)));
+$check('lines come up as often as they say', array_keys($got) != [] && abs($got['High'] - 500) < 100 && abs($got['Medium'] - 1500) < 150 && abs($got['Low'] - 3000) < 180);
+$ok = true;
+for ($i = 0; $i < 300; $i++) {
+    $r = new Roller($lists, Names::for(null), ['Ada']);
+    $x = explode('|', $r->on('mixed'));
+    $ok = $ok && $x[0] >= 5 && $x[0] <= 15 && $x[1] >= 1 && $x[1] <= 4 && $x[2] >= 3 && $x[2] <= 12 && $x[3] === 'Ada' && in_array($x[4], ['High', 'Medium', 'Low'], true) && $x[5] === '{unknown}' && $x[6] === '{{hint}}' && str_contains($x[7], ' ');
+}
+$check('dice, numbers, players, names and other tables are filled in', $ok);
+$check('tables that roll on themselves stop', strlen($roller()->on('loop')) <= 1000 && $roller()->on('none') === '' && $roller()->on('missing') === '');
+$check('without players it still makes sense', str_contains($roller([])->on('mixed'), 'one of the characters'));
+$elves = array_column(Names::for(null), null, 'name')['Elf'];
+$check('names follow the ancestry and the gender', in_array(explode(' ', $roller()->name('elf', 'Female'))[0], $elves['female'], true) && in_array(explode(' ', $roller()->name('ELF', 'male'))[0], $elves['male'], true) && $roller()->name('Something else', '') !== '');
+$check('every game system has ancestries with names', array_all([null, 'own', ...array_keys(Systems::all())], fn ($s) => count(Names::for($s)) > 5 && array_all(Names::for($s), fn ($a) => count($a['female']) > 7 && count($a['male']) > 7 && count($a['family']) > 3)));
+$check('a mix follows the number of players', Mix::read('Elite and guards = 1 elite, players-2 standard', 5) === ['name' => 'Elite and guards', 'parts' => [['kind' => 'elite', 'count' => 1], ['kind' => 'standard', 'count' => 3]]]
+    && Mix::read('players*4 mooks', 3)['parts'] === [['kind' => 'minion', 'count' => 12]] && Mix::read('players/2 elites', 5)['parts'][0]['count'] === 3 && Mix::read('players-4 standard, 1 solo', 2)['parts'] === [['kind' => 'solo', 'count' => 1]]);
+$throws = function (callable $f): bool { try { $f(); return false; } catch (NoteException) { return true; } };
+$check('other text is not a mix', array_all(['many elites', '1 dragon', '', '= ', '1 elite,'], fn ($m) => $throws(fn () => Mix::read($m, 4))));
+$check('the ready-made mixes all work', array_all(Defaults::ALL['mix'][3], fn ($m) => array_all(range(1, 12), fn ($p) => count(Mix::read(Roller::line($m)[0], $p)['parts']) > 0)));
+$check('the ready-made lists are complete', array_all(Defaults::NPC, fn ($id) => Defaults::label($id) !== '') && count(Defaults::ALL['profession'][3]) === 19 && count(Defaults::ALL['encounter-goal'][3]) === 12);
+
 echo $fail ? "$fail failed\n" : "All passed\n";
 exit($fail ? 1 : 0);

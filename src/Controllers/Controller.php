@@ -187,6 +187,12 @@ abstract class Controller
         return $this->app->db->insert('INSERT INTO {worlds} (slug, name, owner_id, game_system, is_library, created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP())', [$this->slug('worlds', $name), $name, $ownerId, $system, (int) $library]);
     }
 
+    /** A new world is shown a question about its random tables until someone answers. */
+    protected function askAboutTables(int $worldId): void
+    {
+        $this->app->db->run('UPDATE {worlds} SET ask_tables = 1 WHERE id = ?', [$worldId]);
+    }
+
     /** The game system chosen in a form, or null for none. */
     protected function gameSystem(array $c): ?string
     {

@@ -2,6 +2,11 @@
 <div class="head"><h1><?= e($ctx['name']) ?></h1>
 <?php if ($ctx['can_edit']): ?><a class="button" href="<?= url("/{$ctx['path']}/new") ?>">New note</a><?php endif ?></div>
 <?php if ($ctx['summary']): ?><p class="lead"><?= nl2br(e($ctx['summary'])) ?></p><?php endif ?>
+<?php if ($askTables): ?><form method="post" class="ask" action="<?= url("/{$ctx['path']}/tables") ?>"><?= csrf() ?>
+  <h2>Random tables for <?= e($ctx['world_name']) ?></h2>
+  <p>The randomizer makes NPCs and encounters from lists that belong to the world, such as ancestries, names and professions. Do you want to start with the ready-made lists, or change them now? You can always change them later.</p>
+  <div class="row"><button name="answer" value="keep">Use the ready-made lists</button> <button name="answer" value="change" class="second">Look at the lists and change them</button></div>
+</form><?php endif ?>
 <?php if ($ctx['is_library']): ?><p>A rules library. Campaigns that use it can link to what is here, and their game masters choose what players can read.</p>
 <?php elseif ($ctx['is_world']): ?><p>Everything here belongs to the world, so all its campaigns can use it. Players see nothing until it is revealed in their campaign, or to everyone.</p><?php endif ?>
 <?php if ($ctx['is_world']): ?><?php if ($campaigns): ?><section><h2><?= $ctx['is_library'] ? 'Used in' : 'Your campaigns here' ?></h2><ul class="cards"><?php foreach ($campaigns as $x): ?><?= card($x, "/c/{$x['slug']}", DjevelLama\Controllers\Controller::ROLES[$x['role']], $x['summary']) ?><?php endforeach ?></ul></section><?php endif ?><?php endif ?>

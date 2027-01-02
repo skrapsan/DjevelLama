@@ -1732,6 +1732,72 @@ check('the secret is kept when left empty', through(Browser(), G).path == '/?log
 gm.post('/admin/login/google', '/admin', action='off')
 check('turned off again', Browser().go('/login/google').status == 404 and 'Continue with Google' not in Browser().go('/login').text and 'turned off on this site' in gm.go('/account').text)
 
+# The randomizer
+def inp(b, name): m = re.search(rf'name="{re.escape(name)}" value="([^"]*)"', b.text); return html.unescape(m[1]) if m else None
+def alltags(b, name): return [html.unescape(x) for x in re.findall(rf'name="{re.escape(name)}" value="([^"]*)"', b.text)]
+gm.post('/worlds/new', name='Dice World', system='drawsteel'); XW = gm.path
+check('a new world asks about its random tables', 'Random tables for Dice World' in gm.text and 'value="keep"' in gm.text)
+gm.post(XW + '/tables', XW, answer='change'); ok = gm.path.split('#')[0] == XW + '/tables' and 'Random tables for' not in gm.go(XW).text; check('once, and leads to the lists', ok)
+gm.post('/campaigns/new', name='Dice Campaign', summary='', world_name='Fifth World', world_id='0', system='dnd5e'); XC = gm.path; ok = 'Random tables for Fifth World' in gm.text; gm.post(XC + '/tables', XC, answer='keep')
+check('also one that is made with a campaign', ok and gm.path == XC and 'Random tables for' not in gm.text)
+T = XC + '/tables'; NF = ['name', 'gender', 'age', 'ancestry', 'alignment', 'profession', 'challenge', 'attitude', 'interest', 'patience', 'physical', 'personality', 'background', 'romance', 'relationship', 'motivation', 'goal']
+def npc(b=gm, path=None): b.go((path or T) + '/npc'); return {k: inp(b, k) for k in NF}
+many = [npc() for _ in range(25)]
+check('an NPC has everything', all(all(x.values()) for x in many) and len({x['name'] for x in many}) > 15 and all(3 <= int(x[k]) <= 12 for x in many for k in ('interest', 'patience')) and {x['romance'] for x in many} == {'Yes', 'No'} and {x['challenge'] for x in many} <= {'High', 'Medium', 'Low'})
+check('without players nobody is named', not any('Alice' in x['relationship'] for x in many) and any('one of the characters' in x['relationship'] for x in many))
+gm.post(XC + '/invites', XC + '/settings', role='player'); xi = re.search(r'value="http[^"]+?(/invite/\w+)"', gm.text)[1]; alice.go(xi); alice.post(xi, xi)
+gm.post(XC + '/invites', XC + '/settings', role='observer'); xi = re.search(r'value="http[^"]+?(/invite/\w+)"', gm.text)[1]; bob.go(xi); bob.post(xi, xi)
+rel = [npc()['relationship'] for _ in range(40)]; check('it can know a player of the campaign, not an observer', any('Alice' in r and r.startswith('Old') for r in rel) and any('Alice' in r and r.startswith('New') for r in rel) and 'None' in rel and not any('Bob' in r or 'Gunnar' in r for r in rel))
+base = npc(); gm.post(T + '/npc', T + '/npc', **base, roll='goal'); now = {k: inp(gm, k) for k in NF}; check('one thing is rolled again, the rest stays', {k: v for k, v in now.items() if k != 'goal'} == {k: v for k, v in base.items() if k != 'goal'})
+gm.post(T + '/npc', T + '/npc', **{**base, 'name': 'KEEPNAME', 'gender': 'Male', 'ancestry': 'Elf'}, roll='age'); ok = inp(gm, 'name') == 'KEEPNAME'; gm.post(T + '/npc', T + '/npc', **{**base, 'name': 'KEEPNAME'}, roll='ancestry'); check('a new ancestry gives a new name', ok and inp(gm, 'name') not in ('KEEPNAME', ''))
+gm.post(T + '/npc', T + '/npc', **{**base, 'name': 'Dicey <b>Npc', 'goal': 'NPCGOAL ::: x', 'physical': 'NPCLOOK'}, action='save'); dn = gm.path; t = gm.text
+check('it becomes a note, hidden and in parts', '/note/' in dn and 'Dicey &lt;b&gt;Npc' in t and 'NPCGOAL' in t and t.count('class="secret') == 4 and base['profession'] in t and alice.go(dn).status == 404 and alice.go(T).status == 404)
+reveal(dn, '', '0'); check('revealed, the rest of it stays hidden', 'NPCLOOK' in alice.go(dn).text and not any(x in alice.text for x in ('NPCGOAL', 'What they want', 'Romantic')))
+check('a name that is taken is explained', gm.post(T + '/npc', T + '/npc', **{**base, 'name': 'Dicey <b>Npc'}, action='save').status == 422 and 'already a note' in gm.text and inp(gm, 'goal') == base['goal'])
+check('players and observers cannot use any of it', all(b.go(T + p).status == 404 for b in (alice, bob) for p in ('', '/npc', '/encounter', '/ancestries', '/new', '/edit/age', '/roll/age')) and all(try_post(b, T + p, name='x', lines='x', answer='keep') == 404 for b in (alice, bob) for p in ('', '/npc', '/encounter', '/ancestries', '/new', '/edit/age')) and 'Randomizer' not in alice.go(XC).text)
+gm.post(XC + '/view-as', XC, **{'as': '0'}); ok = gm.go(T).status == 404 and 'Randomizer' not in gm.go(XC).text; gm.post(XC + '/view-as', XC, **{'as': ''}); check('nor the game master while looking as one', ok)
+
+# The ancestries follow the system of the world
+t5, td = gm.go(T + '/ancestries').text, gm.go(XW + '/tables/ancestries').text; check('ancestries follow the game system', 'Aasimar' in t5 and 'Hakaan' not in t5 and 'Hakaan' in td and 'Aasimar' not in td)
+def anc(*rows, h=None): gm.go(T + '/ancestries'); return gm.post(T + '/ancestries', T + '/ancestries', hash=inp(gm, 'hash') if h is None else h, **{f'a[{i}][{k}]': v for i, r in enumerate(rows) for k, v in r.items()})
+anc(dict(name='Moonfolk', weight='2', female='Luna', male='Lunar\nMoon', any='', family='of the Moon')); xs = [npc() for _ in range(6)]
+check('they can be changed', all(x['ancestry'] == 'Moonfolk' and re.fullmatch('(Luna|Lunar|Moon) of the Moon', x['name']) and (x['gender'] != 'Female' or x['name'].startswith('Luna ')) for x in xs))
+check('and mistakes are explained', anc(dict(name='X', weight='1')).status == 422 and anc().status == 422 and anc(dict(name='A', any='b'), h='old').status == 422 and npc()['ancestry'] == 'Moonfolk')
+gm.post(T + '/ancestries', T + '/ancestries', hash=inp(gm.go(T + '/ancestries'), 'hash'), action='reset'); check('and come back', 'Aasimar' in gm.go(T + '/ancestries').text and 'Moonfolk' not in gm.text)
+
+def lines(id, text, name='', **kw): gm.go(f'{T}/edit/{id}'); return gm.post(f'{T}/edit/{id}', f'{T}/edit/{id}', hash=kw.pop('hash', inp(gm, 'hash')), lines=text, name=name, **kw)
+lines('profession', 'Lamplighter\n\n  Lamplighter  *3 '); check('a list can be changed for the whole world', npc()['profession'] == 'Lamplighter' and '2 lines, changed' in gm.go(T).text)
+check('two people cannot overwrite each other here', lines('profession', 'LOST', hash='').status == 422 and 'LOST' in gm.text and npc()['profession'] == 'Lamplighter')
+lines('profession', 'x', action='delete'); check('and the ready-made one comes back', 'Magewright' in gm.go(T + '/edit/profession').text)
+check('a mix has to make sense', lines('mix', 'Nonsense = many dragons').status == 422 and 'many dragons' in gm.text)
+
+gm.post(T + '/new', T + '/new', name='Weather', lines='{2-3} days of RAINWORD for {player} near [[Dicey Npc]]\n<b>never</b> {2d6}'); wt = gm.path
+seen = ''.join(gm.go(wt + '?times=20').text.split('<main')[1] for _ in range(3)); check('a table of ones own', wt == T + '/roll/weather' and re.search('[23] days of RAINWORD for Alice', seen) and '&lt;b&gt;never' in seen and '<b>never' not in seen and '{' not in seen.split('class="rolled"')[1].split('</ol>')[0])
+gm.post(T + '/new', T + '/new', name='Day', lines='Today: {weather}'); check('can roll on another', re.search('Today: (.*RAINWORD|&lt;b)', gm.text))
+check('names are not used twice', all(gm.post(T + '/new', T + '/new', name=n, lines='x').status == 422 for n in ('weather', 'Age', 'Player', '', 'a{b}')) and gm.post(T + '/new', T + '/new', name='Empty', lines=' ').status == 422)
+lines('weather', 'SUNWORD', 'Skies'); ok = 'SUNWORD' in gm.text and 'Skies' in gm.go(T).text; lines('weather', 'x', action='delete'); check('it can be changed and deleted', ok and 'Skies' not in gm.go(T).text and gm.go(wt).status == 404)
+zx = export(gm, XC); check('tables are in an export', 'Today' in zx['world/.tables/day.yaml'].decode() and not any('weather' in n for n in zx))
+confirm(gm, bring(gm, packed({**zx, 'world/.tables/../evil.yaml': 'x', 'world/.tables/evil.php': 'x'})), 'Dice Copy', {'Alice': '', 'Bob': ''} if 'Bob' in whos(gm) else {}); XX = (opened(gm) + ['/c/x'])[0]; check('and come with an import', 'Day' in gm.go(XX + '/tables').text and 'Today: ' in gm.go(XX + '/tables/roll/day').text and 'Random tables for' not in gm.go(XX).text)
+
+# Encounters from the opponents that are there
+def foe(title, tags='', cr='', **kw): gm.post(XC + '/new', XC + '/new?type=opponent', title=title, type='opponent', body='FOETEXT', scope='world', parent='', aliases='', tags=tags, properties='', **(stat('dnd5e', Challenge_Rating=cr, Hit_Points='33') if cr else {}), **kw); return gm.path
+gm.go(T + '/encounter'); check('without opponents there are places to fill', set(alltags(gm, 'foe[]')) == {''} and 'Write your first opponent' in gm.text and '>Dicey' not in gm.text.split('<main')[1])
+for a in (('Dragon Solo', 'solo', '10'), ('Orc Elite', 'elite, orcs', '4'), ('Orc Plain', 'orcs', '1'), ('Wolf Plain', 'beast', '1/4'), ('Rat Mook', 'mook', '0')): foe(*a)
+foe('Innkeeper'); foe('Mayor', 'npc', '1')
+def enc(mix, roll='foes', b=gm, **kw): gm.post(T + '/encounter', T + '/encounter', **{'players': '5', 'mix': mix, 'encounter-goal': 'Hold the Line', 'blockers': '4', 'elevation': '2', 'terrain': '75%', 'tag': '', 'from': '', 'to': '', 'title': '', 'roll': roll, **kw}); return list(zip(alltags(gm, 'kind[]'), alltags(gm, 'foe_count[]'), alltags(gm, 'foe[]')))
+check('monsters suit the mix and the number of players', enc('1 solo, 1 elite, players*4 minions') == [('solo', '1', 'Dragon Solo'), ('elite', '1', 'Orc Elite'), ('minion', '20', 'Rat Mook')])
+check('their statistics are shown', gm.text.count('<dd>33</dd>') == 3 and '<dd>10</dd>' in gm.text)
+check('two of a kind differ when they can, and people are left out', all({x[2] for x in enc('2 standard, 2 standard')} == {'Orc Plain', 'Wolf Plain'} for _ in range(5)))
+check('a tag and a level narrow it down', enc('1 standard', tag='Orcs')[0][2] == 'Orc Plain' and enc('1 standard', to='1/2')[0][2] == 'Wolf Plain' and enc('1 solo', **{'from': '11'})[0][2] == '' and enc('1 standard', **{'from': '1/2', 'to': '2'})[0][2] == 'Orc Plain')
+check('a mix that cannot be read is explained', enc('a few rats') == [] and 'a few rats' in html.unescape(gm.text.split('role="alert">')[1][:200]))
+gm.go(T + '/encounter'); check('everything is rolled', 1 <= int(inp(gm, 'blockers')) <= 10 and 1 <= int(inp(gm, 'elevation')) <= 4 and inp(gm, 'terrain') in ('25%', '50%', '75%', '100%') and inp(gm, 'encounter-goal') and inp(gm, 'mix') and alltags(gm, 'foe[]') and inp(gm, 'players') == '1')
+sv = {'kind[]': ['elite', 'solo'], 'foe_count[]': ['2', '1'], 'foe[]': ['Orc Elite', ''], 'action': 'save', 'roll': ''}
+enc('Pair = 2 elite, 1 solo', **sv); en = gm.path; t = gm.text; check('it becomes an encounter', '/note/' in en and '<h1' in t and 'Hold the Line' in t and 'Orc Elite</a>' in t and '>66<' in t and 'Still to choose: 1 solo' in t and 'Walkable terrain: 75%' in t and alice.go(en).status == 404)
+enc('1 elite', **sv); check('a second one gets a title of its own', 'Hold the Line 2' in gm.text and gm.path != en)
+reveal(en, '', '0'); check('players never see its opponents', 'Hold the Line' in alice.go(en).text and 'Orc Elite' not in alice.text)
+gm.go(XW + '/tables/encounter'); ok = gm.status == 200 and not any(x in gm.text for x in ('Dragon Solo', 'Orc Plain')); gm.go(W + '/tables/npc'); check('a world has its own, and chooses among the campaigns one runs', ok and 'value="aesir-rising"' in gm.text and any('Alice' in (gm.go(W + '/tables/npc?with=aesir-rising'), inp(gm, 'relationship'))[1] for _ in range(40)) and not any('Alice' in npc(path=W + '/tables')['relationship'] for _ in range(15)))
+check('a library has none', gm.go(R + '/tables').status == 404 and 'Randomizer' not in gm.go(R).text)
+
 # To-do lists
 def todo(b, page='/'): m = re.search(r'<details class="todo.*?</details>', b.go(page).text, re.S); return html.unescape(m[0]) if m else ''
 def do(b, where='', list='mine', **kw): b.go('/'); return b.post('/todo', None, _csrf=b.field('_csrf'), list=list, where=where, **kw)

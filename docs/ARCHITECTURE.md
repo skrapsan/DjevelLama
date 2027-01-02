@@ -8,6 +8,7 @@ data/worlds/<world>/campaigns/<campaign>/Sessions/…     belongs to one campaig
 data/worlds/<world>/images/…                             pictures; campaigns have their own images folder too
 data/worlds/<world>/.journals/<campaign>/<id>.md         journal entries, with their writer and readers at the top
 data/worlds/<world>/.fields/<set>.yaml                   its own sets of fields, and changes to the ready-made ones
+data/worlds/<world>/.tables/<table>.yaml                its own random tables, changes to the ready-made ones, and ancestries.yaml
 data/worlds/<world>/.history/<note id>/…                the 50 latest earlier versions
 data/worlds/<world>/.trash/<time>-<random>/…            a deleted note or picture, and info.json with its old path
 ```
@@ -55,11 +56,15 @@ The early specification ZIP in this repository describes XML as the source of tr
 
 Any new feature that shows note content must filter through `Viewer` and get a leak test in `tests/e2e.py`.
 
+## Random tables
+
+`Tables\Defaults` and `Tables\Names` have the ready-made lists, `TableStore` reads and writes those of a world, `Roller` rolls on them and `Mix` reads how many monsters there are of each kind. Only what a world has changed is a file, so the rest follows new versions. A roll is never stored: the form holds it until it is saved as a note. Results are plain text until then, and are escaped like any other. Players never reach these pages, since tables can hold spoilers.
+
 ## The export file
 
 A ZIP file, written by `src/Zip.php` since the zip extension may be missing. `djevellama.json` has the version of the `format`, the `kind` (`world`, `campaign` or `library`), the chosen `parts`, the `world`, its `campaigns` with their members, reveals, comments and current date, the `libraries`, and what is `public`. People are known by username, notes by the id in their file, and times are in UTC. A reveal `to` null is for the whole party.
 
-`world/` has the same folders as `data/worlds/<world>`, including `.fields`, `.templates`, `.history` and `.journals`, and `libraries/<library>/` the same for each library. `covers/` has the pictures of the world, campaigns and libraries. Raise `ExportController::FORMAT` when an older site could no longer read the file correctly.
+`world/` has the same folders as `data/worlds/<world>`, including `.fields`, `.tables`, `.templates`, `.history` and `.journals`, and `libraries/<library>/` the same for each library. `covers/` has the pictures of the world, campaigns and libraries. Raise `ExportController::FORMAT` when an older site could no longer read the file correctly.
 
 `SiteImport` reads it. An uploaded file waits in `data/imports` for at most a day, under the id of the user, until they confirm. Treat all of it as written by a stranger: `place()` decides which paths may exist, notes are parsed again, pictures are recognised by content and cleaned, and a reveal without a clear receiver is dropped. All notes get new ids, in `parent`, `game_date` and `same_day` too. If you add another place where a file refers to an id, map it in `content()`. Everything happens in one database transaction, and the new folders are removed if it fails.
 

@@ -21,7 +21,7 @@ Each milestone ends with something you can use at the table.
    2. Done: rules libraries, with spells, items, opponents and other rules kept apart from any world. They have an owner and editors, and can be shared with every game master on the site. A campaign chooses the ones it uses, and what players can read in them.
    3. Done: encounters built from opponents with counts, also from libraries, with totals of the fields each game system adds up, and a printable view of notes and encounters.
    4. Done: an initiative tracker started from an encounter: turn order, rounds, health and conditions. Players can follow the order on their own screens, where names not revealed to them are "Unknown" and health is never sent.
-   5. Random tables, and a generator that makes NPCs from them and saves the ones worth keeping.
+   5. Done: a randomizer that makes NPCs and encounters, with lists each world can change and random tables of its own.
 8. **Export and import.** Two kinds of ZIP file: one for DjevelLama, which another site can import, and one with plain Markdown, for reading in other programs.
    1. Done: export of a world, a rules library or a campaign, for those who can edit it. Choose which parts: notes, pictures, sessions, reveals, journal entries, comments, earlier versions. Nobody gets anything they cannot already read, so a world is exported only with the campaigns they run. Entries for "Only me" are never in it. Plain Markdown can be with hidden parts, clearly marked, or with only what the whole party knows.
    2. Done: import of a DjevelLama file, always as a new world that changes nothing on the site. First a page shows what is in the file. Players are matched to accounts by hand, or left out. The public wiki is off afterwards.
